@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" fill="none">
+  <defs>
+    <radialGradient id="ml_bg" cx="42%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#1d355e"/>
+      <stop offset="58%" stop-color="#0b172c"/>
+      <stop offset="100%" stop-color="#050b16"/>
+    </radialGradient>
+    <linearGradient id="ml_ring" x1="22" y1="20" x2="196" y2="198" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5B8"/>
+      <stop offset="38%" stop-color="#FFE066"/>
+      <stop offset="70%" stop-color="#FF5864"/>
+      <stop offset="100%" stop-color="#4EE3FF"/>
+    </linearGradient>
+    <linearGradient id="ml_arc" x1="36" y1="168" x2="188" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4EE3FF" stop-opacity="0.1"/>
+      <stop offset="50%" stop-color="#4EE3FF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFE066" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="ml_gold" x1="115" y1="30" x2="182" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF0"/>
+      <stop offset="35%" stop-color="#FFE46B"/>
+      <stop offset="75%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <radialGradient id="ml_mochi" cx="38%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="48%" stop-color="#FFF0E0"/>
+      <stop offset="82%" stop-color="#FBC7B2"/>
+      <stop offset="100%" stop-color="#E59886"/>
+    </radialGradient>
+    <linearGradient id="ml_band" x1="46" y1="100" x2="148" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF4F70"/>
+      <stop offset="50%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#9F1239"/>
+    </linearGradient>
+    <linearGradient id="ml_steel" x1="94" y1="96" x2="122" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer heraldic speedrun emblem disc -->
+  <circle cx="110" cy="112" r="88" fill="url(#ml_bg)" stroke="url(#ml_ring)" stroke-width="3.2"/>
+  <circle cx="110" cy="112" r="78" stroke="rgba(255, 228, 138, 0.2)" stroke-width="1.2" stroke-dasharray="4 5"/>
+
+  <!-- High-speed swing wind arcs -->
+  <path d="M40 156C62 184 118 194 164 166" stroke="url(#ml_arc)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M54 168C80 186 120 190 152 174" stroke="#FFE066" stroke-width="1.8" stroke-linecap="round" opacity="0.65"/>
+  <path d="M32 96C34 62 62 34 102 30" stroke="#4EE3FF" stroke-width="2.2" stroke-linecap="round" opacity="0.45"/>
+
+  <!-- Anchor glow starburst at top-right hook point -->
+  <circle cx="164" cy="48" r="14" fill="#FFE066" opacity="0.18"/>
+  <path d="M164 26L166.8 41.2L182 44L166.8 46.8L164 62L161.2 46.8L146 44L161.2 41.2L164 26Z" fill="#FFF7CC" opacity="0.88"/>
+
+  <!-- Braided Golden Ninja Rope -->
+  <path d="M118 112C136 92 148 72 162 49" stroke="#5C2606" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M118 112C136 92 148 72 162 49" stroke="url(#ml_gold)" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M118 112C136 92 148 72 162 49" stroke="#FFFDF2" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="4 6"/>
+
+  <!-- Faceted 3-prong Golden Grappling Kunai Hook -->
+  <path d="M174 34L146 43L156 51L149 64L165 55L174 34Z" fill="url(#ml_gold)" stroke="#3F1704" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M171 37L158 51" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="155" cy="53" r="3.4" fill="#E11D48" stroke="#FFF5C4" stroke-width="1.2"/>
+
+  <!-- Fluttering crimson ninja headband twin tails -->
+  <path d="M58 110C38 102 22 108 12 122C28 124 44 120 60 117Z" fill="#BE123C" stroke="#280D16" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M57 116C40 122 28 134 24 148C39 143 52 135 64 125Z" fill="#E11D48" stroke="#280D16" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M54 112C39 108 28 111 19 119" stroke="#FF7A93" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- Plump Glossy Mochi Ninja Body -->
+  <path d="M54 126C54 94 74 78 102 78C130 78 150 96 150 126C150 152 132 166 102 166C72 166 54 152 54 126Z"
+    fill="url(#ml_mochi)" stroke="#24111D" stroke-width="3.4" stroke-linejoin="round"/>
+  <!-- Soft glossy dome highlight -->
+  <ellipse cx="84" cy="94" rx="16" ry="6.2" transform="rotate(-16 84 94)" fill="#FFFFFF" opacity="0.78"/>
+  <!-- Warm bottom bounce light -->
+  <path d="M72 156C88 163 116 163 132 155" stroke="#FFF4E6" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Crimson Ninja Headband + Curved Steel Forehead Plate -->
+  <path d="M54.5 109C74 99.5 130 99.5 149.5 109V122C130 113.5 74 113.5 54.5 122V109Z"
+    fill="url(#ml_band)" stroke="#24111D" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M62 111.5C82 104 122 104 142 111.5" stroke="#FF859E" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Engraved Forehead Crest Plate -->
+  <rect x="88" y="100.5" width="32" height="16.5" rx="4.5" fill="url(#ml_steel)" stroke="#1E293B" stroke-width="2"/>
+  <circle cx="93.5" cy="108.8" r="1.4" fill="#64748B"/>
+  <circle cx="114.5" cy="108.8" r="1.4" fill="#64748B"/>
+  <!-- Mini golden hook glyph engraved on plate -->
+  <path d="M100 112L107.5 105.5M107.5 105.5H103M107.5 105.5V110" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Expressive Determined Cute Face -->
+  <ellipse cx="89" cy="133.5" rx="5.2" ry="6.6" fill="#1F101A"/>
+  <ellipse cx="121" cy="133.5" rx="5.2" ry="6.6" fill="#1F101A"/>
+  <circle cx="91.2" cy="130.8" r="2.1" fill="#FFFFFF"/>
+  <circle cx="123.2" cy="130.8" r="2.1" fill="#FFFFFF"/>
+  <circle cx="87.5" cy="136.2" r="1" fill="#FFFFFF" opacity="0.7"/>
+  <circle cx="119.5" cy="136.2" r="1" fill="#FFFFFF" opacity="0.7"/>
+
+  <!-- Rosy Sakura Blush Cheeks -->
+  <ellipse cx="74" cy="141.5" rx="7.2" ry="3.8" fill="#FF6B93" opacity="0.55"/>
+  <ellipse cx="134" cy="141.5" rx="7.2" ry="3.8" fill="#FF6B93" opacity="0.55"/>
+
+  <!-- Cheerful Determined Speedrunner Smile -->
+  <path d="M100 142.5C103.5 146.5 108.5 146.5 112 142.5" stroke="#3A1B2C" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- Orbiting Golden Star Glints -->
+  <path d="M49 54L51.5 46.5L54 54L61.5 56.5L54 59L51.5 66.5L49 59L41.5 56.5L49 54Z" fill="#FFE885"/>
+  <path d="M180 132L181.6 127L183.2 132L188 133.6L183.2 135.2L181.6 140L180 135.2L175 133.6L180 132Z" fill="#4EE3FF"/>
+</svg>

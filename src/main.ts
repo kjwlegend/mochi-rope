@@ -1,0 +1,2749 @@
+import { BgmSceneState } from './engine/audio/BgmSequencer';
+import { SoundEngine } from './engine/audio/SoundEngine';
+import { KeyBindings } from './engine/input/KeyBindings';
+import { KeyboardInput } from './engine/input/KeyboardInput';
+import { TouchControls, detectTouchDevice } from './engine/input/TouchControls';
+import { dist } from './engine/math/Vec2';
+import { FixedLoop } from './engine/physics/FixedLoop';
+import { PHYSICS_PRESETS, cloneConfig } from './engine/physics/PhysicsConfig';
+import { TerrainMat } from './engine/physics/PixelTerrain';
+import { WormBody } from './engine/physics/WormBody';
+import { Camera } from './engine/render/Camera';
+import { ParticleSystem } from './engine/render/Particles';
+import { GhostRenderItem, RemoteRacerRenderItem, Renderer } from './engine/render/Renderer';
+import { WaterSystem } from './engine/render/WaterSystem';
+import { GhostPlayer, GhostRecorder } from './game/GhostSystem';
+import { Grenade } from './game/Grenade';
+import { InteractiveWorld } from './game/InteractiveWorld';
+import { LeaderboardClient, RivalGhostChallenge } from './game/LeaderboardClient';
+import { PlayerProfile, getHeadbandColorPreset } from './game/PlayerProfile';
+import { RoomClient, RoomCraterEvent, RoomSnapshot } from './game/RoomClient';
+import {
+  CourseRecord,
+  MedalTier,
+  RaceStorage,
+  formatDelta,
+  formatRaceTime,
+} from './game/RaceStorage';
+import {
+  LocaleId,
+  applyStaticI18n,
+  cycleLocale,
+  getLocale,
+  getLocaleMeta,
+  onLocaleChange,
+  setLocale,
+  t,
+  tBgmTitle,
+  tBgmVolLabel,
+  tBiomeLabel,
+  tCourseDisplayTitle,
+  tCourseName,
+} from './i18n/i18n';
+import { BIOME_THEMES } from './maps/BiomeTheme';
+import {
+  COURSE_CATALOG,
+  CourseMeta,
+  getCourseMetaById,
+  getNextOfficialCourse,
+} from './maps/OfficialCourses';
+import {
+  CustomPngBlueprint,
+  buildCourseFromPngBlueprint,
+  loadPngBlueprintFromFile,
+} from './maps/PngMapLoader';
+import { CourseData } from './maps/SandboxMap';
+import { CourseModal } from './ui/CourseModal';
+import { FinishModal } from './ui/FinishModal';
+import {
+  renderMedalSvg,
+  renderStarRowSvg,
+  renderStarSvg,
+  renderUiIcon,
+} from './ui/GameIcons';
+import { KeybindModal } from './ui/KeybindModal';
+import { LeaderboardModal } from './ui/LeaderboardModal';
+import { PngImportModal } from './ui/PngImportModal';
+import { RoomModal } from './ui/RoomModal';
+
+function getStateLabel(loco: WormBody['locomotion']): string {
+  switch (loco) {
+    case 'ground':
+      return t('hudStateGround');
+    case 'air':
+      return t('hudStateAir');
+    case 'rope':
+      return t('hudStateRope');
+    case 'rope_roll':
+      return t('hudStateRoll');
+  }
+}
+
+const ACTIVE_COURSE_STORAGE_KEY = 'mochi_rope_last_course_v1';
+
+class MochiRopeApp {
+  private appRoot = document.getElementById('app')!;
+  private canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+  private config = cloneConfig(PHYSICS_PRESETS.waClassic);
+  private sound = new SoundEngine();
+  private particles = new ParticleSystem();
+  private interactive = new InteractiveWorld();
+  private camera = new Camera();
+  private renderer = new Renderer(this.canvas);
+  private storage = new RaceStorage();
+  private profile = new PlayerProfile();
+  private keyBindings = new KeyBindings();
+  private leaderboardClient = new LeaderboardClient();
+  private roomClient: RoomClient;
+  private ghostRecorder = new GhostRecorder();
+  private ghostPlayer = new GhostPlayer();
+  private rivalGhostPlayer = new GhostPlayer();
+  private activeRival: RivalGhostChallenge | null = null;
+  private tuningPanel: { visible: boolean; toggle: () => void; hide: () => void } | null = null;
+  private finishModal: FinishModal;
+  private courseModal: CourseModal;
+  private leaderboardModal: LeaderboardModal;
+  private roomModal: RoomModal;
+  private keybindModal: KeybindModal;
+  private pngImportModal: PngImportModal;
+  private input: KeyboardInput;
+  private touchControls: TouchControls;
+  private isTouchDevice = detectTouchDevice();
+  private rotateDismissed = false;
+
+  private customBlueprints: CustomPngBlueprint[] = [];
+  private activeSource:
+    | { kind: 'official'; meta: CourseMeta }
+    | { kind: 'custom'; bp: CustomPngBlueprint };
+
+  private course!: CourseData;
+  private record!: CourseRecord;
+  private water!: WaterSystem;
+  private worm!: WormBody;
+  private grenades: Grenade[] = [];
+
+  private inTitleScreen = true;
+  private bootLoading = true;
+  private titleMenuIndex = 0;
+  private pauseOpen = false;
+  private pauseMenuIndex = 0;
+  private pauseMenuButtons: HTMLButtonElement[] = [];
+  private simTime = 0;
+  private raceTimer = 0;
+  private timerRunning = false;
+  private finished = false;
+  private activeCheckpointId = 0;
+  private currentSplits: Record<number, number> = {};
+  private falls = 0;
+  private splashRespawnDelay = 0;
+  private submergedBubbleTimer = 0;
+  private waterfallMistTimer = 0;
+  private hitStopTimer = 0;
+  private showDebug = false;
+  private showGhost = true;
+  private speedTrailTimer = 0;
+  private dragCounter = 0;
+  private lastPaceTier: MedalTier | 'free' | null = null;
+
+  // Trick popup tracking
+  private lastBendCount = 0;
+  private wrapPopupCooldown = 0;
+  private wallKickPopupCooldown = 0;
+
+  // Real-time multiplayer countdown & shared crater sync
+  private countdownTargetMs: number | null = null;
+  private lastCountdownDigit = -1;
+  private goBannerTimer = 0;
+  private roomLadderTimer = 0;
+  private lastLadderHtml = '';
+  private appliedCraterIds = new Set<string>();
+
+  // Boot Loading Screen elements
+  private elBootLoader = document.getElementById('boot-loader');
+  private elBootFill = document.getElementById('boot-progress-fill') as HTMLElement | null;
+  private elBootHook = document.getElementById('boot-progress-hook') as HTMLElement | null;
+  private elBootStatus = document.getElementById('boot-status-text');
+  private elBootPct = document.getElementById('boot-progress-pct');
+  private elBootTip = document.getElementById('boot-tip-text');
+
+  // Title Screen elements
+  private elTitleOverlay = document.getElementById('title-overlay')!;
+  private elTitleLangBar = document.getElementById('title-lang-bar');
+  private icoTitleLang = document.getElementById('ico-title-lang');
+  private elTitleStats = document.getElementById('title-progress-stats')!;
+  private titleMenuButtons: HTMLButtonElement[];
+  private btnTitlePlay = document.getElementById('btn-title-play') as HTMLButtonElement;
+  private btnTitleCourses = document.getElementById('btn-title-courses') as HTMLButtonElement;
+  private btnTitleRooms = document.getElementById('btn-title-rooms') as HTMLButtonElement;
+  private btnTitleLeaderboard = document.getElementById('btn-title-leaderboard') as HTMLButtonElement;
+  private btnTitleSandbox = document.getElementById('btn-title-sandbox') as HTMLButtonElement;
+  private btnTitleProfile = document.getElementById('btn-title-profile') as HTMLButtonElement;
+  private elTitleProfileDot = document.getElementById('title-profile-dot') as HTMLElement;
+  private elTitleProfileName = document.getElementById('title-profile-name')!;
+
+  // Borderless Steam Speedrun HUD elements
+  private elBiomeBar = document.getElementById('hud-biome-bar') as HTMLElement;
+  private elCourseName = document.getElementById('hud-course-name')!;
+  private elBiomeTag = document.getElementById('hud-biome-tag')!;
+  private elStars = document.getElementById('hud-stars')!;
+  private elGrenadeBadge = document.getElementById('hud-grenade-badge')!;
+  private elHudRivalBadge = document.getElementById('hud-rival-badge')!;
+  private elHudRivalText = document.getElementById('hud-rival-text')!;
+  private btnHudClearRival = document.getElementById('btn-hud-clear-rival') as HTMLButtonElement;
+  private elHudRoomLadder = document.getElementById('hud-room-ladder')!;
+  private elRaceCountdown = document.getElementById('race-countdown')!;
+  private elRaceCountdownNum = document.getElementById('race-countdown-num')!;
+  private elRaceCountdownSub = document.getElementById('race-countdown-sub')!;
+  private elPb = document.getElementById('hud-pb')!;
+  private elTimer = document.getElementById('hud-timer')!;
+  private elNextMedal = document.getElementById('hud-next-medal')!;
+  private elNextMedalIcon = document.getElementById('hud-next-medal-icon')!;
+  private elNextMedalTime = document.getElementById('hud-next-medal-time')!;
+  private elProgressTrack = document.getElementById('hud-progress-track')!;
+  private elCornerKeys = document.getElementById('hud-top-right')!;
+  private elStageIntro = document.getElementById('stage-intro')!;
+  private elStageIntroKicker = document.getElementById('stage-intro-kicker')!;
+  private elStageIntroTitle = document.getElementById('stage-intro-title')!;
+  private elFlowBar = document.getElementById('hud-bottom-speed')!;
+  private elSpeed = document.getElementById('hud-speed')!;
+  private elSpeedFill = document.getElementById('hud-speed-fill') as HTMLElement;
+  private elState = document.getElementById('hud-state')!;
+  private elSplit = document.getElementById('hud-split')!;
+  private elSplitCp = document.getElementById('hud-split-cp')!;
+  private elSplitTime = document.getElementById('hud-split-time')!;
+  private elSplitDelta = document.getElementById('hud-split-delta')!;
+  private elToast = document.getElementById('hud-toast')!;
+  private elDropOverlay = document.getElementById('global-drop-overlay')!;
+
+  // Subtle corner key links
+  private btnRooms = document.getElementById('btn-rooms') as HTMLButtonElement;
+  private elBtnRoomsLabel = document.getElementById('btn-rooms-label')!;
+  private btnLeaderboard = document.getElementById('btn-leaderboard') as HTMLButtonElement;
+  private btnCourses = document.getElementById('btn-courses') as HTMLButtonElement;
+  private btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
+  private btnPause = document.getElementById('btn-pause') as HTMLButtonElement;
+
+  // Left-Curtain Pause Menu elements
+  private elPauseModal = document.getElementById('pause-modal')!;
+  private elPauseCourseName = document.getElementById('pause-course-name')!;
+  private btnPauseResume = document.getElementById('btn-pause-resume') as HTMLButtonElement;
+  private btnPauseRestart = document.getElementById('btn-pause-restart') as HTMLButtonElement;
+  private btnPauseCourses = document.getElementById('btn-pause-courses') as HTMLButtonElement;
+  private btnPauseLeaderboard = document.getElementById('btn-pause-leaderboard') as HTMLButtonElement;
+  private btnPauseRooms = document.getElementById('btn-pause-rooms') as HTMLButtonElement;
+  private btnPauseKeybinds = document.getElementById('btn-pause-keybinds') as HTMLButtonElement;
+  private btnPauseTuning = document.getElementById('btn-pause-tuning') as HTMLButtonElement | null;
+  private btnPauseTitle = document.getElementById('btn-pause-title') as HTMLButtonElement;
+  private btnPauseGhost = document.getElementById('btn-pause-ghost') as HTMLButtonElement;
+  private btnPauseMute = document.getElementById('btn-pause-mute') as HTMLButtonElement;
+  private btnPauseMusic = document.getElementById('btn-pause-music') as HTMLButtonElement;
+  private btnPauseBgmTrack = document.getElementById('btn-pause-bgm-track') as HTMLButtonElement;
+  private btnPauseBgmVol = document.getElementById('btn-pause-bgm-vol') as HTMLButtonElement;
+  // Portrait orientation guard & Mobile Pause Toggle elements
+  private elRotateOverlay = document.getElementById('rotate-overlay');
+  private btnRotateDismiss = document.getElementById('btn-rotate-dismiss') as HTMLButtonElement | null;
+  private btnPauseTouchMode = document.getElementById('btn-pause-touch-mode') as HTMLButtonElement | null;
+  private btnPauseTouchOpacity = document.getElementById('btn-pause-touch-opacity') as HTMLButtonElement | null;
+  private btnPauseFullscreen = document.getElementById('btn-pause-fullscreen') as HTMLButtonElement | null;
+  private icoPauseTouchMode = document.getElementById('ico-pause-touch-mode');
+  private icoPauseTouchOpacity = document.getElementById('ico-pause-touch-opacity');
+  private icoPauseFullscreen = document.getElementById('ico-pause-fullscreen');
+  private valPauseTouchMode = document.getElementById('val-pause-touch-mode');
+  private valPauseTouchOpacity = document.getElementById('val-pause-touch-opacity');
+  private valPauseFullscreen = document.getElementById('val-pause-fullscreen');
+
+  private btnPauseLang = document.getElementById('btn-pause-lang') as HTMLButtonElement;
+  private btnPauseDebug = document.getElementById('btn-pause-debug') as HTMLButtonElement;
+  private icoPauseGhost = document.getElementById('ico-pause-ghost')!;
+  private icoPauseMute = document.getElementById('ico-pause-mute')!;
+  private icoPauseMusic = document.getElementById('ico-pause-music')!;
+  private icoPauseBgmTrack = document.getElementById('ico-pause-bgm-track')!;
+  private icoPauseBgmVol = document.getElementById('ico-pause-bgm-vol')!;
+  private icoPauseLang = document.getElementById('ico-pause-lang')!;
+  private icoPauseDebug = document.getElementById('ico-pause-debug')!;
+  private valPauseGhost = document.getElementById('val-pause-ghost')!;
+  private valPauseMute = document.getElementById('val-pause-mute')!;
+  private valPauseMusic = document.getElementById('val-pause-music')!;
+  private valPauseBgmTrack = document.getElementById('val-pause-bgm-track')!;
+  private valPauseBgmVol = document.getElementById('val-pause-bgm-vol')!;
+  private valPauseLang = document.getElementById('val-pause-lang')!;
+  private valPauseDebug = document.getElementById('val-pause-debug')!;
+  private elPauseBgmMeta = document.getElementById('pause-bgm-meta')!;
+
+  private toastTimer: number | null = null;
+  private splitHideTimer: number | null = null;
+  private stageIntroTimer: number | null = null;
+
+  constructor() {
+    this.appRoot.classList.toggle('mode-touch', this.isTouchDevice);
+
+    this.touchControls = new TouchControls({
+      onFirstTouch: () => this.sound.unlock(),
+      onThrowGrenade: () => {
+        if (!this.isGameplayBlocked()) this.throwGrenade();
+      },
+      onReset: () => this.triggerQuickReset(),
+      onCheckpoint: () => {
+        if (!this.isGameplayBlocked()) this.respawnAtCheckpoint(t('toastCheckpointBack'));
+      },
+    });
+
+    this.titleMenuButtons = [
+      this.btnTitlePlay,
+      this.btnTitleCourses,
+      this.btnTitleRooms,
+      this.btnTitleLeaderboard,
+      this.btnTitleSandbox,
+    ];
+    this.pauseMenuButtons = [
+      this.btnPauseResume,
+      this.btnPauseRestart,
+      this.btnPauseCourses,
+      this.btnPauseLeaderboard,
+      this.btnPauseRooms,
+      this.btnPauseKeybinds,
+      ...(import.meta.env.DEV && this.btnPauseTuning ? [this.btnPauseTuning] : []),
+      this.btnPauseTitle,
+    ];
+
+    const savedId =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem(ACTIVE_COURSE_STORAGE_KEY)
+        : null;
+    const initialMeta = (savedId && getCourseMetaById(savedId)) || COURSE_CATALOG[0];
+    this.activeSource = { kind: 'official', meta: initialMeta };
+
+    this.roomClient = new RoomClient({
+      onConnectionChanged: (connected) => {
+        this.roomModal?.setConnectionState(connected);
+        this.syncRoomHud();
+      },
+      onRoomList: (rooms) => this.roomModal.setPublicRooms(rooms),
+      onRoomState: (room) => this.handleRoomStateUpdate(room),
+      onLeftRoom: () => this.handleLeftRoom(),
+      onCountdown: (raceStartLocalMs, courseId, allowGrenades, room) =>
+        this.handleRoomCountdown(raceStartLocalMs, courseId, allowGrenades, room),
+      onRaceGo: (room) => this.handleRoomRaceGo(room),
+      onRemoteGrenadeThrow: (ev) => {
+        if (!this.isGrenadeAllowed()) return;
+        this.grenades.push(
+          new Grenade({ x: ev.x, y: ev.y }, { x: ev.vx, y: ev.vy }, ev.fuseSec, {
+            id: ev.id,
+            isRemote: true,
+          })
+        );
+      },
+      onTerrainCrater: (ev) => this.applySharedCrater(ev, true),
+      onPlayerFinished: (ev) => {
+        this.sound.playChime(true, ev.place === 1);
+        this.showToast(
+          t('toastRoomPlayerFinished', {
+            place: ev.place,
+            nick: ev.nickname,
+            time: formatRaceTime(ev.timeSec),
+          }),
+          2400
+        );
+        this.renderRoomLadder();
+      },
+      onPlayerLeft: (nickname) => {
+        this.showToast(t('toastRoomPlayerLeft', { nick: nickname }), 1600);
+        this.renderRoomLadder();
+      },
+      onError: (msg) => this.showToast(msg, 2200),
+    });
+
+    // Physics Tuning Panel is strictly DEV-only (completely tree-shaken out of production `vite build`!)
+    if (import.meta.env.DEV) {
+      void import('./ui/TuningPanel').then(({ TuningPanel }) => {
+        this.tuningPanel = new TuningPanel(this.config, (msg) => this.showToast(msg));
+      });
+    } else {
+      document.getElementById('tuning-panel')?.remove();
+      this.btnPauseTuning?.remove();
+    }
+
+    this.keybindModal = new KeybindModal(this.keyBindings, {
+      onCaptureStateChange: (capturing) => {
+        if (this.input) this.input.capturePaused = capturing;
+      },
+      onNotify: (msg, ms) => this.showToast(msg, ms),
+    });
+    this.keyBindings.onChange(() => {
+      this.syncKeycapHints();
+      this.renderRoomLadder();
+    });
+    this.finishModal = new FinishModal(
+      () => {
+        this.sound.playUiClick();
+        this.resetCourse();
+      },
+      () => {
+        this.sound.playUiClick();
+        this.goToNextCourse();
+      },
+      () => {
+        this.sound.playUiClick();
+        this.courseModal.open(this.course.id, this.customBlueprints);
+      },
+      (focusNickname) => {
+        this.sound.playUiClick();
+        this.leaderboardModal.open(this.course.id, Boolean(focusNickname));
+      },
+      () => {
+        this.sound.playUiClick();
+        this.roomClient.startRace();
+      },
+      () => {
+        this.sound.playUiClick();
+        this.roomModal.open(this.course.id);
+      },
+      () => {
+        if (this.roomClient.inRoom && this.roomClient.isHost) {
+          this.showToast(
+            t('toastExploreHostHint', {
+              r: this.keyBindings.getPrimaryLabel('reset'),
+              p: this.keyBindings.getPrimaryLabel('toggleRooms'),
+            }),
+            2800
+          );
+        }
+      }
+    );
+    this.courseModal = new CourseModal(
+      this.storage,
+      (meta) => {
+        this.sound.playUiClick();
+        this.exitTitleScreen(true);
+        this.loadOfficialCourse(meta);
+      },
+      (bp) => {
+        this.sound.playUiClick();
+        this.exitTitleScreen(true);
+        this.loadCustomBlueprint(bp);
+      },
+      (file) => void this.handlePngFile(file)
+    );
+    this.leaderboardModal = new LeaderboardModal(this.profile, this.leaderboardClient, {
+      onChallengeRival: (courseId, challenge) => this.startRivalChallenge(courseId, challenge),
+      onClearRival: () => this.clearRivalChallenge(true),
+      onProfileUpdated: (nick, hex) => {
+        this.syncProfileUi();
+        this.roomClient.updateProfile(nick, hex);
+        this.roomModal.syncRoomState();
+      },
+      onNotify: (msg, ms) => this.showToast(msg, ms),
+    });
+    this.roomModal = new RoomModal(this.profile, this.roomClient, {
+      onEnterTrackView: () => {
+        this.exitTitleScreen(true);
+        this.closePause();
+        this.syncRoomHud();
+      },
+      onOpenProfileEditor: () => {
+        this.leaderboardModal.open(this.course.id, true);
+      },
+      onNotify: (msg, ms) => this.showToast(msg, ms),
+    });
+    this.pngImportModal = new PngImportModal((bp) => {
+      const idx = this.customBlueprints.findIndex((b) => b.id === bp.id);
+      if (idx >= 0) this.customBlueprints[idx] = bp;
+      else this.customBlueprints.push(bp);
+      this.exitTitleScreen(true);
+      this.loadCustomBlueprint(bp);
+    });
+
+    this.input = new KeyboardInput(
+      {
+      onMenuNav: (dir) => {
+        if (this.bootLoading) return true;
+        if (
+          this.inTitleScreen &&
+          !this.courseModal.visible &&
+          !this.leaderboardModal.visible &&
+          !this.roomModal.visible &&
+          !this.keybindModal.visible &&
+          !this.pngImportModal.visible
+        ) {
+          this.sound.unlock();
+          this.sound.playUiClick();
+          this.setTitleMenuIndex(
+            (this.titleMenuIndex + dir + this.titleMenuButtons.length) %
+              this.titleMenuButtons.length
+          );
+          return true;
+        }
+        if (this.pauseOpen) {
+          this.sound.playUiClick();
+          this.setPauseMenuIndex(
+            (this.pauseMenuIndex + dir + this.pauseMenuButtons.length) %
+              this.pauseMenuButtons.length
+          );
+          return true;
+        }
+        return false;
+      },
+      onStartPress: () => {
+        if (this.bootLoading) return true;
+        if (
+          this.inTitleScreen &&
+          !this.courseModal.visible &&
+          !this.leaderboardModal.visible &&
+          !this.roomModal.visible &&
+          !this.keybindModal.visible &&
+          !this.pngImportModal.visible
+        ) {
+          this.sound.unlock();
+          this.sound.playUiClick();
+          this.activateTitleMenuItem(this.titleMenuIndex);
+          return true;
+        }
+        if (this.pauseOpen) {
+          this.sound.playUiClick();
+          this.pauseMenuButtons[this.pauseMenuIndex]?.click();
+          return true;
+        }
+        if (this.finishModal.visible) {
+          this.sound.playUiClick();
+          this.finishModal.triggerConfirm();
+          return true;
+        }
+        return false;
+      },
+      onEscape: () => {
+        if (this.bootLoading) return;
+        this.handleEscape();
+      },
+      onThrowGrenade: () => {
+        if (!this.isGameplayBlocked()) this.throwGrenade();
+      },
+      onReset: () => this.triggerQuickReset(),
+      onCheckpoint: () => {
+        if (!this.isGameplayBlocked()) this.respawnAtCheckpoint(t('toastCheckpointBack'));
+      },
+      onToggleMute: () => {
+        if (!this.bootLoading) this.toggleMute();
+      },
+      onToggleMusic: () => {
+        if (!this.bootLoading) this.toggleMusic();
+      },
+      onCycleBgm: () => {
+        if (!this.bootLoading) this.cycleBgmTrack();
+      },
+      onTogglePanel: () => {
+        if (this.bootLoading || !import.meta.env.DEV || !this.tuningPanel) return;
+        if (
+          !this.inTitleScreen &&
+          !this.courseModal.visible &&
+          !this.leaderboardModal.visible &&
+          !this.roomModal.visible &&
+          !this.keybindModal.visible &&
+          !this.pngImportModal.visible
+        ) {
+          this.closePause();
+          this.tuningPanel.toggle();
+        }
+      },
+      onToggleDebug: () => {
+        if (!this.bootLoading) this.toggleDebug();
+      },
+      onToggleGhost: () => {
+        if (!this.bootLoading) this.toggleGhost();
+      },
+      onToggleCourses: () => {
+        if (this.bootLoading || this.pngImportModal.visible || this.keybindModal.visible) return;
+        this.finishModal.hide();
+        this.leaderboardModal.hide();
+        this.roomModal.hide();
+        this.closePause();
+        this.courseModal.toggle(this.course.id, this.customBlueprints);
+      },
+      onToggleLeaderboard: () => {
+        if (this.bootLoading || this.pngImportModal.visible || this.keybindModal.visible) return;
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.finishModal.hide();
+        this.courseModal.hide();
+        this.roomModal.hide();
+        this.closePause();
+        this.leaderboardModal.toggle(this.course.id);
+      },
+      onToggleRooms: () => {
+        if (this.bootLoading || this.pngImportModal.visible || this.keybindModal.visible) return;
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.finishModal.hide();
+        this.courseModal.hide();
+        this.leaderboardModal.hide();
+        this.closePause();
+        this.roomModal.toggle(this.course.id);
+      },
+    },
+    this.keyBindings
+    );
+
+    this.initStaticIcons();
+    this.bindUi();
+    this.bindGlobalPngDrop();
+    this.syncProfileUi();
+    this.syncMobileOrientation();
+    this.applyLocale();
+    onLocaleChange(() => this.applyLocale());
+
+    void this.runBootSequence();
+  }
+
+  private isPortraitBlocked(): boolean {
+    return this.isTouchDevice && !this.rotateDismissed && window.innerHeight > window.innerWidth;
+  }
+
+  private syncMobileOrientation(): void {
+    const showRotate = this.isPortraitBlocked();
+    this.elRotateOverlay?.classList.toggle('hidden', !showRotate);
+    if (showRotate) {
+      this.touchControls?.setActive(false);
+    }
+  }
+
+  private triggerQuickReset(): void {
+    if (
+      this.bootLoading ||
+      this.inTitleScreen ||
+      this.courseModal.visible ||
+      this.leaderboardModal.visible ||
+      this.roomModal.visible ||
+      this.keybindModal.visible ||
+      this.pngImportModal.visible
+    ) {
+      return;
+    }
+    if (this.roomClient.inRoom) {
+      this.closePause();
+      if (this.roomClient.isHost && (this.finished || this.roomClient.room?.phase !== 'racing')) {
+        this.finishModal.hide();
+        this.roomClient.startRace();
+        return;
+      }
+      this.worm.respawn(this.course.spawn, this.course.spawnFacing);
+      this.splashRespawnDelay = 0;
+      this.showToast(t('toastRoomRespawn'), 1500);
+      return;
+    }
+    this.closePause();
+    this.resetCourse();
+  }
+
+  private nextFrame(): Promise<void> {
+    return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  private setBootProgress(pct: number, statusText: string): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (this.elBootFill) this.elBootFill.style.width = `${clamped}%`;
+    if (this.elBootHook) this.elBootHook.style.left = `${clamped}%`;
+    if (this.elBootPct) this.elBootPct.textContent = `${clamped}%`;
+    if (this.elBootStatus) this.elBootStatus.textContent = statusText;
+  }
+
+  /**
+   * Real multi-stage async startup pipeline:
+   * 1) Displays the animated MOCHI ROPE Logo & localized pro tip immediately on frame 0
+   * 2) Builds the active 2800×1260 procedural PixelTerrain & starts the 120Hz live canvas loop
+   * 3) Pre-bakes all 7 Stage Select panoramic terrain thumbnails across animation frames (0ms UI stutter later!)
+   * 4) Smoothly dissolves into the live animated Title Screen (or auto-joins ?room=XXXX invite link)
+   */
+  private async runBootSequence(): Promise<void> {
+    const bootStartedAt = performance.now();
+    const tips = ['loadTip1', 'loadTip2', 'loadTip3', 'loadTip4'] as const;
+    const pickedTip = tips[Math.floor(Math.random() * tips.length)];
+    if (this.elBootTip) {
+      this.elBootTip.dataset.i18n = pickedTip;
+      this.elBootTip.textContent = t(pickedTip);
+    }
+
+    this.setBootProgress(12, t('loadStageInit'));
+    await this.nextFrame();
+    await this.nextFrame();
+
+    // Stage 1: Build active biome terrain, physics & start 120Hz render loop behind splash
+    this.setBootProgress(30, t('loadStageTerrain'));
+    await this.nextFrame();
+    this.loadActiveSource(true);
+    this.applyLocale();
+
+    const loop = new FixedLoop(
+      120,
+      (dt) => this.step(dt),
+      (_alpha, frameDt) => this.render(frameDt)
+    );
+    loop.start();
+
+    // Stage 2: Pre-bake all official + sandbox panoramic thumbnails 1 per frame for butter-smooth 60fps
+    const totalStages = COURSE_CATALOG.length;
+    for (let i = 0; i < totalStages; i++) {
+      const done = i + 1;
+      const pct = 34 + Math.round((done / totalStages) * 52);
+      this.setBootProgress(pct, t('loadStagePreviews', { done, total: totalStages }));
+      await this.nextFrame();
+      this.courseModal.prebakeThumbnail(COURSE_CATALOG[i]);
+    }
+
+    // Stage 3: Finalize audio/HUD sync & optional ?room=XXXX deep-link
+    this.setBootProgress(94, t('loadStageAudio'));
+    await this.nextFrame();
+    const inviteCode = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
+    if (inviteCode && /^[A-Z0-9]{3,6}$/.test(inviteCode)) {
+      this.roomModal.open(this.course.id);
+      void this.roomClient.joinRoom({
+        code: inviteCode,
+        playerId: this.profile.playerId,
+        nickname: this.profile.nickname,
+        colorHex: this.profile.colorHex,
+      });
+    }
+
+    // Ensure graceful minimum splash presentation (~1.1s total) so the brand logo breathes smoothly
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const minDurationMs = reducedMotion ? 220 : 1080;
+    const elapsed = performance.now() - bootStartedAt;
+    if (elapsed < minDurationMs) {
+      await this.sleep(minDurationMs - elapsed);
+    }
+
+    this.setBootProgress(100, t('loadStageReady'));
+    await this.sleep(reducedMotion ? 80 : 280);
+
+    this.bootLoading = false;
+    if (this.elBootLoader) {
+      this.elBootLoader.classList.add('is-done');
+      window.setTimeout(() => {
+        this.elBootLoader?.classList.add('hidden');
+      }, 520);
+    }
+  }
+
+  private initStaticIcons(): void {
+    if (this.icoTitleLang) this.icoTitleLang.innerHTML = renderUiIcon('globe', 14);
+    this.icoPauseGhost.innerHTML = renderUiIcon('ghost', 15);
+    this.icoPauseMusic.innerHTML = renderUiIcon('music', 15);
+    this.icoPauseBgmTrack.innerHTML = renderUiIcon('disc', 15);
+    this.icoPauseBgmVol.innerHTML = renderUiIcon('volume', 15);
+    this.icoPauseLang.innerHTML = renderUiIcon('globe', 15);
+    if (this.icoPauseTouchMode) this.icoPauseTouchMode.innerHTML = renderUiIcon('gamepad', 15);
+    if (this.icoPauseTouchOpacity) this.icoPauseTouchOpacity.innerHTML = renderUiIcon('eye', 15);
+    if (this.icoPauseFullscreen) this.icoPauseFullscreen.innerHTML = renderUiIcon('expand', 15);
+    this.icoPauseDebug.innerHTML = renderUiIcon('debug', 15);
+  }
+
+  private applyLocale(): void {
+    applyStaticI18n();
+    const cur = getLocale();
+    if (this.elTitleLangBar) {
+      this.elTitleLangBar.querySelectorAll<HTMLButtonElement>('.lang-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.locale === cur);
+      });
+    }
+    this.valPauseLang.textContent = getLocaleMeta(cur).nativeName;
+    this.syncKeycapHints();
+    if (this.course) {
+      this.syncCourseHudMeta();
+      this.syncRivalHud();
+    }
+    this.syncRoomHud();
+    this.syncPauseToggles();
+    this.touchControls?.syncContext(
+      this.worm?.rope.state === 'attached',
+      this.course ? this.isGrenadeAllowed() : false,
+      true
+    );
+    this.updateTitleStats();
+    this.lastPaceTier = null;
+  }
+
+  private getLocalizedCourseTitle(): string {
+    if (this.activeSource.kind === 'official') {
+      const m = this.activeSource.meta;
+      return tCourseDisplayTitle(m.id, m.code, this.course.name);
+    }
+    return this.course.name;
+  }
+
+  private syncKeycapHints(): void {
+    const kb = this.keyBindings;
+    const setCap = (id: string, text: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    const gKey = kb.getPrimaryLabel('throwGrenade');
+    this.elGrenadeBadge.innerHTML = `${renderUiIcon('grenade', 13)} <span>${gKey}</span>`;
+    this.elGrenadeBadge.title = t('hudGrenadeTooltip', { key: gKey });
+
+    setCap('cap-hud-rooms', kb.getPrimaryLabel('toggleRooms'));
+    setCap('cap-hud-lb', kb.getPrimaryLabel('toggleLeaderboard'));
+    setCap('cap-hud-courses', kb.getPrimaryLabel('toggleCourses'));
+    setCap('cap-hud-reset', kb.getPrimaryLabel('reset'));
+
+    setCap('cap-pause-reset', kb.getPrimaryLabel('reset'));
+    setCap('cap-pause-courses', kb.getPrimaryLabel('toggleCourses'));
+    setCap('cap-pause-lb', kb.getPrimaryLabel('toggleLeaderboard'));
+    setCap('cap-pause-rooms', kb.getPrimaryLabel('toggleRooms'));
+    setCap('cap-pause-ghost', kb.getPrimaryLabel('toggleGhost'));
+    setCap('cap-pause-mute', kb.getPrimaryLabel('toggleMute'));
+    setCap('cap-pause-music', kb.getPrimaryLabel('toggleMusic'));
+    setCap('cap-pause-bgm', kb.getPrimaryLabel('cycleBgm'));
+
+    const legend = document.getElementById('pause-controls-legend');
+    if (legend) {
+      const mv = `${kb.getPrimaryLabel('moveLeft')}${kb.getPrimaryLabel('moveRight')}`;
+      const aim = `${kb.getPrimaryLabel('aimUp')}${kb.getPrimaryLabel('aimDown')}`;
+      const rope = kb.getPrimaryLabel('fireRope');
+      const jump = kb.getPrimaryLabel('forwardJump');
+      const bgm = kb.getPrimaryLabel('cycleBgm');
+      legend.innerHTML = `
+        <div><em class="key-glyph">${mv}</em> ${t('legendMove')} · <em class="key-glyph">${aim}</em> ${t('legendAim')}</div>
+        <div><em class="key-glyph">${rope}</em> ${t('legendRope')} · <em class="key-glyph">${jump}</em> ${t('legendJump')}</div>
+        <div><em class="key-glyph">${gKey}</em> ${t('legendGrenade')} · <em class="key-glyph">${bgm}</em> ${t('legendBgm')} · <em class="key-glyph">${t('legendZoom')}</em> ${t('legendZoomAction')}</div>
+      `;
+    }
+  }
+
+  private setTitleMenuIndex(idx: number): void {
+    this.titleMenuIndex = idx;
+    this.titleMenuButtons.forEach((btn, i) => {
+      btn.classList.toggle('selected', i === idx);
+    });
+  }
+
+  private activateTitleMenuItem(idx: number): void {
+    if (idx === 0) {
+      this.exitTitleScreen(false);
+    } else if (idx === 1) {
+      this.courseModal.open(this.course.id, this.customBlueprints);
+    } else if (idx === 2) {
+      this.roomModal.open(this.course.id);
+    } else if (idx === 3) {
+      this.leaderboardModal.open(this.course.id, false);
+    } else if (idx === 4) {
+      const sandbox = COURSE_CATALOG.find((c) => c.order === 0);
+      this.exitTitleScreen(true);
+      if (sandbox) this.loadOfficialCourse(sandbox);
+    }
+  }
+
+  private isGrenadeAllowed(): boolean {
+    if (this.roomClient.inRoom && this.roomClient.room) {
+      return this.roomClient.room.allowGrenades;
+    }
+    return this.course.allowGrenades;
+  }
+
+  private syncRoomHud(): void {
+    const room = this.roomClient.room;
+    if (!room) {
+      this.btnRooms.classList.remove('room-connected');
+      this.elBtnRoomsLabel.textContent = t('hudRoom');
+      this.elHudRoomLadder.classList.add('hidden');
+      this.elHudRoomLadder.innerHTML = '';
+      this.lastLadderHtml = '';
+      this.syncRivalHud();
+      if (this.course) {
+        this.elGrenadeBadge.classList.toggle('hidden', !this.course.allowGrenades);
+      }
+      return;
+    }
+
+    this.btnRooms.classList.add('room-connected');
+    this.elBtnRoomsLabel.textContent = t('hudRoomCode', { code: room.code });
+    this.elHudRivalBadge.classList.add('hidden');
+    this.elGrenadeBadge.classList.toggle('hidden', !room.allowGrenades);
+    this.renderRoomLadder();
+  }
+
+  private renderRoomLadder(): void {
+    const room = this.roomClient.room;
+    if (!room || this.inTitleScreen) {
+      this.elHudRoomLadder.classList.add('hidden');
+      return;
+    }
+    const sorted = [...room.players].sort((a, b) => {
+      if (a.finished && b.finished) return (a.place ?? 99) - (b.place ?? 99);
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      if (a.checkpointId !== b.checkpointId) return b.checkpointId - a.checkpointId;
+      return b.progress - a.progress;
+    });
+
+    const rowsHtml = sorted
+      .slice(0, 6)
+      .map((p, idx) => {
+        const isMe = p.playerId === this.roomClient.sessionPlayerId;
+        const safeNick = p.nickname
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const stat =
+          p.finished && p.finishTimeSec !== null
+            ? formatRaceTime(p.finishTimeSec)
+            : `${Math.round(p.progress * 100)}%`;
+        return `<div class="hud-ladder-row${idx === 0 ? ' pos-1' : ''}${isMe ? ' is-me' : ''}">
+          <span class="hud-ladder-pos mono">#${idx + 1}</span>
+          <span class="lb-player-dot" style="background:${p.colorHex}"></span>
+          <span class="hud-ladder-name">${safeNick}</span>
+          <span class="hud-ladder-stat mono">${stat}</span>
+        </div>`;
+      })
+      .join('');
+
+    const gKey = this.keyBindings.getPrimaryLabel('throwGrenade');
+    const pKey = this.keyBindings.getPrimaryLabel('toggleRooms');
+    const actionsHtml = this.roomClient.isHost
+      ? `<div class="hud-ladder-actions">
+          <button type="button" data-ladder-action="rematch" class="hud-ladder-btn primary">${renderUiIcon('play', 10)} ${t('hudLadderRematch')}</button>
+          <button type="button" data-ladder-action="room" class="hud-ladder-btn">${t('hudLadderRoomBtn', { key: pKey })}</button>
+        </div>`
+      : `<div class="hud-ladder-actions">
+          <button type="button" data-ladder-action="room" class="hud-ladder-btn">${t('hudLadderLobbyBtn', { key: pKey })}</button>
+        </div>`;
+
+    const nextHtml = `
+      <div class="hud-ladder-head">
+        <span>● ROOM ${room.code}</span>
+        <span>${room.allowGrenades ? t('hudLadderChaos', { key: gKey }) : t('hudLadderPure')}</span>
+      </div>
+      ${rowsHtml}
+      ${actionsHtml}
+    `;
+    if (nextHtml !== this.lastLadderHtml) {
+      this.lastLadderHtml = nextHtml;
+      this.elHudRoomLadder.innerHTML = nextHtml;
+    }
+    this.elHudRoomLadder.classList.remove('hidden');
+
+    if (this.finishModal.visible) {
+      this.finishModal.updateRoomStandings(
+        room,
+        this.roomClient.sessionPlayerId,
+        this.roomClient.isHost
+      );
+    }
+  }
+
+  private handleRoomStateUpdate(room: RoomSnapshot): void {
+    this.roomModal.syncRoomState();
+    // Auto-sync room's chosen course if we are not currently on it
+    if (this.course && this.course.id !== room.courseId) {
+      const meta = getCourseMetaById(room.courseId);
+      if (meta) {
+        this.loadOfficialCourse(meta);
+      }
+    }
+    // Replay any existing shared craters onto terrain (e.g. joining mid-race!)
+    for (const c of room.craters) {
+      if (!this.appliedCraterIds.has(c.id)) {
+        this.applySharedCrater(c, false);
+      }
+    }
+    this.syncRoomHud();
+    this.syncPauseToggles();
+    if (this.finishModal.visible) {
+      this.finishModal.updateRoomStandings(
+        room,
+        this.roomClient.sessionPlayerId,
+        this.roomClient.isHost
+      );
+    }
+    if (room.phase === 'finished' && this.finished && !this.roomModal.visible && !this.finishModal.visible) {
+      this.showToast(
+        t('toastRoomAllFinished', { key: this.keyBindings.getPrimaryLabel('toggleRooms') }),
+        2800
+      );
+    }
+  }
+
+  private handleLeftRoom(): void {
+    this.countdownTargetMs = null;
+    this.goBannerTimer = 0;
+    this.elRaceCountdown.classList.add('hidden');
+    this.roomModal.syncRoomState();
+    this.syncRoomHud();
+  }
+
+  private handleRoomCountdown(
+    raceStartLocalMs: number,
+    courseId: string,
+    allowGrenades: boolean,
+    room: RoomSnapshot
+  ): void {
+    this.roomModal.hide();
+    this.finishModal.hide();
+    this.leaderboardModal.hide();
+    this.courseModal.hide();
+    this.closePause();
+    this.exitTitleScreen(true);
+
+    const meta = getCourseMetaById(courseId);
+    if (meta && this.course.id !== courseId) {
+      this.activeSource = { kind: 'official', meta };
+      this.loadActiveSource(false, false);
+      this.sound.onCourseChanged(this.course.biome);
+    } else {
+      this.loadActiveSource(false, false);
+    }
+    this.roomClient.resetRemotePositions(this.course.spawn);
+
+    this.countdownTargetMs = raceStartLocalMs;
+    this.lastCountdownDigit = -1;
+    this.goBannerTimer = 0;
+    this.elRaceCountdownSub.textContent = allowGrenades
+      ? t('countdownSubChaos', {
+          code: room.code,
+          key: this.keyBindings.getPrimaryLabel('throwGrenade'),
+        })
+      : t('countdownSubPure', { code: room.code });
+    this.elRaceCountdown.classList.remove('hidden');
+    this.syncRoomHud();
+    this.roomModal.syncRoomState();
+  }
+
+  private handleRoomRaceGo(room: RoomSnapshot): void {
+    if (this.countdownTargetMs !== null) {
+      this.triggerCountdownGo();
+    }
+    this.roomModal.syncRoomState();
+    this.syncRoomHud();
+    void room;
+  }
+
+  private triggerCountdownGo(): void {
+    this.countdownTargetMs = null;
+    this.lastCountdownDigit = 0;
+    this.goBannerTimer = 0.7;
+    this.elRaceCountdownNum.textContent = 'GO!';
+    this.elRaceCountdownNum.className = 'race-countdown-num is-go';
+    this.elRaceCountdown.classList.remove('hidden');
+    this.sound.playCountdownBeep(true);
+    this.timerRunning = true;
+    this.elCornerKeys.classList.add('racing');
+    this.ghostRecorder.reset();
+    this.ghostRecorder.capture(0, this.worm, true);
+  }
+
+  private applySharedCrater(ev: RoomCraterEvent, playEffects: boolean): void {
+    if (this.appliedCraterIds.has(ev.id)) return;
+    this.appliedCraterIds.add(ev.id);
+
+    // Remove matching flying remote grenade if still ticking
+    const idx = this.grenades.findIndex((g) => g.id === ev.id);
+    if (idx >= 0) {
+      this.grenades.splice(idx, 1);
+    }
+
+    const destroyed = this.course.terrain.carveCircle(ev.x, ev.y, ev.radius);
+    if (destroyed > 0) {
+      this.renderer.markTerrainDirty();
+    }
+
+    if (!playEffects) return;
+
+    this.sound.playExplosion();
+    this.particles.spawnExplosion({ x: ev.x, y: ev.y }, ev.radius);
+    this.camera.addShake(9);
+
+    // If opponent's grenade blew up our own grappling hook rock, snap free dramatically!
+    if (this.worm.rope.detachIfAnchorDestroyed(this.course.terrain)) {
+      this.sound.playRopeDetach();
+      this.worm.locomotion = 'rope_roll';
+      this.interactive.spawnPopup(
+        this.worm.pos.x,
+        this.worm.pos.y - 24,
+        t('popAnchorBlown'),
+        '#ff9460',
+        1.12
+      );
+    }
+
+    // Apply chaotic blast knockback if our Mochi Hero is within shockwave reach!
+    const d = dist(this.worm.pos, { x: ev.x, y: ev.y });
+    const blastReach = ev.radius * 2.4;
+    if (d < blastReach && d > 1) {
+      const strength = (1 - d / blastReach) * 380;
+      const nx = (this.worm.pos.x - ev.x) / d;
+      const ny = (this.worm.pos.y - ev.y) / d;
+      this.worm.vel.x += nx * strength;
+      this.worm.vel.y += ny * strength - 75;
+      this.worm.triggerJellyWobble(0.45, Math.atan2(ny, nx));
+      if (this.worm.locomotion === 'ground') {
+        this.worm.locomotion = 'rope_roll';
+      }
+      if (ev.nickname) {
+        this.interactive.spawnPopup(
+          this.worm.pos.x,
+          this.worm.pos.y - 28,
+          t('popBlastedBy', { name: ev.nickname }),
+          '#ff8f66',
+          1.04
+        );
+      }
+    }
+  }
+
+  private computeLocalProgress(): number {
+    const startX = this.course.spawn.x;
+    const endX = this.course.finishPos.x;
+    const span = endX - startX;
+    if (Math.abs(span) > 80) {
+      return Math.max(0, Math.min(0.99, (this.worm.pos.x - startX) / span));
+    }
+    const total = Math.max(1, dist(this.course.spawn, this.course.finishPos));
+    const rem = dist(this.worm.pos, this.course.finishPos);
+    return Math.max(0, Math.min(0.99, 1 - rem / total));
+  }
+
+  private syncProfileUi(): void {
+    this.elTitleProfileDot.style.background = this.profile.colorHex;
+    this.elTitleProfileDot.style.color = this.profile.colorHex;
+    this.elTitleProfileName.textContent = this.profile.nickname;
+  }
+
+  private syncRivalHud(): void {
+    if (!this.activeRival || this.activeRival.entry.courseId !== this.course.id) {
+      this.elHudRivalBadge.classList.add('hidden');
+      this.elHudRivalText.innerHTML = '';
+      return;
+    }
+    const r = this.activeRival;
+    const safeNick = r.entry.nickname
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    this.elHudRivalText.innerHTML = `${renderUiIcon('swords', 12)} VS #${r.rankNumber} ${safeNick} <span class="mono">${formatRaceTime(r.entry.timeSec)}</span>`;
+    this.elHudRivalBadge.classList.remove('hidden');
+  }
+
+  private startRivalChallenge(courseId: string, challenge: RivalGhostChallenge): void {
+    this.activeRival = challenge;
+    this.rivalGhostPlayer.load(challenge.frames);
+    this.rivalGhostPlayer.resetCursor();
+    this.showGhost = true;
+    this.leaderboardModal.setActiveRival(challenge);
+    this.exitTitleScreen(true);
+    this.closePause();
+    this.finishModal.hide();
+
+    if (this.course.id !== courseId) {
+      const meta = getCourseMetaById(courseId);
+      if (meta) {
+        this.loadOfficialCourse(meta);
+      }
+    } else {
+      this.resetCourse();
+    }
+    this.syncRivalHud();
+    this.syncPauseToggles();
+    this.showToast(
+      t('toastRivalLoaded', {
+        rank: challenge.rankNumber,
+        nick: challenge.entry.nickname,
+        time: formatRaceTime(challenge.entry.timeSec),
+      }),
+      2400
+    );
+  }
+
+  private clearRivalChallenge(notify = false): void {
+    this.activeRival = null;
+    this.rivalGhostPlayer.load([]);
+    this.leaderboardModal.setActiveRival(null);
+    this.syncRivalHud();
+    this.syncPauseToggles();
+    if (notify) {
+      this.showToast(
+        this.ghostPlayer.hasGhost() ? t('toastRivalClearedPb') : t('toastRivalCleared'),
+        1500
+      );
+    }
+  }
+
+  private isGameplayBlocked(): boolean {
+    return (
+      this.bootLoading ||
+      this.inTitleScreen ||
+      this.pauseOpen ||
+      this.courseModal.visible ||
+      this.leaderboardModal.visible ||
+      this.roomModal.visible ||
+      this.keybindModal.visible ||
+      this.pngImportModal.visible ||
+      this.finishModal.visible ||
+      this.countdownTargetMs !== null
+    );
+  }
+
+  private handleEscape(): void {
+    if (this.keybindModal.visible) {
+      this.keybindModal.hide();
+      return;
+    }
+    if (this.pngImportModal.visible) {
+      this.pngImportModal.hide();
+      return;
+    }
+    if (this.roomModal.visible) {
+      this.roomModal.hide();
+      return;
+    }
+    if (this.leaderboardModal.visible) {
+      this.leaderboardModal.hide();
+      return;
+    }
+    if (this.courseModal.visible) {
+      this.courseModal.hide();
+      return;
+    }
+    if (this.finishModal.visible) {
+      this.finishModal.hide();
+      return;
+    }
+    if (this.tuningPanel?.visible) {
+      this.tuningPanel.hide();
+      return;
+    }
+    if (!this.inTitleScreen) {
+      this.sound.playUiClick();
+      this.togglePause();
+    }
+  }
+
+  private showStageIntro(): void {
+    const theme = BIOME_THEMES[this.course.biome];
+    const localizedBiome = tBiomeLabel(this.course.biome, theme.label);
+    let codePart: string;
+    let titlePart: string;
+    if (this.activeSource.kind === 'official') {
+      const m = this.activeSource.meta;
+      codePart = t('hudStagePrefix', { code: m.code });
+      titlePart = tCourseName(m.id, m.name);
+    } else {
+      codePart = t('hudCustomStage');
+      titlePart = this.course.name;
+    }
+
+    this.elStageIntroKicker.textContent = `${codePart} · ${localizedBiome}`;
+    this.elStageIntroTitle.textContent = titlePart;
+    this.elStageIntro.classList.remove('hidden');
+
+    if (this.stageIntroTimer !== null) {
+      window.clearTimeout(this.stageIntroTimer);
+    }
+    this.stageIntroTimer = window.setTimeout(() => {
+      this.elStageIntro.classList.add('hidden');
+      this.stageIntroTimer = null;
+    }, 2000);
+  }
+
+  private exitTitleScreen(suppressIntro: boolean): void {
+    if (!this.inTitleScreen) return;
+    this.inTitleScreen = false;
+    this.appRoot.classList.remove('mode-title');
+    this.elTitleOverlay.classList.add('hidden');
+    this.input.clearQueued();
+
+    if (!suppressIntro) {
+      this.showStageIntro();
+    }
+  }
+
+  private enterTitleScreen(): void {
+    this.closePause();
+    this.finishModal.hide();
+    this.courseModal.hide();
+    this.leaderboardModal.hide();
+    this.roomModal.hide();
+    this.keybindModal.hide();
+    this.tuningPanel?.hide();
+    this.inTitleScreen = true;
+    this.appRoot.classList.add('mode-title');
+    this.elTitleOverlay.classList.remove('hidden');
+    this.setTitleMenuIndex(0);
+    this.loadActiveSource(true);
+    this.updateTitleStats();
+    this.syncProfileUi();
+  }
+
+  private updateTitleStats(): void {
+    let officialCount = 0;
+    let golds = 0;
+    let totalStars = 0;
+    for (const meta of COURSE_CATALOG) {
+      if (meta.order <= 0) continue;
+      officialCount++;
+      const rec = this.storage.getRecord(meta.id);
+      if (rec.bestMedal === 'gold') golds++;
+      totalStars += Math.min(3, rec.bestStars || 0);
+    }
+    this.elTitleStats.innerHTML = `
+      <span class="tally-item">${renderMedalSvg('gold', 24)}<span>${t('tallyGold')} <b class="tally-num">${golds}/${officialCount}</b></span></span>
+      <span class="tally-item">${renderStarSvg(true, 18)}<span>${t('tallyStars')} <b class="tally-num">${totalStars}/${officialCount * 3}</b></span></span>
+    `;
+  }
+
+  private setPauseMenuIndex(idx: number): void {
+    this.pauseMenuIndex = idx;
+    this.pauseMenuButtons.forEach((btn, i) => {
+      btn.classList.toggle('selected', i === idx);
+    });
+  }
+
+  private openPause(): void {
+    this.pauseOpen = true;
+    this.setPauseMenuIndex(0);
+    this.syncPauseToggles();
+    this.elPauseModal.classList.remove('hidden');
+  }
+
+  private closePause(): void {
+    this.pauseOpen = false;
+    this.elPauseModal.classList.add('hidden');
+    this.input.clearQueued();
+  }
+
+  private togglePause(): void {
+    if (this.pauseOpen) this.closePause();
+    else this.openPause();
+  }
+
+  private syncPauseToggles(): void {
+    const hasGhost = this.ghostPlayer.hasGhost() || this.rivalGhostPlayer.hasGhost();
+    this.btnPauseGhost.classList.toggle('active', this.showGhost);
+    this.valPauseGhost.textContent = this.showGhost
+      ? this.activeRival
+        ? t('valChallenging')
+        : hasGhost
+          ? t('valOn')
+          : t('valPending')
+      : t('valOff');
+
+    const sfxOn = !this.sound.muted;
+    this.btnPauseMute.classList.toggle('active', sfxOn);
+    this.icoPauseMute.innerHTML = renderUiIcon(sfxOn ? 'soundOn' : 'soundOff', 15);
+    this.valPauseMute.textContent = sfxOn ? t('valOn') : t('valMuted');
+
+    const musicOn = this.sound.musicEnabled && sfxOn;
+    this.btnPauseMusic.classList.toggle('active', musicOn);
+    this.valPauseMusic.textContent = this.sound.musicEnabled ? t('valOn') : t('valOff');
+
+    const biome = this.course ? this.course.biome : 'emerald';
+    const bgmMode = this.sound.getBgmMode();
+    const activeSong = this.sound.getActiveSong(biome);
+    const songTitle = tBgmTitle(activeSong.id, activeSong.title);
+    this.btnPauseBgmTrack.classList.toggle('active', musicOn);
+    this.valPauseBgmTrack.textContent =
+      bgmMode === 'auto'
+        ? t('valAutoTrack', { title: songTitle })
+        : t('valFixedTrack', { title: songTitle });
+
+    const volPreset = this.sound.getBgmVolumePreset();
+    this.btnPauseBgmVol.classList.toggle('active', musicOn);
+    this.valPauseBgmVol.textContent = tBgmVolLabel(volPreset.index, volPreset.label);
+    this.elPauseBgmMeta.textContent = t('pauseBgmMeta', { subtitle: activeSong.subtitle });
+
+    this.valPauseLang.textContent = getLocaleMeta().nativeName;
+
+    if (this.valPauseTouchMode) {
+      this.valPauseTouchMode.textContent =
+        this.touchControls.joyMode === 'floating'
+          ? t('pauseTouchFloating')
+          : t('pauseTouchFixed');
+    }
+    if (this.valPauseTouchOpacity) {
+      this.valPauseTouchOpacity.textContent = `${this.touchControls.opacityPercent}%`;
+    }
+    const isFs = typeof document !== 'undefined' && Boolean(document.fullscreenElement);
+    this.btnPauseFullscreen?.classList.toggle('active', isFs);
+    if (this.valPauseFullscreen) {
+      this.valPauseFullscreen.textContent = isFs ? t('valOn') : t('valOff');
+    }
+
+    this.btnPauseDebug.classList.toggle('active', this.showDebug);
+    this.valPauseDebug.textContent = this.showDebug ? t('valOn') : t('valOff');
+
+    const restartTextEl = this.btnPauseRestart.querySelector('.curtain-text');
+    if (restartTextEl) {
+      restartTextEl.textContent =
+        this.roomClient.inRoom && this.roomClient.isHost
+          ? t('pauseHostRematch')
+          : t('pauseRestart');
+    }
+  }
+
+  private bindUi(): void {
+    const unlock = () => this.sound.unlock();
+    window.addEventListener('keydown', unlock, { once: true });
+    window.addEventListener('pointerdown', unlock, { once: true });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.camera.adjustZoom(e.deltaY > 0 ? -0.08 : 0.08);
+      },
+      { passive: false }
+    );
+
+    // Title Menu Hover & Click
+    this.titleMenuButtons.forEach((btn, idx) => {
+      btn.addEventListener('mouseenter', () => {
+        if (this.titleMenuIndex !== idx) {
+          this.setTitleMenuIndex(idx);
+        }
+      });
+      btn.addEventListener('click', () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+        this.activateTitleMenuItem(idx);
+        btn.blur();
+      });
+    });
+
+    // Title Screen Nickname Profile trigger
+    this.btnTitleProfile.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.leaderboardModal.open(this.course.id, true);
+      this.btnTitleProfile.blur();
+    });
+
+    // Title Screen Top-Right 4-Language Switcher (ZH / EN / JA / ES)
+    this.elTitleLangBar?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.lang-pill');
+      const next = btn?.dataset.locale as LocaleId | undefined;
+      if (!btn || !next) return;
+      this.sound.unlock();
+      this.sound.playUiClick();
+      setLocale(next);
+      this.showToast(t('toastLangChanged', { lang: getLocaleMeta(next).nativeName }), 1600);
+      btn.blur();
+    });
+
+    // HUD Active Rival quick cancel
+    this.btnHudClearRival.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.clearRivalChallenge(true);
+      this.btnHudClearRival.blur();
+    });
+
+    // HUD Live Room Ladder delegated buttons (always available even during 自由探索!)
+    this.elHudRoomLadder.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-ladder-action]');
+      if (!target) return;
+      const action = target.dataset.ladderAction;
+      this.sound.unlock();
+      this.sound.playUiClick();
+      if (action === 'rematch' && this.roomClient.inRoom && this.roomClient.isHost) {
+        this.finishModal.hide();
+        this.closePause();
+        this.roomClient.startRace();
+      } else if (action === 'room') {
+        this.finishModal.hide();
+        this.closePause();
+        this.roomModal.open(this.course.id);
+      }
+      target.blur();
+    });
+
+    // Subtle corner key links
+    this.btnRooms.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.finishModal.hide();
+      this.courseModal.hide();
+      this.leaderboardModal.hide();
+      this.closePause();
+      this.roomModal.toggle(this.course.id);
+      this.btnRooms.blur();
+    });
+    this.btnLeaderboard.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.finishModal.hide();
+      this.courseModal.hide();
+      this.roomModal.hide();
+      this.closePause();
+      this.leaderboardModal.toggle(this.course.id);
+      this.btnLeaderboard.blur();
+    });
+    this.btnCourses.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.finishModal.hide();
+      this.leaderboardModal.hide();
+      this.roomModal.hide();
+      this.closePause();
+      this.courseModal.toggle(this.course.id, this.customBlueprints);
+      this.btnCourses.blur();
+    });
+    this.btnReset.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      if (this.roomClient.inRoom) {
+        if (this.roomClient.isHost && (this.finished || this.roomClient.room?.phase !== 'racing')) {
+          this.finishModal.hide();
+          this.roomClient.startRace();
+        } else {
+          this.worm.respawn(this.course.spawn, this.course.spawnFacing);
+          this.splashRespawnDelay = 0;
+          this.showToast(t('toastRoomRespawn'), 1500);
+        }
+      } else {
+        this.resetCourse();
+      }
+      this.btnReset.blur();
+    });
+    this.btnPause.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.togglePause();
+      this.btnPause.blur();
+    });
+
+    // Left-Curtain Pause Menu (mouse hover syncs keyboard selection cleanly!)
+    this.pauseMenuButtons.forEach((btn, idx) => {
+      btn.addEventListener('mouseenter', () => {
+        if (this.pauseMenuIndex !== idx) this.setPauseMenuIndex(idx);
+      });
+    });
+    this.elPauseModal.addEventListener('click', (e) => {
+      if (e.target === this.elPauseModal) {
+        this.sound.playUiClick();
+        this.closePause();
+      }
+    });
+    this.btnPauseResume.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      this.btnPauseResume.blur();
+    });
+    this.btnPauseRestart.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      if (this.roomClient.inRoom && this.roomClient.isHost) {
+        this.roomClient.startRace();
+      } else if (this.roomClient.inRoom) {
+        this.worm.respawn(this.course.spawn, this.course.spawnFacing);
+        this.splashRespawnDelay = 0;
+        this.showToast(t('toastRoomRespawn'), 1300);
+      } else {
+        this.resetCourse();
+      }
+      this.btnPauseRestart.blur();
+    });
+    this.btnPauseCourses.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      this.courseModal.open(this.course.id, this.customBlueprints);
+      this.btnPauseCourses.blur();
+    });
+    this.btnPauseLeaderboard.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      this.leaderboardModal.open(this.course.id, false);
+      this.btnPauseLeaderboard.blur();
+    });
+    this.btnPauseRooms.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      this.roomModal.open(this.course.id);
+      this.btnPauseRooms.blur();
+    });
+    this.btnPauseKeybinds.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      this.keybindModal.open();
+      this.btnPauseKeybinds.blur();
+    });
+    if (import.meta.env.DEV && this.btnPauseTuning) {
+      this.btnPauseTuning.addEventListener('click', () => {
+        this.sound.playUiClick();
+        this.closePause();
+        this.tuningPanel?.toggle();
+        this.btnPauseTuning?.blur();
+      });
+    }
+    this.btnPauseTitle.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.enterTitleScreen();
+      this.btnPauseTitle.blur();
+    });
+    this.btnPauseGhost.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.toggleGhost();
+      this.btnPauseGhost.blur();
+    });
+    this.btnPauseMute.addEventListener('click', () => {
+      this.toggleMute();
+      this.btnPauseMute.blur();
+    });
+    this.btnPauseMusic.addEventListener('click', () => {
+      this.toggleMusic();
+      this.btnPauseMusic.blur();
+    });
+    this.btnPauseBgmTrack.addEventListener('click', () => {
+      this.cycleBgmTrack();
+      this.btnPauseBgmTrack.blur();
+    });
+    this.btnPauseBgmVol.addEventListener('click', () => {
+      this.cycleBgmVolume();
+      this.btnPauseBgmVol.blur();
+    });
+    this.btnPauseLang.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      const meta = cycleLocale();
+      this.showToast(t('toastLangChanged', { lang: meta.nativeName }), 1600);
+      this.btnPauseLang.blur();
+    });
+    this.btnPauseTouchMode?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      const mode = this.touchControls.toggleJoyMode();
+      this.syncPauseToggles();
+      this.showToast(
+        t('toastTouchModeChanged', {
+          mode: mode === 'floating' ? t('pauseTouchFloating') : t('pauseTouchFixed'),
+        }),
+        1600
+      );
+      this.btnPauseTouchMode?.blur();
+    });
+    this.btnPauseTouchOpacity?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      const pct = this.touchControls.cycleOpacity();
+      this.syncPauseToggles();
+      this.showToast(t('toastTouchOpacityChanged', { pct }), 1400);
+      this.btnPauseTouchOpacity?.blur();
+    });
+    this.btnPauseFullscreen?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      void this.toggleFullscreen();
+      this.btnPauseFullscreen?.blur();
+    });
+    this.btnRotateDismiss?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.rotateDismissed = true;
+      this.syncMobileOrientation();
+      this.btnRotateDismiss?.blur();
+    });
+    window.addEventListener('resize', () => this.syncMobileOrientation());
+    window.addEventListener('orientationchange', () => this.syncMobileOrientation());
+    document.addEventListener('fullscreenchange', () => this.syncPauseToggles());
+    this.btnPauseDebug.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.toggleDebug();
+      this.btnPauseDebug.blur();
+    });
+  }
+
+  private bindGlobalPngDrop(): void {
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+        this.dragCounter++;
+        this.elDropOverlay.classList.remove('hidden');
+      }
+    });
+    window.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('dragleave', () => {
+      if (this.dragCounter > 0) this.dragCounter--;
+      if (this.dragCounter === 0) {
+        this.elDropOverlay.classList.add('hidden');
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      this.dragCounter = 0;
+      this.elDropOverlay.classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        this.courseModal.hide();
+        this.finishModal.hide();
+        this.closePause();
+        void this.handlePngFile(file);
+      }
+    });
+  }
+
+  private async handlePngFile(file: File): Promise<void> {
+    try {
+      const bp = await loadPngBlueprintFromFile(file);
+      this.pngImportModal.open(bp);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : t('pngLoadError');
+      this.showToast(msg, 3400);
+    }
+  }
+
+  private loadOfficialCourse(meta: CourseMeta): void {
+    this.activeSource = { kind: 'official', meta };
+    try {
+      localStorage.setItem(ACTIVE_COURSE_STORAGE_KEY, meta.id);
+    } catch {
+      // ignore
+    }
+    this.loadActiveSource(false, true);
+  }
+
+  private loadCustomBlueprint(bp: CustomPngBlueprint): void {
+    this.activeSource = { kind: 'custom', bp };
+    this.loadActiveSource(false, true);
+  }
+
+  private goToNextCourse(): void {
+    const next = getNextOfficialCourse(this.course.id);
+    if (next) {
+      this.loadOfficialCourse(next);
+    }
+  }
+
+  private loadActiveSource(isSilentBoot: boolean, playStageIntro = false): void {
+    this.finishModal.hide();
+    this.course =
+      this.activeSource.kind === 'official'
+        ? this.activeSource.meta.build(false)
+        : buildCourseFromPngBlueprint(this.activeSource.bp, false);
+
+    this.record = this.storage.getRecord(this.course.id);
+    this.ghostPlayer.load(this.record.ghostFrames);
+    this.ghostRecorder.reset();
+    if (this.activeRival && this.activeRival.entry.courseId !== this.course.id) {
+      this.activeRival = null;
+      this.rivalGhostPlayer.load([]);
+      this.leaderboardModal.setActiveRival(null);
+    } else {
+      this.rivalGhostPlayer.resetCursor();
+    }
+    this.interactive.load(
+      this.course.stars ?? [],
+      this.course.pads ?? [],
+      this.course.rings ?? []
+    );
+    this.water = new WaterSystem(
+      this.course.terrain.width,
+      this.course.terrain.height,
+      this.course.terrain.waterLevel
+    );
+    this.renderer.markTerrainDirty();
+    this.grenades.length = 0;
+    this.appliedCraterIds.clear();
+    this.particles.clear();
+    this.activeCheckpointId = 0;
+    this.currentSplits = {};
+    this.falls = 0;
+    this.raceTimer = 0;
+    this.timerRunning = false;
+    this.finished = false;
+    this.splashRespawnDelay = 0;
+    this.submergedBubbleTimer = 0;
+    this.hitStopTimer = 0;
+    this.lastBendCount = 0;
+    this.wrapPopupCooldown = 0;
+    this.wallKickPopupCooldown = 0;
+    this.lastPaceTier = null;
+
+    if (!this.worm) {
+      this.worm = new WormBody(this.course.spawn);
+    } else {
+      this.worm.respawn(this.course.spawn, this.course.spawnFacing);
+    }
+    this.worm.facing = this.course.spawnFacing;
+    this.camera.snapTo(
+      this.worm.pos,
+      this.canvas.clientWidth || window.innerWidth,
+      this.canvas.clientHeight || window.innerHeight
+    );
+    this.elSplit.classList.add('hidden');
+    this.elCornerKeys.classList.remove('racing');
+    if (playStageIntro) {
+      this.sound.onCourseChanged(this.course.biome);
+    }
+    this.syncCourseHudMeta();
+    this.syncRivalHud();
+    this.syncPauseToggles();
+    this.touchControls?.syncContext(false, this.isGrenadeAllowed(), true);
+
+    if (!isSilentBoot && !this.inTitleScreen && playStageIntro) {
+      this.showStageIntro();
+    }
+  }
+
+  private syncCourseHudMeta(): void {
+    const theme = BIOME_THEMES[this.course.biome];
+    const localizedCourse = this.getLocalizedCourseTitle();
+    const localizedBiome = tBiomeLabel(this.course.biome, theme.label);
+    this.elCourseName.textContent = localizedCourse;
+    this.elPauseCourseName.textContent = `${localizedCourse} · ${localizedBiome}`;
+    this.elBiomeTag.textContent = localizedBiome;
+    this.elBiomeBar.style.background = theme.accentHex;
+    this.elBiomeBar.style.color = theme.accentHex;
+    this.elGrenadeBadge.classList.toggle('hidden', !this.isGrenadeAllowed());
+    this.elPb.textContent =
+      this.record.bestTimeSec !== null ? formatRaceTime(this.record.bestTimeSec) : '--:--.--';
+
+    this.rebuildProgressTrack();
+    this.syncProgressTrack();
+    this.syncStarsHud();
+  }
+
+  private rebuildProgressTrack(): void {
+    this.elProgressTrack.innerHTML = '';
+    const cps = this.course.checkpoints;
+
+    const startNode = document.createElement('span');
+    startNode.className = 'prog-node reached';
+    startNode.dataset.cp = '0';
+    this.elProgressTrack.appendChild(startNode);
+
+    for (const cp of cps) {
+      const line = document.createElement('span');
+      line.className = 'prog-line';
+      line.dataset.lineCp = String(cp.id);
+      this.elProgressTrack.appendChild(line);
+
+      const node = document.createElement('span');
+      node.className = 'prog-node';
+      node.dataset.cp = String(cp.id);
+      this.elProgressTrack.appendChild(node);
+    }
+
+    const finLine = document.createElement('span');
+    finLine.className = 'prog-line';
+    finLine.dataset.lineFinish = '1';
+    this.elProgressTrack.appendChild(finLine);
+
+    const finNode = document.createElement('span');
+    finNode.className = 'prog-node finish-node';
+    finNode.dataset.finish = '1';
+    this.elProgressTrack.appendChild(finNode);
+  }
+
+  private syncProgressTrack(): void {
+    const nodes = this.elProgressTrack.querySelectorAll<HTMLElement>('.prog-node');
+    nodes.forEach((n) => {
+      if (n.dataset.finish) {
+        n.classList.toggle('reached', this.finished);
+        return;
+      }
+      const id = Number(n.dataset.cp ?? 0);
+      const reached = id <= this.activeCheckpointId || this.finished;
+      const isCurrent = !this.finished && id === this.activeCheckpointId;
+      n.classList.toggle('reached', reached);
+      n.classList.toggle('current', isCurrent);
+    });
+
+    const lines = this.elProgressTrack.querySelectorAll<HTMLElement>('.prog-line');
+    lines.forEach((l) => {
+      if (l.dataset.lineFinish) {
+        l.classList.toggle('reached', this.finished);
+        return;
+      }
+      const id = Number(l.dataset.lineCp ?? 0);
+      l.classList.toggle('reached', id <= this.activeCheckpointId || this.finished);
+    });
+  }
+
+  private syncStarsHud(): void {
+    const total = this.interactive.totalStarsCount;
+    if (total <= 0) {
+      this.elStars.innerHTML = '';
+      this.elStars.style.display = 'none';
+      return;
+    }
+    this.elStars.style.display = '';
+    this.elStars.innerHTML = renderStarRowSvg(
+      this.interactive.collectedStarsCount,
+      total,
+      16
+    );
+  }
+
+  private toggleGhost(): void {
+    this.showGhost = !this.showGhost;
+    this.syncPauseToggles();
+    this.showToast(
+      this.showGhost
+        ? this.activeRival
+          ? t('toastGhostRivalOn', {
+              rank: this.activeRival.rankNumber,
+              nick: this.activeRival.entry.nickname,
+            })
+          : this.ghostPlayer.hasGhost()
+            ? t('toastGhostOn')
+            : t('toastGhostEmpty', {
+                key: this.keyBindings.getPrimaryLabel('toggleLeaderboard'),
+              })
+        : t('toastGhostOff'),
+      1800
+    );
+  }
+
+  private toggleMute(): void {
+    const muted = this.sound.toggleMute();
+    this.syncPauseToggles();
+    this.showToast(muted ? t('toastSfxMuted') : t('toastSfxOn'), 1400);
+  }
+
+  private toggleMusic(): void {
+    const enabled = this.sound.toggleMusic();
+    this.syncPauseToggles();
+    const song = this.sound.getActiveSong(this.course.biome);
+    this.showToast(
+      enabled
+        ? t('toastMusicOn', { title: tBgmTitle(song.id, song.title) })
+        : t('toastMusicOff'),
+      1600
+    );
+  }
+
+  private cycleBgmTrack(): void {
+    this.sound.unlock();
+    this.sound.playUiClick();
+    if (!this.sound.musicEnabled) {
+      this.sound.toggleMusic();
+    }
+    const { mode, song } = this.sound.cycleBgmMode(this.course.biome);
+    this.syncPauseToggles();
+    const prefix = mode === 'auto' ? t('toastBgmAuto') : t('toastBgmSwitch');
+    this.showToast(
+      t('toastBgmDetail', {
+        prefix,
+        title: tBgmTitle(song.id, song.title),
+        bpm: song.bpm,
+      }),
+      2000
+    );
+  }
+
+  private cycleBgmVolume(): void {
+    this.sound.unlock();
+    this.sound.playUiClick();
+    const preset = this.sound.cycleBgmVolume();
+    this.syncPauseToggles();
+    this.showToast(
+      t('toastBgmVol', { label: tBgmVolLabel(preset.index, preset.label) }),
+      1300
+    );
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+        const orient = screen.orientation as ScreenOrientation & {
+          lock?: (o: string) => Promise<void>;
+        };
+        orient?.lock?.('landscape').catch(() => {});
+      } else {
+        this.showToast(t('toastFullscreenUnsupported'), 2600);
+      }
+    } catch {
+      this.showToast(t('toastFullscreenUnsupported'), 2600);
+    }
+    this.syncPauseToggles();
+  }
+
+  private toggleDebug(): void {
+    this.showDebug = !this.showDebug;
+    this.syncPauseToggles();
+    this.showToast(this.showDebug ? t('toastDebugOn') : t('toastDebugOff'), 1500);
+  }
+
+  private resetCourse(): void {
+    this.loadActiveSource(false, false);
+  }
+
+  private respawnAtCheckpoint(reason?: string): void {
+    const cp = this.course.checkpoints.find((c) => c.id === this.activeCheckpointId);
+    const targetPos = cp ? cp.pos : this.course.spawn;
+    const facing = cp ? cp.facing : this.course.spawnFacing;
+    this.worm.respawn(targetPos, facing);
+    this.splashRespawnDelay = 0;
+    if (reason) {
+      this.showToast(reason, 1800);
+    }
+  }
+
+  private throwGrenade(): void {
+    if (this.splashRespawnDelay > 0) return;
+    if (!this.isGrenadeAllowed()) {
+      this.showToast(
+        t('toastGrenadeLocked', { key: this.keyBindings.getPrimaryLabel('throwGrenade') }),
+        2200
+      );
+      return;
+    }
+    this.sound.unlock();
+
+    const dir = this.worm.getAimDir();
+    const tossSpeed = this.worm.rope.state === 'attached' ? 180 : 270;
+    const vx = this.worm.vel.x * 0.78 + dir.x * tossSpeed;
+    const vy = this.worm.vel.y * 0.78 + dir.y * tossSpeed - 40;
+    const spawnPos = {
+      x: this.worm.pos.x + dir.x * 10,
+      y: this.worm.pos.y + dir.y * 10,
+    };
+    const grenade = new Grenade(spawnPos, { x: vx, y: vy }, 2.0);
+    this.grenades.push(grenade);
+    if (this.roomClient.inRoom) {
+      this.roomClient.sendGrenadeThrow(grenade.id, spawnPos.x, spawnPos.y, vx, vy, 2.0);
+    }
+    this.sound.playJump('forward');
+  }
+
+  private showSplitBadge(cpLabel: string, splitSec: number, prevSplitSec?: number): void {
+    this.elSplitCp.textContent = cpLabel;
+    this.elSplitTime.textContent = formatRaceTime(splitSec);
+
+    this.elSplit.classList.remove('hidden', 'split-fast', 'split-slow');
+    this.elSplitDelta.classList.remove('delta-fast', 'delta-slow', 'delta-first');
+
+    if (prevSplitSec !== undefined) {
+      const diff = splitSec - prevSplitSec;
+      this.elSplitDelta.textContent = formatDelta(diff);
+      const faster = diff <= 0;
+      this.elSplit.classList.add(faster ? 'split-fast' : 'split-slow');
+      this.elSplitDelta.classList.add(faster ? 'delta-fast' : 'delta-slow');
+    } else {
+      this.elSplitDelta.textContent = t('hudSplitRecording');
+      this.elSplitDelta.classList.add('delta-first');
+    }
+
+    if (this.splitHideTimer !== null) {
+      window.clearTimeout(this.splitHideTimer);
+    }
+    this.splitHideTimer = window.setTimeout(() => {
+      this.elSplit.classList.add('hidden');
+      this.splitHideTimer = null;
+    }, 3000);
+  }
+
+  private step(dt: number): void {
+    this.simTime += dt;
+
+    if (this.roomClient.inRoom) {
+      this.roomClient.stepRemoteInterpolation(dt);
+    }
+
+    // Tick synchronized 3-2-1-GO multiplayer countdown banner
+    if (this.countdownTargetMs !== null) {
+      const remMs = this.countdownTargetMs - Date.now();
+      if (remMs <= 0) {
+        this.triggerCountdownGo();
+      } else {
+        const digit = Math.min(3, Math.max(1, Math.ceil(remMs / 1000)));
+        if (digit !== this.lastCountdownDigit) {
+          this.lastCountdownDigit = digit;
+          this.elRaceCountdownNum.className = 'race-countdown-num';
+          this.elRaceCountdownNum.textContent = String(digit);
+          void this.elRaceCountdownNum.offsetWidth;
+          this.sound.playCountdownBeep(false);
+        }
+      }
+    } else if (this.goBannerTimer > 0) {
+      this.goBannerTimer -= dt;
+      if (this.goBannerTimer <= 0) {
+        this.elRaceCountdown.classList.add('hidden');
+      }
+    }
+
+    const heroSpeed = Math.hypot(this.worm.vel.x, this.worm.vel.y);
+    const bgmScene: BgmSceneState =
+      this.pauseOpen ||
+      this.courseModal.visible ||
+      this.leaderboardModal.visible ||
+      this.roomModal.visible ||
+      this.keybindModal.visible ||
+      this.pngImportModal.visible
+        ? 'pause'
+        : this.inTitleScreen
+          ? 'title'
+          : heroSpeed >= 450 && this.timerRunning && !this.finished
+            ? 'flow'
+            : 'play';
+    this.sound.updateBgm(this.course.biome, bgmScene);
+
+    const blocked =
+      this.bootLoading ||
+      this.inTitleScreen ||
+      this.pauseOpen ||
+      this.courseModal.visible ||
+      this.leaderboardModal.visible ||
+      this.roomModal.visible ||
+      this.keybindModal.visible ||
+      this.pngImportModal.visible ||
+      this.countdownTargetMs !== null ||
+      this.isPortraitBlocked();
+
+    this.touchControls.setActive(this.isTouchDevice && !blocked && !this.finishModal.visible);
+
+    if (blocked) {
+      this.input.pollPhysicsInput();
+      this.touchControls.pollPhysicsInput();
+      this.sound.updateWind(0);
+      this.water.update(dt, this.simTime, this.course.waterfalls);
+      this.waterfallMistTimer += dt;
+      if (this.waterfallMistTimer >= 0.11) {
+        this.waterfallMistTimer = 0;
+        const theme = BIOME_THEMES[this.course.biome];
+        for (const wf of this.course.waterfalls) {
+          this.particles.spawnWaterfallMist(wf.x, this.course.terrain.waterLevel, wf.width, theme);
+        }
+      }
+      this.particles.update(dt, this.course.terrain);
+      return;
+    }
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      this.particles.update(dt * 0.35, this.course.terrain);
+      return;
+    }
+
+    if (this.wrapPopupCooldown > 0) this.wrapPopupCooldown -= dt;
+    if (this.wallKickPopupCooldown > 0) this.wallKickPopupCooldown -= dt;
+
+    const kbIn = this.input.pollPhysicsInput();
+    const tcIn = this.touchControls.pollPhysicsInput();
+    const inState = {
+      left: kbIn.left || tcIn.left,
+      right: kbIn.right || tcIn.right,
+      up: kbIn.up || tcIn.up,
+      down: kbIn.down || tcIn.down,
+      firePressed: kbIn.firePressed || tcIn.firePressed,
+      forwardJumpPressed: kbIn.forwardJumpPressed || tcIn.forwardJumpPressed,
+      highJumpPressed: kbIn.highJumpPressed || tcIn.highJumpPressed,
+      backflipPressed: kbIn.backflipPressed || tcIn.backflipPressed,
+    };
+
+    if (
+      !this.timerRunning &&
+      !this.finished &&
+      (inState.left ||
+        inState.right ||
+        inState.firePressed ||
+        inState.forwardJumpPressed ||
+        inState.highJumpPressed ||
+        inState.backflipPressed)
+    ) {
+      this.timerRunning = true;
+      this.elCornerKeys.classList.add('racing');
+      this.elStageIntro.classList.add('hidden');
+      this.storage.incrementAttempt(this.course.id);
+      this.ghostRecorder.reset();
+      this.ghostRecorder.capture(0, this.worm, true);
+      this.ghostPlayer.resetCursor();
+      this.rivalGhostPlayer.resetCursor();
+    }
+
+    if (this.timerRunning && !this.finished) {
+      this.raceTimer += dt;
+    }
+
+    if (this.splashRespawnDelay > 0) {
+      this.splashRespawnDelay -= dt;
+      this.sound.updateWind(0);
+      this.worm.stepSubmerged(dt);
+      this.submergedBubbleTimer += dt;
+      if (this.submergedBubbleTimer >= 0.055) {
+        this.submergedBubbleTimer = 0;
+        this.water.spawnSubmergedBubble(this.worm.pos.x, this.worm.pos.y - 4);
+      }
+      if (this.splashRespawnDelay <= 0) {
+        this.respawnAtCheckpoint();
+      }
+    } else {
+      this.worm.step(dt, inState, this.course.terrain, this.config, {
+        onShoot: () => this.sound.playRopeShoot(),
+        onAttach: (pos, mat) => {
+          this.sound.playHookAttach(mat);
+          this.particles.spawnHookSparks(pos, mat);
+        },
+        onDetach: () => this.sound.playRopeDetach(),
+        onMiss: () => this.sound.playRopeMiss(),
+        onReelTick: (reelingIn) => this.sound.playReelTick(reelingIn),
+        onJump: (kind) => this.sound.playJump(kind),
+        onLand: (_pos, impact) => this.sound.playLand(impact),
+        onWallBounce: (pos, normal, impactSpeed) => {
+          const onRope = this.worm.locomotion === 'rope';
+          this.sound.playWallBounce(impactSpeed, onRope);
+          this.particles.spawnWallBounce(pos, normal, impactSpeed, onRope);
+          if (onRope && impactSpeed > 310) {
+            this.camera.addShake(Math.min(6, (impactSpeed - 280) * 0.018));
+            this.hitStopTimer = 0.016;
+            if (this.wallKickPopupCooldown <= 0) {
+              this.wallKickPopupCooldown = 0.75;
+              this.interactive.spawnPopup(pos.x, pos.y - 18, t('popWallKick'), '#ffb266', 0.98);
+            }
+          }
+        },
+        onWaterSplash: (pos, impactVy) => {
+          const theme = BIOME_THEMES[this.course.biome];
+          this.falls++;
+          this.water.splash(pos.x, impactVy, 4, true);
+          this.sound.playWaterSplash(impactVy);
+          this.particles.spawnWaterSplash(pos, impactVy, theme);
+          this.camera.addShake(Math.min(8, 3 + impactVy * 0.012));
+          this.splashRespawnDelay = 0.72;
+          this.submergedBubbleTimer = 0;
+          const cpLabel =
+            this.activeCheckpointId > 0
+              ? `CP ${this.activeCheckpointId}`
+              : t('toastStartPoint');
+          const splashVerb =
+            theme.liquidKind === 'lava'
+              ? t('popSplashLava')
+              : theme.liquidKind === 'astral'
+                ? t('popSplashAbyss')
+                : t('popSplashWater');
+          this.interactive.spawnPopup(pos.x, pos.y - 16, splashVerb, '#ff7b82', 1.0);
+          this.showToast(
+            t('toastSplashReturn', {
+              verb: splashVerb,
+              cp: cpLabel,
+              key: this.keyBindings.getPrimaryLabel('reset'),
+            }),
+            1900
+          );
+        },
+      });
+
+      const speed = Math.hypot(this.worm.vel.x, this.worm.vel.y);
+      this.sound.updateWind(speed);
+
+      const bends = this.worm.rope.state === 'attached' ? this.worm.rope.bendCount : 0;
+      if (
+        bends >= 2 &&
+        bends > this.lastBendCount &&
+        speed > 240 &&
+        this.wrapPopupCooldown <= 0
+      ) {
+        this.wrapPopupCooldown = 1.05;
+        this.interactive.spawnPopup(
+          this.worm.pos.x,
+          this.worm.pos.y - 24,
+          t('popCornerWrap'),
+          '#7cf2ff',
+          0.96
+        );
+      }
+      this.lastBendCount = bends;
+
+      this.interactive.step(dt, this.worm, this.config.maxSpeed, {
+        onStarCollect: (pos, count, total) => {
+          this.sound.playStarCollect(count);
+          this.particles.spawnStarBurst(pos, '#ffe866', '#ffffff');
+          if (count === total) {
+            this.particles.spawnConfetti(pos, false);
+          }
+          this.syncStarsHud();
+        },
+        onBouncePad: (pos, normal, power) => {
+          this.sound.playBouncePad();
+          this.particles.spawnWallBounce(pos, normal, power, true);
+          this.camera.addShake(4.2);
+        },
+        onBoostRing: (pos) => {
+          this.sound.playBoostRing();
+          this.particles.spawnStarBurst(pos, '#5ef4ff', '#ffffff');
+          this.camera.addShake(4.6);
+          this.hitStopTimer = 0.014;
+        },
+      });
+
+      if (speed > 380) {
+        this.speedTrailTimer += dt;
+        if (this.speedTrailTimer >= 0.024) {
+          this.speedTrailTimer = 0;
+          this.particles.spawnSpeedTrail(this.worm.pos, this.worm.vel);
+        }
+      }
+
+      // Checkpoints + live split delta comparison
+      for (const cp of this.course.checkpoints) {
+        if (cp.id > this.activeCheckpointId && dist(this.worm.pos, cp.pos) <= cp.radius) {
+          this.activeCheckpointId = cp.id;
+          this.currentSplits[cp.id] = Math.round(this.raceTimer * 1000) / 1000;
+          this.syncProgressTrack();
+
+          const prevSplit = this.record.bestSplits[cp.id];
+          const ahead = prevSplit !== undefined && this.raceTimer <= prevSplit;
+          this.sound.playChime(false, ahead);
+          this.particles.spawnStarBurst(cp.pos, ahead ? '#46f092' : '#5ef4ff', '#ffffff');
+          this.interactive.spawnPopup(
+            cp.pos.x,
+            cp.pos.y - 38,
+            ahead ? 'FAST SPLIT!' : cp.label.split('·')[0].trim(),
+            ahead ? '#46f092' : '#8ef4ff',
+            1.06
+          );
+          this.showSplitBadge(`CP ${cp.id}`, this.raceTimer, prevSplit);
+        }
+      }
+
+      // Finish line
+      if (!this.finished && dist(this.worm.pos, this.course.finishPos) <= this.course.finishRadius) {
+        this.finished = true;
+        this.timerRunning = false;
+        this.elCornerKeys.classList.remove('racing');
+        this.syncProgressTrack();
+        this.ghostRecorder.capture(this.raceTimer, this.worm, true);
+
+        const starsGot = this.interactive.collectedStarsCount;
+        const totalStars = this.interactive.totalStarsCount;
+        const result = this.storage.saveCompletion(
+          this.course.id,
+          this.raceTimer,
+          this.currentSplits,
+          this.course.medals,
+          this.ghostRecorder.getFrames(),
+          starsGot,
+          totalStars,
+          this.falls
+        );
+        this.record = result.record;
+        this.syncCourseHudMeta();
+        this.updateTitleStats();
+
+        this.sound.duckBgm(1.65);
+        this.sound.playChime(true, result.isNewPb);
+        this.particles.spawnConfetti(
+          this.course.finishPos,
+          result.isNewPb || result.medalEarned === 'gold'
+        );
+        const nextMeta =
+          this.activeSource.kind === 'official'
+            ? getNextOfficialCourse(this.course.id)
+            : null;
+        const rivalSummary =
+          this.activeRival && this.activeRival.entry.courseId === this.course.id
+            ? {
+                rankNumber: this.activeRival.rankNumber,
+                nickname: this.activeRival.entry.nickname,
+                timeSec: this.activeRival.entry.timeSec,
+              }
+            : null;
+        const finishCourseId = this.course.id;
+        const finishTime = this.raceTimer;
+        const submitFrames = this.ghostRecorder.getFrames();
+
+        if (this.roomClient.inRoom && this.roomClient.room) {
+          // Optimistically record local finish into room snapshot so podium renders immediately
+          const meInRoom = this.roomClient.room.players.find(
+            (p) => p.playerId === this.roomClient.sessionPlayerId
+          );
+          if (meInRoom && !meInRoom.finished) {
+            const doneCount = this.roomClient.room.players.filter((p) => p.finished).length;
+            meInRoom.finished = true;
+            meInRoom.finishTimeSec = finishTime;
+            meInRoom.place = doneCount + 1;
+            meInRoom.progress = 1;
+            meInRoom.stars = starsGot;
+            meInRoom.falls = this.falls;
+          }
+          this.roomClient.sendPlayerFinish(finishTime, starsGot, this.falls);
+          this.renderRoomLadder();
+        }
+
+        const roomMatch =
+          this.roomClient.inRoom && this.roomClient.room
+            ? {
+                room: this.roomClient.room,
+                sessionPlayerId: this.roomClient.sessionPlayerId,
+                isHost: this.roomClient.isHost,
+              }
+            : null;
+
+        this.finishModal.show({
+          course: this.course,
+          finishTimeSec: finishTime,
+          medalEarned: result.medalEarned,
+          rankEarned: result.rankEarned,
+          starsCollected: starsGot,
+          totalStars,
+          falls: this.falls,
+          isNewPb: result.isNewPb,
+          prevBestSec: result.prevBestSec,
+          currentSplits: this.currentSplits,
+          prevSplits: result.prevSplits,
+          hasGhostSaved: this.record.ghostFrames.length >= 2,
+          nextCourseId: nextMeta?.id ?? null,
+          nextCourseName: nextMeta
+            ? tCourseDisplayTitle(nextMeta.id, nextMeta.code, `${nextMeta.code} · ${nextMeta.name}`)
+            : null,
+          playerNickname: this.profile.nickname,
+          rivalChallenge: rivalSummary,
+          roomMatch,
+        });
+
+        // Auto-submit official/sandbox runs + 30Hz ghost replay to the Leaderboard API
+        if (this.activeSource.kind === 'official') {
+          void this.leaderboardClient
+            .submitRun(finishCourseId, {
+              playerId: this.profile.playerId,
+              nickname: this.profile.nickname,
+              colorHex: this.profile.colorHex,
+              timeSec: finishTime,
+              medal: result.medalEarned,
+              rank: result.rankEarned,
+              stars: starsGot,
+              totalStars,
+              falls: this.falls,
+              splits: this.currentSplits,
+              ghostFrames: submitFrames,
+            })
+            .then((resp) => {
+              if (resp && resp.accepted) {
+                this.finishModal.updateOnlineRank(
+                  this.profile.nickname,
+                  finishTime,
+                  rivalSummary,
+                  {
+                    online: true,
+                    rank: resp.rank,
+                    totalPlayers: resp.totalPlayers,
+                    isNewBest: resp.isNewBest,
+                  }
+                );
+              } else {
+                this.finishModal.updateOnlineRank(
+                  this.profile.nickname,
+                  finishTime,
+                  rivalSummary,
+                  { online: false }
+                );
+              }
+            });
+        } else {
+          this.finishModal.updateOnlineRank(this.profile.nickname, finishTime, rivalSummary, {
+            online: false,
+          });
+        }
+      }
+    }
+
+    if (this.timerRunning && !this.finished) {
+      this.ghostRecorder.capture(this.raceTimer, this.worm);
+    }
+
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      g.step(dt, this.course.terrain, this.config, {
+        onBounce: (pos, speed) => {
+          this.sound.playGrenadeBounce(speed);
+          this.particles.spawnHookSparks(pos, TerrainMat.Dirt);
+        },
+        onFuseTick: (secLeft) => {
+          this.sound.playGrenadeTick(secLeft);
+        },
+        onSplash: (pos) => {
+          const theme = BIOME_THEMES[this.course.biome];
+          const spd = Math.max(120, Math.hypot(g.vel.x, g.vel.y));
+          this.water.splash(pos.x, spd * 0.7, 3, true);
+          this.sound.playWaterSplash(spd * 0.75);
+          this.particles.spawnWaterSplash(pos, spd * 0.75, theme);
+        },
+        onExplode: (pos, radius, destroyed) => {
+          this.appliedCraterIds.add(g.id);
+          if (this.roomClient.inRoom) {
+            this.roomClient.sendGrenadeExplode(g.id, pos.x, pos.y, radius);
+          }
+          this.sound.playExplosion();
+          this.particles.spawnExplosion(pos, radius);
+          this.camera.addShake(12);
+          this.hitStopTimer = 0.024;
+          if (destroyed > 0) {
+            this.renderer.markTerrainDirty();
+            if (destroyed >= 40) {
+              this.interactive.spawnPopup(
+                pos.x,
+                pos.y - 24,
+                t('popBlastShortcut'),
+                '#ff9460',
+                1.1
+              );
+            }
+          }
+          if (this.worm.rope.detachIfAnchorDestroyed(this.course.terrain)) {
+            this.sound.playRopeDetach();
+            this.worm.locomotion = 'rope_roll';
+          }
+          const d = dist(this.worm.pos, pos);
+          const blastReach = radius * 2.4;
+          if (d < blastReach && d > 1) {
+            const strength = (1 - d / blastReach) * 380;
+            const nx = (this.worm.pos.x - pos.x) / d;
+            const ny = (this.worm.pos.y - pos.y) / d;
+            this.worm.vel.x += nx * strength;
+            this.worm.vel.y += ny * strength - 75;
+            this.worm.triggerJellyWobble(0.45, Math.atan2(ny, nx));
+            if (this.worm.locomotion === 'ground') {
+              this.worm.locomotion = 'rope_roll';
+            }
+          }
+        },
+      });
+      if (!g.alive) {
+        this.grenades.splice(i, 1);
+      }
+    }
+
+    this.water.update(dt, this.simTime, this.course.waterfalls);
+    this.waterfallMistTimer += dt;
+    if (this.waterfallMistTimer >= 0.095) {
+      this.waterfallMistTimer = 0;
+      const theme = BIOME_THEMES[this.course.biome];
+      for (const wf of this.course.waterfalls) {
+        this.particles.spawnWaterfallMist(wf.x, this.course.terrain.waterLevel, wf.width, theme);
+      }
+    }
+
+    if (this.isTouchDevice) {
+      this.touchControls.syncContext(
+        this.worm.rope.state === 'attached',
+        this.isGrenadeAllowed()
+      );
+    }
+
+    this.particles.update(dt, this.course.terrain);
+
+    // Stream compact 25Hz racer state & refresh live standings ladder when inside a multiplayer room
+    if (this.roomClient.inRoom) {
+      const anchorsFlat: number[] = [];
+      if (this.worm.rope.state === 'attached' && this.worm.rope.anchors.length > 0) {
+        for (const anc of this.worm.rope.anchors) {
+          anchorsFlat.push(Math.round(anc.pos.x * 10) / 10, Math.round(anc.pos.y * 10) / 10);
+        }
+      }
+      const prog = this.finished ? 1 : this.computeLocalProgress();
+      this.roomClient.sendPlayerState({
+        x: this.worm.pos.x,
+        y: this.worm.pos.y,
+        vx: this.worm.vel.x,
+        vy: this.worm.vel.y,
+        f: this.worm.facing,
+        r: this.worm.locomotion === 'rope_roll' || this.worm.isBackflipping ? 1 : 0,
+        a: this.worm.spinAngle,
+        cp: this.activeCheckpointId,
+        prog,
+        p: anchorsFlat.length >= 2 ? anchorsFlat : undefined,
+      });
+
+      const localRoomPlayer = this.roomClient.room?.players.find(
+        (p) => p.playerId === this.roomClient.sessionPlayerId
+      );
+      if (localRoomPlayer && !localRoomPlayer.finished) {
+        localRoomPlayer.checkpointId = Math.max(localRoomPlayer.checkpointId, this.activeCheckpointId);
+        localRoomPlayer.progress = prog;
+      }
+
+      this.roomLadderTimer += dt;
+      if (this.roomLadderTimer >= 0.2) {
+        this.roomLadderTimer = 0;
+        this.renderRoomLadder();
+      }
+    }
+  }
+
+  private render(frameDt: number): void {
+    const viewW = this.canvas.clientWidth;
+    const viewH = this.canvas.clientHeight;
+
+    this.camera.update(
+      frameDt,
+      this.worm.pos,
+      this.worm.vel,
+      this.course.terrain.width,
+      this.course.terrain.height,
+      viewW,
+      viewH,
+      this.inTitleScreen
+    );
+
+    // Strictly single-ghost mode (hidden during live multiplayer rooms so screen shows live racers cleanly!)
+    const ghosts: GhostRenderItem[] = [];
+    if (
+      !this.inTitleScreen &&
+      !this.roomClient.inRoom &&
+      this.showGhost &&
+      (this.timerRunning || this.finished)
+    ) {
+      if (
+        this.activeRival &&
+        this.activeRival.entry.courseId === this.course.id &&
+        this.rivalGhostPlayer.hasGhost()
+      ) {
+        const rivalSample = this.rivalGhostPlayer.sampleAt(this.raceTimer);
+        if (rivalSample) {
+          ghosts.push({
+            sample: rivalSample,
+            label: `#${this.activeRival.rankNumber} ${this.activeRival.entry.nickname}`,
+            accentHex: this.activeRival.entry.colorHex,
+            isRival: true,
+            isChampion: this.activeRival.rankNumber === 1,
+          });
+        }
+      } else if (this.ghostPlayer.hasGhost()) {
+        const pbSample = this.ghostPlayer.sampleAt(this.raceTimer);
+        if (pbSample) {
+          ghosts.push({
+            sample: pbSample,
+            label: 'PB',
+            accentHex: '#4ee3ff',
+            isRival: false,
+          });
+        }
+      }
+    }
+
+    const remoteRacers: RemoteRacerRenderItem[] = [];
+    if (!this.inTitleScreen && this.roomClient.inRoom && this.roomClient.room) {
+      for (const p of this.roomClient.room.players) {
+        if (p.playerId === this.roomClient.sessionPlayerId) continue;
+        const r = this.roomClient.remoteRacers.get(p.playerId);
+        remoteRacers.push({
+          pos: r ? r.pos : this.course.spawn,
+          facing: r ? r.facing : this.course.spawnFacing,
+          isRolling: r ? r.isRolling : false,
+          spinAngle: r ? r.spinAngle : 0,
+          anchors: r ? r.anchors : [],
+          nickname: p.nickname,
+          colorHex: p.colorHex,
+          place: p.place,
+          finished: p.finished,
+        });
+      }
+    }
+
+    // In a multiplayer room, use our server-assigned unique headband color so every Mochi is distinct!
+    let heroHeadbandHex = this.profile.colorHex;
+    let heroHeadbandDarkHex = this.profile.colorDarkHex;
+    if (this.roomClient.inRoom && this.roomClient.room) {
+      const meInRoom = this.roomClient.room.players.find(
+        (p) => p.playerId === this.roomClient.sessionPlayerId
+      );
+      if (meInRoom) {
+        const preset = getHeadbandColorPreset(meInRoom.colorHex);
+        heroHeadbandHex = preset.hex;
+        heroHeadbandDarkHex = preset.darkHex;
+      }
+    }
+
+    this.renderer.render({
+      course: this.course,
+      worm: this.worm,
+      ghosts,
+      remoteRacers,
+      heroHeadbandHex,
+      heroHeadbandDarkHex,
+      interactive: this.interactive,
+      grenades: this.grenades,
+      particles: this.particles,
+      water: this.water,
+      camera: this.camera,
+      timeSec: this.simTime,
+      activeCheckpointId: this.activeCheckpointId,
+      finished: this.finished,
+      timerRunning: this.timerRunning,
+      showDebug: this.showDebug,
+      showMinimap: !this.inTitleScreen,
+      compactMobile: this.isTouchDevice,
+      maxRopeLength: this.config.maxRopeLength,
+    });
+
+    if (this.inTitleScreen) return;
+
+    // Borderless Broadcast Clock + Bespoke SVG Medal Target (re-render SVG only on tier change!)
+    const raceTime = this.raceTimer;
+    const m = this.course.medals;
+    this.elTimer.textContent = formatRaceTime(raceTime);
+
+    const paceTier: MedalTier | 'free' =
+      raceTime <= m.gold
+        ? 'gold'
+        : raceTime <= m.silver
+          ? 'silver'
+          : raceTime <= m.bronze
+            ? 'bronze'
+            : 'free';
+
+    if (paceTier !== this.lastPaceTier) {
+      this.lastPaceTier = paceTier;
+      if (paceTier === 'gold') {
+        this.elTimer.className = 'timer-display mono pace-gold';
+        this.elNextMedal.className = 'medal-pace-target';
+        this.elNextMedalIcon.innerHTML = renderMedalSvg('gold', 24);
+        this.elNextMedalTime.textContent = formatRaceTime(m.gold);
+      } else if (paceTier === 'silver') {
+        this.elTimer.className = 'timer-display mono pace-silver';
+        this.elNextMedal.className = 'medal-pace-target tier-silver';
+        this.elNextMedalIcon.innerHTML = renderMedalSvg('silver', 24);
+        this.elNextMedalTime.textContent = formatRaceTime(m.silver);
+      } else if (paceTier === 'bronze') {
+        this.elTimer.className = 'timer-display mono pace-bronze';
+        this.elNextMedal.className = 'medal-pace-target tier-bronze';
+        this.elNextMedalIcon.innerHTML = renderMedalSvg('bronze', 24);
+        this.elNextMedalTime.textContent = formatRaceTime(m.bronze);
+      } else {
+        this.elTimer.className = 'timer-display mono';
+        this.elNextMedal.className = 'medal-pace-target tier-free';
+        this.elNextMedalIcon.innerHTML = renderMedalSvg('none', 22);
+        this.elNextMedalTime.textContent = t('hudFreeFinish');
+      }
+    }
+
+    // Borderless Tapered Flow Wing-Gauge
+    const speed = Math.round(Math.hypot(this.worm.vel.x, this.worm.vel.y));
+    this.elSpeed.textContent = `${speed}`;
+    const pct = Math.min(100, Math.round((speed / this.config.maxSpeed) * 100));
+    this.elSpeedFill.style.width = `${pct}%`;
+
+    const isHot = speed >= 460;
+    const isIdle = speed < 110;
+    this.elFlowBar.classList.toggle('flow-hot', isHot);
+    this.elFlowBar.classList.toggle('flow-idle', isIdle);
+
+    if (isHot) {
+      this.elState.textContent = 'FLOW!';
+      this.elState.className = 'flow-mode-label state-hot';
+    } else {
+      this.elState.textContent = getStateLabel(this.worm.locomotion);
+      this.elState.className =
+        this.worm.locomotion === 'rope' ? 'flow-mode-label state-rope' : 'flow-mode-label';
+    }
+  }
+
+  private showToast(msg: string, durationMs = 2200): void {
+    this.elToast.textContent = msg;
+    this.elToast.classList.remove('hidden');
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = window.setTimeout(() => {
+      this.elToast.classList.add('hidden');
+      this.toastTimer = null;
+    }, durationMs);
+  }
+}
+
+new MochiRopeApp();

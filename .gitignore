@@ -1,0 +1,16 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+
+# Runtime Leaderboard & Ghost Persistence Data
+server/data/
+
+# Large Local Media Exports (host via GitHub Releases / CDN instead of Git)
+promo/
+
+# OS & Temp Files
+.DS_Store
+*.log
+*.tmp
+.env
+.env.*

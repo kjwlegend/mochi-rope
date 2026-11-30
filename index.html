@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>团子飞索 · MOCHI ROPE</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/logo.svg" />
+    <meta name="theme-color" content="#050b16" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="MOCHI ROPE" />
+    <!-- Critical zero-FOUC boot splash style so frame 0 renders immediately on slow connections -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #050b16;
+        overflow: hidden;
+      }
+      .boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 120;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 42%, #132544 0%, #071022 58%, #040812 100%);
+      }
+    </style>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app" class="mode-title">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- =========================================================
+           SIGNATURE BOOT SPLASH & ASYNC LOADING SCREEN (MOCHI ROPE LOGO)
+           ========================================================= -->
+      <div id="boot-loader" class="boot-loader" role="status" aria-live="polite">
+        <div class="boot-bg-beams" aria-hidden="true"></div>
+        <div class="boot-bg-particles" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="boot-center">
+          <div class="boot-logo-stage">
+            <div class="boot-logo-aura" aria-hidden="true"></div>
+            <!-- Signature Animated MOCHI ROPE Brand Emblem SVG -->
+            <svg class="boot-logo-svg" width="176" height="176" viewBox="0 0 220 220" fill="none" aria-hidden="true">
+              <defs>
+                <radialGradient id="bl_bg" cx="42%" cy="32%" r="68%">
+                  <stop offset="0%" stop-color="#1d355e"/>
+                  <stop offset="58%" stop-color="#0b172c"/>
+                  <stop offset="100%" stop-color="#050b16"/>
+                </radialGradient>
+                <linearGradient id="bl_ring" x1="22" y1="20" x2="196" y2="198" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFF5B8"/>
+                  <stop offset="38%" stop-color="#FFE066"/>
+                  <stop offset="70%" stop-color="#FF5864"/>
+                  <stop offset="100%" stop-color="#4EE3FF"/>
+                </linearGradient>
+                <linearGradient id="bl_arc" x1="36" y1="168" x2="188" y2="48" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#4EE3FF" stop-opacity="0.1"/>
+                  <stop offset="50%" stop-color="#4EE3FF" stop-opacity="0.88"/>
+                  <stop offset="100%" stop-color="#FFE066" stop-opacity="0.95"/>
+                </linearGradient>
+                <linearGradient id="bl_gold" x1="115" y1="30" x2="182" y2="96" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFFDF0"/>
+                  <stop offset="35%" stop-color="#FFE46B"/>
+                  <stop offset="75%" stop-color="#F59E0B"/>
+                  <stop offset="100%" stop-color="#B45309"/>
+                </linearGradient>
+                <radialGradient id="bl_mochi" cx="38%" cy="28%" r="70%">
+                  <stop offset="0%" stop-color="#FFFFFF"/>
+                  <stop offset="48%" stop-color="#FFF0E0"/>
+                  <stop offset="82%" stop-color="#FBC7B2"/>
+                  <stop offset="100%" stop-color="#E59886"/>
+                </radialGradient>
+                <linearGradient id="bl_band" x1="46" y1="100" x2="148" y2="128" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FF4F70"/>
+                  <stop offset="50%" stop-color="#E11D48"/>
+                  <stop offset="100%" stop-color="#9F1239"/>
+                </linearGradient>
+                <linearGradient id="bl_steel" x1="94" y1="96" x2="122" y2="118" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FFFFFF"/>
+                  <stop offset="55%" stop-color="#E2E8F0"/>
+                  <stop offset="100%" stop-color="#94A3B8"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Outer heraldic speedrun emblem disc -->
+              <circle cx="110" cy="112" r="88" fill="url(#bl_bg)" stroke="url(#bl_ring)" stroke-width="3.2"/>
+              <circle class="boot-ring-dash" cx="110" cy="112" r="78" stroke="rgba(255, 228, 138, 0.24)" stroke-width="1.3" stroke-dasharray="4 6"/>
+
+              <!-- Sweeping high-speed wind arcs -->
+              <path d="M40 156C62 184 118 194 164 166" stroke="url(#bl_arc)" stroke-width="4.5" stroke-linecap="round"/>
+              <path d="M54 168C80 186 120 190 152 174" stroke="#FFE066" stroke-width="1.8" stroke-linecap="round" opacity="0.65"/>
+              <path d="M32 96C34 62 62 34 102 30" stroke="#4EE3FF" stroke-width="2.2" stroke-linecap="round" opacity="0.45"/>
+
+              <!-- Anchored Golden Grappling Hook & Impact Starburst (Fixed Anchor Point) -->
+              <circle cx="164" cy="48" r="14" fill="#FFE066" opacity="0.2"/>
+              <path class="boot-glint" d="M164 26L166.8 41.2L182 44L166.8 46.8L164 62L161.2 46.8L146 44L161.2 41.2L164 26Z" fill="#FFF7CC" opacity="0.9"/>
+
+              <!-- Pendulum Swinging Group (pivots cleanly around the hook anchor 162, 49!) -->
+              <g class="boot-pendulum">
+                <!-- Braided Golden Ninja Rope -->
+                <path d="M118 112C136 92 148 72 162 49" stroke="#5C2606" stroke-width="8.5" stroke-linecap="round"/>
+                <path d="M118 112C136 92 148 72 162 49" stroke="url(#bl_gold)" stroke-width="5.2" stroke-linecap="round"/>
+                <path d="M118 112C136 92 148 72 162 49" stroke="#FFFDF2" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="4 6"/>
+
+                <!-- Fluttering Crimson Headband Twin Tails -->
+                <g class="boot-tail">
+                  <path d="M58 110C38 102 22 108 12 122C28 124 44 120 60 117Z" fill="#BE123C" stroke="#280D16" stroke-width="1.8" stroke-linejoin="round"/>
+                  <path d="M57 116C40 122 28 134 24 148C39 143 52 135 64 125Z" fill="#E11D48" stroke="#280D16" stroke-width="1.8" stroke-linejoin="round"/>
+                  <path d="M54 112C39 108 28 111 19 119" stroke="#FF7A93" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+                </g>
+
+                <!-- Plump Glossy Mochi Ninja Body -->
+                <path d="M54 126C54 94 74 78 102 78C130 78 150 96 150 126C150 152 132 166 102 166C72 166 54 152 54 126Z"
+                  fill="url(#bl_mochi)" stroke="#24111D" stroke-width="3.4" stroke-linejoin="round"/>
+                <ellipse cx="84" cy="94" rx="16" ry="6.2" transform="rotate(-16 84 94)" fill="#FFFFFF" opacity="0.78"/>
+                <path d="M72 156C88 163 116 163 132 155" stroke="#FFF4E6" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+
+                <!-- Crimson Headband + Engraved Steel Forehead Crest -->
+                <path d="M54.5 109C74 99.5 130 99.5 149.5 109V122C130 113.5 74 113.5 54.5 122V109Z"
+                  fill="url(#bl_band)" stroke="#24111D" stroke-width="2.4" stroke-linejoin="round"/>
+                <path d="M62 111.5C82 104 122 104 142 111.5" stroke="#FF859E" stroke-width="1.4" stroke-linecap="round" opacity="0.55"/>
+                <rect x="88" y="100.5" width="32" height="16.5" rx="4.5" fill="url(#bl_steel)" stroke="#1E293B" stroke-width="2"/>
+                <circle cx="93.5" cy="108.8" r="1.4" fill="#64748B"/>
+                <circle cx="114.5" cy="108.8" r="1.4" fill="#64748B"/>
+                <path d="M100 112L107.5 105.5M107.5 105.5H103M107.5 105.5V110" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+                <!-- Expressive Eyes, Rosy Cheeks & Determined Smile -->
+                <ellipse cx="89" cy="133.5" rx="5.2" ry="6.6" fill="#1F101A"/>
+                <ellipse cx="121" cy="133.5" rx="5.2" ry="6.6" fill="#1F101A"/>
+                <circle cx="91.2" cy="130.8" r="2.1" fill="#FFFFFF"/>
+                <circle cx="123.2" cy="130.8" r="2.1" fill="#FFFFFF"/>
+                <circle cx="87.5" cy="136.2" r="1" fill="#FFFFFF" opacity="0.7"/>
+                <circle cx="119.5" cy="136.2" r="1" fill="#FFFFFF" opacity="0.7"/>
+                <ellipse cx="74" cy="141.5" rx="7.2" ry="3.8" fill="#FF6B93" opacity="0.55"/>
+                <ellipse cx="134" cy="141.5" rx="7.2" ry="3.8" fill="#FF6B93" opacity="0.55"/>
+                <path d="M100 142.5C103.5 146.5 108.5 146.5 112 142.5" stroke="#3A1B2C" stroke-width="2.4" stroke-linecap="round"/>
+              </g>
+
+              <!-- Faceted Golden Grappling Kunai Hook (overlaps rope knot at anchor) -->
+              <path d="M174 34L146 43L156 51L149 64L165 55L174 34Z" fill="url(#bl_gold)" stroke="#3F1704" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M171 37L158 51" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+              <circle cx="155" cy="53" r="3.4" fill="#E11D48" stroke="#FFF5C4" stroke-width="1.2"/>
+
+              <!-- Orbiting Star Glints -->
+              <path class="boot-glint delay-1" d="M49 54L51.5 46.5L54 54L61.5 56.5L54 59L51.5 66.5L49 59L41.5 56.5L49 54Z" fill="#FFE885"/>
+              <path class="boot-glint delay-2" d="M180 132L181.6 127L183.2 132L188 133.6L183.2 135.2L181.6 140L180 135.2L175 133.6L180 132Z" fill="#4EE3FF"/>
+            </svg>
+          </div>
+
+          <div class="boot-brand-lockup">
+            <div class="boot-wordmark" data-i18n="brandLogo">团子飞索</div>
+            <div class="boot-sub-row">
+              <span class="title-rule"></span>
+              <span class="boot-sub-en" data-i18n="brandSubEn">MOCHI ROPE</span>
+              <span class="title-rule flip"></span>
+            </div>
+          </div>
+
+          <!-- Braided Golden-Rope Progress Meter with Riding Grappling Kunai -->
+          <div class="boot-progress-wrap">
+            <div id="boot-progress-track" class="boot-progress-track">
+              <div id="boot-progress-fill" class="boot-progress-fill" style="width: 6%"></div>
+              <span id="boot-progress-hook" class="boot-progress-hook" style="left: 6%" aria-hidden="true">
+                <svg width="18" height="14" viewBox="0 0 18 14" fill="none">
+                  <path d="M17 7L4 1.5L7.5 7L4 12.5L17 7Z" fill="#FFE875" stroke="#451A03" stroke-width="1.3" stroke-linejoin="round"/>
+                  <circle cx="4.5" cy="7" r="2" fill="#E11D48"/>
+                </svg>
+              </span>
+            </div>
+            <div class="boot-status-row">
+              <span id="boot-status-text" class="boot-status-text" data-i18n="loadStageInit">正在唤醒 120Hz 飞索物理引擎与按键配置...</span>
+              <span id="boot-progress-pct" class="boot-progress-pct mono">6%</span>
+            </div>
+          </div>
+
+          <!-- Localized Speedrun Pro Tip -->
+          <div class="boot-tip-strip">
+            <span class="boot-tip-badge" data-i18n="loadTipLabel">飞索秘籍</span>
+            <span id="boot-tip-text" class="boot-tip-text" data-i18n="loadTip1">摆荡过最低点时按 ↑ 收绳，角动量守恒能瞬间飙升至 500+ 极速！</span>
+          </div>
+        </div>
+
+        <div class="boot-footer-ver mono">v0.9.0-beta · 120Hz NINJA ROPE ENGINE</div>
+      </div>
+
+      <!-- =========================================================
+           STEAM INDIE LIVE-CANVAS TITLE SCREEN (Asymmetric Left Composition)
+           ========================================================= -->
+      <div id="title-overlay" class="title-overlay">
+        <div class="title-scrim"></div>
+        <!-- Borderless Top-Right 4-Language Switcher (ZH / EN / JA / ES) -->
+        <div id="title-lang-bar" class="title-lang-bar" role="group" aria-label="Language">
+          <span id="ico-title-lang" class="title-lang-ico"></span>
+          <button type="button" class="lang-pill active" data-locale="zh-CN">中文</button>
+          <button type="button" class="lang-pill" data-locale="en">EN</button>
+          <button type="button" class="lang-pill" data-locale="ja">日本語</button>
+          <button type="button" class="lang-pill" data-locale="es">ES</button>
+        </div>
+
+        <div class="title-stage">
+          <div class="title-hero-col">
+            <div class="title-emblem-wrap">
+              <!-- Signature MOCHI ROPE Brand Crest SVG (Unified with Loading Logo & Favicon) -->
+              <svg class="title-crest-svg" width="60" height="60" viewBox="0 0 220 220" fill="none" aria-hidden="true">
+                <defs>
+                  <radialGradient id="tc_bg" cx="42%" cy="32%" r="68%">
+                    <stop offset="0%" stop-color="#1d355e"/>
+                    <stop offset="60%" stop-color="#0b172c"/>
+                    <stop offset="100%" stop-color="#050b16"/>
+                  </radialGradient>
+                  <linearGradient id="tc_ring" x1="22" y1="20" x2="196" y2="198" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFF5B8"/>
+                    <stop offset="40%" stop-color="#FFE066"/>
+                    <stop offset="72%" stop-color="#FF5864"/>
+                    <stop offset="100%" stop-color="#4EE3FF"/>
+                  </linearGradient>
+                  <linearGradient id="tc_gold" x1="115" y1="30" x2="182" y2="96" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFFDF0"/>
+                    <stop offset="42%" stop-color="#FFE46B"/>
+                    <stop offset="100%" stop-color="#D97706"/>
+                  </linearGradient>
+                  <radialGradient id="tc_mochi" cx="38%" cy="28%" r="70%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="52%" stop-color="#FFF0E0"/>
+                    <stop offset="100%" stop-color="#EAA18E"/>
+                  </radialGradient>
+                  <linearGradient id="tc_band" x1="46" y1="100" x2="148" y2="128" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FF4F70"/>
+                    <stop offset="52%" stop-color="#E11D48"/>
+                    <stop offset="100%" stop-color="#9F1239"/>
+                  </linearGradient>
+                </defs>
+                <circle cx="110" cy="112" r="88" fill="url(#tc_bg)" stroke="url(#tc_ring)" stroke-width="4.5"/>
+                <path d="M40 156C62 184 118 194 164 166" stroke="#4EE3FF" stroke-width="5.5" stroke-linecap="round" opacity="0.72"/>
+                <path d="M118 112C136 92 148 72 162 49" stroke="#5C2606" stroke-width="10" stroke-linecap="round"/>
+                <path d="M118 112C136 92 148 72 162 49" stroke="url(#tc_gold)" stroke-width="6" stroke-linecap="round"/>
+                <path d="M174 34L146 43L156 51L149 64L165 55L174 34Z" fill="url(#tc_gold)" stroke="#3F1704" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M58 110C38 102 22 108 12 122C28 124 44 120 60 117Z" fill="#BE123C"/>
+                <path d="M57 116C40 122 28 134 24 148C39 143 52 135 64 125Z" fill="#E11D48"/>
+                <path d="M54 126C54 94 74 78 102 78C130 78 150 96 150 126C150 152 132 166 102 166C72 166 54 152 54 126Z" fill="url(#tc_mochi)" stroke="#24111D" stroke-width="4.2"/>
+                <path d="M54.5 109C74 99.5 130 99.5 149.5 109V122C130 113.5 74 113.5 54.5 122V109Z" fill="url(#tc_band)" stroke="#24111D" stroke-width="2.8"/>
+                <rect x="88" y="100.5" width="32" height="16.5" rx="4.5" fill="#F8FAFC" stroke="#1E293B" stroke-width="2.4"/>
+                <path d="M100 112L107.5 105.5M107.5 105.5H103M107.5 105.5V110" stroke="#E11D48" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <ellipse cx="89" cy="134" rx="5.6" ry="7" fill="#1F101A"/>
+                <ellipse cx="121" cy="134" rx="5.6" ry="7" fill="#1F101A"/>
+                <circle cx="91.4" cy="131" r="2.3" fill="#FFFFFF"/>
+                <circle cx="123.4" cy="131" r="2.3" fill="#FFFFFF"/>
+                <ellipse cx="74" cy="142" rx="7.6" ry="4" fill="#FF6B93" opacity="0.58"/>
+                <ellipse cx="134" cy="142" rx="7.6" ry="4" fill="#FF6B93" opacity="0.58"/>
+                <path d="M100 143C103.5 147 108.5 147 112 143" stroke="#3A1B2C" stroke-width="2.8" stroke-linecap="round"/>
+                <path d="M49 54L51.5 46.5L54 54L61.5 56.5L54 59L51.5 66.5L49 59L41.5 56.5L49 54Z" fill="#FFE885"/>
+              </svg>
+              <div class="title-kicker" data-i18n="brandKicker">NINJA ROPE SPEEDRUN</div>
+            </div>
+
+            <h1 class="title-logo" data-i18n="brandLogo">团子飞索</h1>
+            <div class="title-sub-row">
+              <span class="title-rule"></span>
+              <span class="title-sub-en" data-i18n="brandSubEn">MOCHI ROPE</span>
+              <span class="title-rule short"></span>
+            </div>
+            <p class="title-tagline" data-i18n="brandTagline">经典飞索物理手感 · 六大奇境赛道 · 零延迟极限竞速</p>
+          </div>
+
+          <div class="title-nav-col">
+            <!-- Borderless Keyboard-Navigable Steam Menu -->
+            <nav id="title-menu" class="game-menu-list" aria-label="Main Menu">
+              <button id="btn-title-play" class="game-menu-item selected" data-menu-idx="0">
+                <span class="menu-diamond"></span>
+                <span class="menu-label" data-i18n="titlePlay">开始冒险</span>
+                <span class="menu-sub" data-i18n="titlePlaySub">CONTINUE</span>
+              </button>
+              <button id="btn-title-courses" class="game-menu-item" data-menu-idx="1">
+                <span class="menu-diamond"></span>
+                <span class="menu-label" data-i18n="titleCourses">选择赛道</span>
+                <span class="menu-sub" data-i18n="titleCoursesSub">STAGE SELECT</span>
+              </button>
+              <button id="btn-title-rooms" class="game-menu-item" data-menu-idx="2">
+                <span class="menu-diamond"></span>
+                <span class="menu-label" data-i18n="titleRooms">联机房间</span>
+                <span class="menu-sub" data-i18n="titleRoomsSub">MULTIPLAYER</span>
+              </button>
+              <button id="btn-title-leaderboard" class="game-menu-item" data-menu-idx="3">
+                <span class="menu-diamond"></span>
+                <span class="menu-label" data-i18n="titleLeaderboard">赛道排行</span>
+                <span class="menu-sub" data-i18n="titleLeaderboardSub">LEADERBOARD</span>
+              </button>
+              <button id="btn-title-sandbox" class="game-menu-item" data-menu-idx="4">
+                <span class="menu-diamond"></span>
+                <span class="menu-label" data-i18n="titleSandbox">物理沙盒</span>
+                <span class="menu-sub" data-i18n="titleSandboxSub">FREE PRACTICE</span>
+              </button>
+            </nav>
+
+            <div class="title-meta-col">
+              <!-- Borderless SVG Trophy & Star Tally -->
+              <div id="title-progress-stats" class="title-tally"></div>
+
+              <!-- Zero-Login Player Nickname Identity Strip -->
+              <button id="btn-title-profile" class="title-profile-strip" type="button" data-i18n-title="titleProfileTooltip" title="点击设置免登录昵称与忍者头带配色">
+                <span id="title-profile-dot" class="title-profile-dot"></span>
+                <span id="title-profile-name" class="title-profile-name">飞索团子</span>
+                <span class="title-profile-edit" data-i18n="titleEditNick">改昵称</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="title-footer-hint">
+          <span><em class="key-glyph">↑↓</em> <span data-i18n="titleHintNav">选择</span></span>
+          <span><em class="key-glyph">ENTER</em> <span data-i18n="titleHintConfirm">确认</span></span>
+          <span><em class="key-glyph">SPACE</em> <span data-i18n="titleHintRope">飞索</span></span>
+          <span><em class="key-glyph">ESC</em> <span data-i18n="titleHintMenu">菜单</span></span>
+        </div>
+      </div>
+
+      <!-- Global drag-and-drop PNG indicator overlay -->
+      <div id="global-drop-overlay" class="global-drop-overlay hidden">
+        <div class="global-drop-box">
+          <div class="drop-title" data-i18n="dropTitle">松手导入自定义透明 PNG 地图</div>
+          <div class="drop-sub" data-i18n="dropSub">透明区域 = 空气通道 · 不透明像素 = 可抓钩与可爆破地形</div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           ZERO-BUTTON BORDERLESS STEAM SPEEDRUN HUD
+           ========================================================= -->
+
+      <!-- Top-Left: Borderless Typographic Track Header & Bespoke SVG Star Crystals -->
+      <div id="hud-top-left" class="hud-track-header">
+        <div class="track-header-row">
+          <span id="hud-biome-bar" class="biome-slash-bar"></span>
+          <div class="track-title-stack">
+            <span id="hud-biome-tag" class="track-biome-kicker">翠绿溪谷</span>
+            <span id="hud-course-name" class="track-title-main">01 · 绿野拱廊</span>
+          </div>
+        </div>
+        <div class="track-meta-strip">
+          <span id="hud-stars" class="hud-stars-svg"></span>
+          <span class="hud-pb-readout mono">PB <b id="hud-pb">--:--.--</b></span>
+          <span id="hud-grenade-badge" class="hud-grenade-tag hidden" title="本关支持按 G 绳上丢手雷爆破捷径"></span>
+        </div>
+        <div id="hud-rival-badge" class="hud-rival-strip hidden">
+          <span id="hud-rival-text" class="hud-rival-text"></span>
+          <button id="btn-hud-clear-rival" class="hud-rival-clear" type="button" data-i18n-title="hudClearRivalTooltip" title="取消挑战该幽灵">×</button>
+        </div>
+        <div id="hud-room-ladder" class="hud-room-ladder hidden"></div>
+      </div>
+
+      <!-- Top-Center: Borderless Broadcast Speedrun Clock + SVG Medal Target + Diamond CP Track -->
+      <div id="hud-center" class="hud-clock-cluster">
+        <div class="clock-top-line">
+          <span id="hud-timer" class="timer-display mono">00:00.00</span>
+          <div id="hud-next-medal" class="medal-pace-target">
+            <span id="hud-next-medal-icon" class="medal-pace-svg"></span>
+            <span id="hud-next-medal-time" class="medal-pace-time mono">00:13.00</span>
+          </div>
+        </div>
+        <div class="clock-progress-row">
+          <svg class="hud-filigree-wing" width="26" height="8" viewBox="0 0 26 8" fill="none" aria-hidden="true">
+            <path d="M26 4H8L2 1M12 4L7 7" stroke="rgba(255,228,142,0.5)" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          <div id="hud-progress-track" class="diamond-progress-track"></div>
+          <svg class="hud-filigree-wing flip" width="26" height="8" viewBox="0 0 26 8" fill="none" aria-hidden="true">
+            <path d="M26 4H8L2 1M12 4L7 7" stroke="rgba(255,228,142,0.5)" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Kinetic Angled Split Delta Banner (drops beneath broadcast clock) -->
+      <div id="hud-split" class="hud-split-ribbon hidden">
+        <span id="hud-split-cp" class="split-cp">CP 1</span>
+        <span id="hud-split-time" class="split-time mono">00:08.42</span>
+        <span id="hud-split-delta" class="split-delta mono">-0.34s</span>
+      </div>
+
+      <!-- Top-Right: Whisper-Quiet Borderless Key Prompts (ZERO toolbar buttons; fades while racing) -->
+      <div id="hud-top-right" class="hud-corner-keys">
+        <button id="btn-rooms" class="ghost-key-link" data-i18n-title="pauseRooms" title="实时联机房间"><em id="cap-hud-rooms" class="key-glyph">P</em> <span id="btn-rooms-label">房间</span></button>
+        <button id="btn-leaderboard" class="ghost-key-link" data-i18n-title="lbTitle" title="赛道排行榜"><em id="cap-hud-lb" class="key-glyph">K</em> <span data-i18n="hudLeaderboard">榜单</span></button>
+        <button id="btn-courses" class="ghost-key-link" data-i18n-title="courseModalTitle" title="赛道大厅"><em id="cap-hud-courses" class="key-glyph">L</em> <span data-i18n="hudCourses">赛道</span></button>
+        <button id="btn-reset" class="ghost-key-link" data-i18n-title="pauseRestart" title="重新开始"><em id="cap-hud-reset" class="key-glyph">R</em> <span data-i18n="hudReset">重开</span></button>
+        <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
+      </div>
+
+      <!-- Synchronized Multiplayer 3-2-1-GO Countdown Banner -->
+      <div id="race-countdown" class="race-countdown hidden">
+        <div id="race-countdown-num" class="race-countdown-num">3</div>
+        <div id="race-countdown-sub" class="race-countdown-sub">同步发车准备 · 共享手雷爆破已开启</div>
+      </div>
+
+      <!-- Theatrical Stage Intro Sweep Banner (shows 2.2s on stage load, then vanishes) -->
+      <div id="stage-intro" class="stage-intro hidden">
+        <div id="stage-intro-kicker" class="stage-intro-kicker">STAGE 01 · 翠绿溪谷</div>
+        <div id="stage-intro-title" class="stage-intro-title">绿野拱廊</div>
+        <div class="stage-intro-rule"></div>
+      </div>
+
+      <!-- Bottom-Center: Borderless Ornate Flow Wing-Blade Gauge -->
+      <div id="hud-bottom-speed" class="hud-flow-gauge flow-idle">
+        <span id="hud-state" class="flow-mode-label">地面</span>
+        <div class="flow-blade-ornate">
+          <svg class="flow-wing-cap" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M11 2L3 6L11 10" stroke="rgba(255,228,142,0.58)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div class="flow-blade-wrap">
+            <div class="flow-blade-bg">
+              <div id="hud-speed-fill" class="flow-blade-fill"></div>
+            </div>
+            <div class="flow-ticks" aria-hidden="true"><span></span><span></span><span></span></div>
+          </div>
+          <svg class="flow-wing-cap" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M1 2L9 6L1 10" stroke="rgba(255,228,142,0.58)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <span id="hud-speed" class="flow-vel-num mono">0</span>
+      </div>
+
+      <!-- Atmospheric Borderless Notice Ribbon -->
+      <div id="hud-toast" class="hud-notice hidden"></div>
+
+      <!-- =========================================================
+           MOBILE TWIN-THUMB TOUCH CONTROLS (Left Floating Joystick + Right 3+1 Arc)
+           ========================================================= -->
+      <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">
+        <!-- Left Half: Floating / Fixed Smart Virtual Joystick -->
+        <div id="touch-joy-zone" class="touch-joy-zone">
+          <div id="touch-joy-base" class="touch-joy-base">
+            <span class="joy-dir joy-up" aria-hidden="true">▲</span>
+            <span class="joy-dir joy-down" aria-hidden="true">▼</span>
+            <span class="joy-dir joy-left" aria-hidden="true">◀</span>
+            <span class="joy-dir joy-right" aria-hidden="true">▶</span>
+            <div id="touch-joy-knob" class="touch-joy-knob"></div>
+            <span id="touch-joy-hint" class="touch-joy-hint" data-i18n="touchJoyAimHint">移动 / 瞄准</span>
+          </div>
+        </div>
+
+        <!-- Right Ergonomic 3+1 Action Arc -->
+        <div class="touch-action-cluster">
+          <!-- Quick Retry & Checkpoint mini pills above arc -->
+          <div class="touch-quick-row">
+            <button id="touch-btn-cp" type="button" class="touch-mini-btn">
+              <span class="touch-mini-ico" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4l13 4-13 5"/></svg>
+              </span>
+              <span data-i18n="touchBtnCp">检查点</span>
+            </button>
+            <button id="touch-btn-retry" type="button" class="touch-mini-btn">
+              <span class="touch-mini-ico" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              </span>
+              <span data-i18n="touchBtnRetry">重开</span>
+            </button>
+          </div>
+
+          <!-- Conditional Bomb Button (visible only on Blast Stages / Blast Rooms) -->
+          <button id="touch-btn-bomb" type="button" class="touch-btn touch-btn-bomb hidden">
+            <svg class="touch-btn-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="14" r="7"/><path d="M11 7V4h3"/><path d="M16.5 4.5l2-1.5M18 7.5l2.5-.5"/></svg>
+            <span class="touch-btn-label" data-i18n="touchBtnBomb">手雷</span>
+          </button>
+
+          <!-- Secondary Jump Button (Single-tap Jump · Double-tap Backflip!) -->
+          <button id="touch-btn-jump" type="button" class="touch-btn touch-btn-jump">
+            <svg class="touch-btn-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0l-6 6m6-6l6 6"/></svg>
+            <span class="touch-btn-label" data-i18n="touchBtnJump">跳跃</span>
+          </button>
+
+          <!-- Primary Rope Fire / Release Button -->
+          <button id="touch-btn-rope" type="button" class="touch-btn touch-btn-rope">
+            <svg class="touch-btn-svg" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <path d="M5 23L19 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3.5 3"/>
+              <path d="M24 4L14 7.5L18 11.5L16 17L21.5 13L24 4Z" fill="currentColor"/>
+            </svg>
+            <span id="touch-btn-rope-label" class="touch-btn-label" data-i18n="touchBtnRope">飞索</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Portrait Orientation Guard Overlay (Mobile Only) -->
+      <div id="rotate-overlay" class="rotate-overlay hidden">
+        <div class="rotate-card">
+          <div class="rotate-phone-ico" aria-hidden="true">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+              <rect x="20" y="10" width="24" height="44" rx="5" stroke="#FFE066" stroke-width="2.6" fill="rgba(255,224,102,0.08)"/>
+              <circle cx="32" cy="47" r="2" fill="#FFE066"/>
+              <path d="M49 20C54 26 54 36 49 42" stroke="#4EE3FF" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M52 38L49 43L44 40" stroke="#4EE3FF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h2 class="rotate-title" data-i18n="touchRotateTitle">请横屏旋转手机</h2>
+          <p class="rotate-sub" data-i18n="touchRotateSub">《团子飞索》为横屏极速飞索设计，横置屏幕可获得完整赛道视野与最佳摇杆手感</p>
+          <button id="btn-rotate-dismiss" type="button" class="steam-btn-ghost" data-i18n="touchRotateContinue">仍以竖屏继续</button>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           LEFT-CURTAIN PAUSE MENU (Hollow Knight / Celeste Style)
+           ========================================================= -->
+      <div id="pause-modal" class="pause-curtain-backdrop hidden">
+        <div class="pause-curtain-panel">
+          <div class="pause-col-main">
+            <div class="pause-kicker" id="pause-course-name">01 · 绿野拱廊</div>
+            <h2 class="pause-heading" data-i18n="pauseHeading">暂停</h2>
+            <div class="pause-rule"></div>
+
+            <div class="pause-menu-group">
+              <button id="btn-pause-resume" class="curtain-item primary">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseResume">继续竞速</span>
+                <em class="key-glyph">ESC</em>
+              </button>
+              <button id="btn-pause-restart" class="curtain-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text">重新开始</span>
+                <em id="cap-pause-reset" class="key-glyph">R</em>
+              </button>
+              <button id="btn-pause-courses" class="curtain-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseCourses">切换赛道</span>
+                <em id="cap-pause-courses" class="key-glyph">L</em>
+              </button>
+              <button id="btn-pause-leaderboard" class="curtain-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseLeaderboard">赛道排行榜</span>
+                <em id="cap-pause-lb" class="key-glyph">K</em>
+              </button>
+              <button id="btn-pause-rooms" class="curtain-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseRooms">实时联机房间</span>
+                <em id="cap-pause-rooms" class="key-glyph">P</em>
+              </button>
+              <button id="btn-pause-keybinds" class="curtain-item desktop-only-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseKeybinds">按键设置</span>
+              </button>
+              <!-- DEV_ONLY_START -->
+              <button id="btn-pause-tuning" class="curtain-item desktop-only-item">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseTuningDev">物理手感调参 (DEV)</span>
+                <em class="key-glyph">T</em>
+              </button>
+              <!-- DEV_ONLY_END -->
+              <button id="btn-pause-title" class="curtain-item subtle">
+                <span class="menu-diamond"></span>
+                <span class="curtain-text" data-i18n="pauseTitle">返回标题画面</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="pause-col-settings">
+            <div class="pause-divider"></div>
+            <div class="pause-section-label" data-i18n="pauseSectionAudio">音频与辅助</div>
+
+            <div class="pause-toggles-list">
+              <button id="btn-pause-ghost" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-ghost"></span><span data-i18n="pauseGhost">PB 幽灵同屏</span></span>
+                <span class="toggle-right"><span id="val-pause-ghost" class="toggle-val">开启</span><em id="cap-pause-ghost" class="key-glyph">TAB</em></span>
+              </button>
+              <button id="btn-pause-mute" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-mute"></span><span data-i18n="pauseSfx">游戏音效</span></span>
+                <span class="toggle-right"><span id="val-pause-mute" class="toggle-val">开启</span><em id="cap-pause-mute" class="key-glyph">M</em></span>
+              </button>
+              <button id="btn-pause-music" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-music"></span><span data-i18n="pauseMusic">可爱 MIDI 配乐</span></span>
+                <span class="toggle-right"><span id="val-pause-music" class="toggle-val">开启</span><em id="cap-pause-music" class="key-glyph">B</em></span>
+              </button>
+              <button id="btn-pause-bgm-track" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-bgm-track"></span><span data-i18n="pauseBgmTrack">BGM 曲目</span></span>
+                <span class="toggle-right"><span id="val-pause-bgm-track" class="toggle-val toggle-val-gold">自动 · 晴空大冒险</span><em id="cap-pause-bgm" class="key-glyph">N</em></span>
+              </button>
+              <button id="btn-pause-bgm-vol" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-bgm-vol"></span><span data-i18n="pauseBgmVol">BGM 音量</span></span>
+                <span class="toggle-right"><span id="val-pause-bgm-vol" class="toggle-val">默认 24%</span></span>
+              </button>
+              <button id="btn-pause-lang" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-lang"></span><span data-i18n="pauseLanguage">界面语言</span></span>
+                <span class="toggle-right"><span id="val-pause-lang" class="toggle-val toggle-val-gold">简体中文</span></span>
+              </button>
+              <!-- Mobile Touch-Only Preferences -->
+              <button id="btn-pause-touch-mode" class="curtain-toggle active touch-only-item">
+                <span class="toggle-left"><span id="ico-pause-touch-mode"></span><span data-i18n="pauseTouchMode">摇杆模式</span></span>
+                <span class="toggle-right"><span id="val-pause-touch-mode" class="toggle-val toggle-val-gold">浮动落指</span></span>
+              </button>
+              <button id="btn-pause-touch-opacity" class="curtain-toggle active touch-only-item">
+                <span class="toggle-left"><span id="ico-pause-touch-opacity"></span><span data-i18n="pauseTouchOpacity">触控透明度</span></span>
+                <span class="toggle-right"><span id="val-pause-touch-opacity" class="toggle-val">78%</span></span>
+              </button>
+              <button id="btn-pause-fullscreen" class="curtain-toggle touch-only-item">
+                <span class="toggle-left"><span id="ico-pause-fullscreen"></span><span data-i18n="pauseFullscreen">全屏游玩</span></span>
+                <span class="toggle-right"><span id="val-pause-fullscreen" class="toggle-val">关闭</span></span>
+              </button>
+              <button id="btn-pause-debug" class="curtain-toggle desktop-only-item">
+                <span class="toggle-left"><span id="ico-pause-debug"></span><span data-i18n="pauseDebug">物理调试线</span></span>
+                <span class="toggle-right"><span id="val-pause-debug" class="toggle-val">关闭</span><em class="key-glyph">V</em></span>
+              </button>
+            </div>
+            <div id="pause-bgm-meta" class="pause-bgm-meta">8轨明亮 MIDI · Sunny Adventure · C Major 132 BPM</div>
+
+            <div id="pause-controls-legend" class="pause-controls-legend">
+              <div><em class="key-glyph">←→</em> 移动/摆荡 · <em class="key-glyph">↑↓</em> 瞄准/收放</div>
+              <div><em class="key-glyph">SPACE</em> 射绳/松绳 · <em class="key-glyph">ENTER</em> 跳/双击后空翻</div>
+              <div><em class="key-glyph">G</em> 手雷爆破 · <em class="key-glyph">N</em> 切歌 · <em class="key-glyph">滚轮</em> 缩放</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           THEATRICAL STAGE SELECT GALLERY (Live Terrain Thumbnails)
+           ========================================================= -->
+      <div id="course-modal" class="gallery-backdrop hidden">
+        <div class="gallery-container">
+          <header class="gallery-header">
+            <div class="gallery-title-block">
+              <span class="gallery-kicker" data-i18n="courseModalKicker">STAGE SELECT · MOCHI ROPE</span>
+              <h2 data-i18n="courseModalTitle">赛道大厅</h2>
+            </div>
+            <div id="course-medal-summary" class="gallery-summary"></div>
+            <button id="btn-course-close" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+          </header>
+
+          <div id="course-grid" class="gallery-grid"></div>
+
+          <div class="gallery-utility-row">
+            <div id="course-sandbox-slot"></div>
+            <div id="png-dropzone" class="gallery-png-bar">
+              <input id="png-file-input" type="file" accept="image/png,image/webp,image/*" hidden />
+              <span id="ico-png-upload" class="png-bar-ico"></span>
+              <div class="png-bar-text">
+                <b data-i18n="coursePngTitle">导入自定义透明 PNG 地图</b>
+                <span data-i18n="coursePngSub">点击选取或随时直接拖入窗口 · 自动识别地形与 PB 幽灵</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           STEAM GLOBAL LEADERBOARD & RIVAL GHOST CHALLENGE MODAL
+           ========================================================= -->
+      <div id="leaderboard-modal" class="gallery-backdrop hidden">
+        <div class="lb-container">
+          <header class="gallery-header compact">
+            <div class="gallery-title-block">
+              <span class="gallery-kicker" data-i18n="lbKicker">GLOBAL RANKINGS · ZERO-LOGIN GHOST DUEL</span>
+              <div class="lb-title-row">
+                <h2 data-i18n="lbTitle">赛道排行榜</h2>
+                <span id="lb-status-pill" class="lb-status-pill online">● 联机榜已连接</span>
+              </div>
+            </div>
+            <div class="lb-header-actions">
+              <button id="btn-lb-refresh" type="button" class="ghost-key-link" data-i18n="lbRefresh">刷新榜单</button>
+              <button id="btn-lb-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+            </div>
+          </header>
+
+          <!-- Zero-Login Inline Nickname & Ninja Headband Bar -->
+          <div class="lb-profile-bar">
+            <div class="lb-profile-left">
+              <span class="lb-profile-label" data-i18n="lbMyNick">我的昵称（免登录）</span>
+              <input id="lb-nickname-input" class="lb-nickname-input" type="text" maxlength="16" data-i18n-placeholder="lbNickPlaceholder" placeholder="输入昵称冲榜..." autocomplete="off" />
+              <button id="btn-lb-save-nick" type="button" class="lb-save-nick-btn" data-i18n="btnSave">保存</button>
+            </div>
+            <div class="lb-profile-right">
+              <span class="lb-profile-label" data-i18n="lbHeadband">忍者头带</span>
+              <div id="lb-color-swatches" class="lb-color-swatches"></div>
+            </div>
+          </div>
+
+          <!-- Official Course Tabs -->
+          <div id="lb-course-tabs" class="lb-course-tabs"></div>
+
+          <!-- Active Rival Challenge Indicator -->
+          <div id="lb-rival-strip" class="lb-rival-strip hidden"></div>
+
+          <!-- Ranked Leaderboard Rows -->
+          <div class="lb-table-head">
+            <span data-i18n="lbColRank">排名</span>
+            <span data-i18n="lbColPlayer">飞索手</span>
+            <span data-i18n="lbColGrade">评级与星晶</span>
+            <span class="align-right" data-i18n="lbColTime">完赛用时</span>
+            <span class="align-right" data-i18n="lbColAction">幽灵挑战</span>
+          </div>
+          <div id="lb-rows-body" class="lb-rows-body"></div>
+
+          <!-- Footer Personal Standing -->
+          <div id="lb-my-footer" class="lb-my-footer"></div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           REAL-TIME MULTIPLAYER ROOM LOBBY & STAGING MODAL (P)
+           ========================================================= -->
+      <div id="room-modal" class="gallery-backdrop hidden">
+        <div class="room-container">
+          <header class="gallery-header compact">
+            <div class="gallery-title-block">
+              <span class="gallery-kicker" data-i18n="roomKicker">REALTIME MULTIPLAYER · SHARED TERRAIN DESTRUCTION</span>
+              <div class="lb-title-row">
+                <h2 data-i18n="roomTitle">实时联机房间</h2>
+                <span id="room-status-pill" class="lb-status-pill online">● 实时服已连接</span>
+              </div>
+            </div>
+            <button id="btn-room-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+          </header>
+
+          <!-- View A: Room Browser (Not in a room yet) -->
+          <div id="room-browser-view" class="room-view-stack">
+            <div class="room-profile-mini">
+              <span id="room-profile-dot" class="lb-player-dot"></span>
+              <span><span data-i18n="roomCurrentNick">当前出战昵称：</span><b id="room-profile-name">飞索团子</b></span>
+              <button id="btn-room-profile-edit" type="button" class="online-rename-link" data-i18n="roomEditProfile">修改昵称 / 头带配色</button>
+            </div>
+
+            <div class="room-entry-grid">
+              <div class="room-action-card">
+                <div class="room-card-kicker" data-i18n="roomHostKicker">HOST A MATCH</div>
+                <div class="room-card-title" data-i18n="roomHostTitle">创建竞速房间</div>
+                <div class="room-card-desc" data-i18n="roomHostDesc">生成 4 位房间号与邀请链接，默认开启全场共享手雷地形爆破</div>
+                <button id="btn-room-create" type="button" class="steam-btn-primary" data-i18n="roomBtnCreate">创建房间</button>
+              </div>
+              <div class="room-action-card">
+                <div class="room-card-kicker" data-i18n="roomJoinKicker">JOIN BY CODE</div>
+                <div class="room-card-title" data-i18n="roomJoinTitle">凭房间号加入</div>
+                <div class="room-card-desc" data-i18n="roomJoinDesc">输入好友发来的 4 位房间码，免登录秒进同屏竞速</div>
+                <div class="room-code-form">
+                  <input id="room-code-input" class="room-code-input mono" type="text" maxlength="6" data-i18n-placeholder="roomCodePlaceholder" placeholder="例如 7K3P" autocomplete="off" />
+                  <button id="btn-room-join" type="button" class="lb-save-nick-btn" data-i18n="btnJoin">加入</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="room-list-header">
+              <span class="pause-section-label" data-i18n="roomPublicLabel">当前公开房间</span>
+              <button id="btn-room-refresh" type="button" class="online-rename-link" data-i18n="roomRefreshList">刷新列表</button>
+            </div>
+            <div id="room-public-list" class="room-public-list"></div>
+          </div>
+
+          <!-- View B: Inside Active Room (Staging / Podium) -->
+          <div id="room-active-view" class="room-view-stack hidden">
+            <div class="room-hero-banner">
+              <div class="room-code-block">
+                <span class="room-code-label">ROOM CODE</span>
+                <span id="room-active-code" class="room-code-big mono">7K3P</span>
+                <span id="room-active-phase" class="room-phase-badge phase-lobby">备战大厅</span>
+              </div>
+              <div class="room-hero-btns">
+                <button id="btn-room-copy-link" type="button" class="lb-challenge-btn" data-i18n="roomCopyLink">复制邀请链接</button>
+                <button id="btn-room-leave" type="button" class="steam-btn-ghost room-leave-btn" data-i18n="roomLeave">离开房间</button>
+              </div>
+            </div>
+
+            <div class="room-config-block">
+              <div class="room-config-row">
+                <span class="lb-profile-label" data-i18n="roomStageLabel">竞速赛道</span>
+                <div id="room-course-pills" class="room-course-pills"></div>
+              </div>
+              <div class="room-config-row">
+                <span class="lb-profile-label" data-i18n="roomRuleLabel">爆破规则</span>
+                <button id="btn-room-grenades" type="button" class="room-grenade-toggle active">
+                  <span class="room-grenade-dot"></span>
+                  <span id="room-grenades-val">已开启 · 手雷弹坑与击退全场同步</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="room-roster-title" class="pause-section-label">房内飞索手 (1/8)</div>
+            <div id="room-roster-body" class="room-roster-body"></div>
+
+            <div class="room-active-footer">
+              <button id="btn-room-primary" type="button" class="steam-btn-primary">开始 3-2-1 同步竞速</button>
+              <button id="btn-room-secondary" type="button" class="steam-btn-ghost">先去赛道自由热身</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Custom PNG Start/Checkpoint/Finish Placement Modal -->
+      <div id="png-modal" class="gallery-backdrop hidden">
+        <div class="png-place-card">
+          <div class="gallery-header compact">
+            <div class="gallery-title-block">
+              <span class="gallery-kicker" data-i18n="pngKicker">CUSTOM STAGE EDITOR</span>
+              <h2 id="png-modal-title" data-i18n="pngDefaultTitle">导入自定义 PNG 地图</h2>
+            </div>
+            <button id="btn-png-cancel" class="ghost-key-link"><em class="key-glyph">ESC</em> <span data-i18n="btnCancel">取消</span></button>
+          </div>
+
+          <div class="png-toolbar">
+            <div class="png-tool-group">
+              <button class="png-tool-btn active" data-tool="spawn" data-i18n="pngToolSpawn">放置起点</button>
+              <button class="png-tool-btn" data-tool="checkpoint" data-i18n="pngToolCp">添加检查点</button>
+              <button class="png-tool-btn" data-tool="finish" data-i18n="pngToolFinish">放置终点</button>
+            </div>
+            <div class="png-tool-group">
+              <button id="btn-png-auto" class="steam-btn-ghost" data-i18n="pngBtnAuto">自动识别起终点</button>
+              <button id="btn-png-clear-cp" class="steam-btn-ghost" data-i18n="pngBtnClearCp">清空检查点</button>
+            </div>
+          </div>
+
+          <div id="png-place-hint" class="png-place-hint"></div>
+
+          <div class="png-canvas-wrap">
+            <canvas id="png-preview-canvas"></canvas>
+          </div>
+
+          <div class="png-footer">
+            <label class="png-checkbox">
+              <input id="png-allow-grenades" type="checkbox" checked />
+              <span data-i18n="pngAllowGrenades">允许绳上手雷爆破地形 (G)</span>
+            </label>
+            <button id="btn-png-start" class="steam-btn-primary" data-i18n="pngStart">立即开跑</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           STEAM SPEEDRUN RESULTS SCREEN (Bespoke SVG Rank & Medal Showcase)
+           ========================================================= -->
+      <div id="finish-modal" class="results-backdrop hidden">
+        <div class="results-stage">
+          <div class="results-course-kicker" id="finish-course-title">01 · 绿野拱廊</div>
+
+          <!-- Trophy Showcase: Rotating Sunburst + Jewel SVG Rank Crest + SVG Medal + 3 Star Crystals -->
+          <div class="results-trophy-bar">
+            <div class="results-rank-wrap">
+              <div id="results-sunburst" class="results-sunburst"></div>
+              <div id="finish-rank-emblem" class="results-rank-slot"></div>
+            </div>
+            <div class="results-medal-stack">
+              <div class="results-medal-line">
+                <span id="finish-medal-icon" class="results-medal-svg"></span>
+                <div>
+                  <div id="finish-medal-badge" class="results-medal-title">金牌达成</div>
+                  <div class="results-tags-line">
+                    <span id="finish-pb-banner" class="results-tag-pb hidden" data-i18n="finishNewRecord">NEW RECORD</span>
+                    <span id="finish-perfect-badge" class="results-tag-perfect hidden" data-i18n="finishPerfect">零落水完美</span>
+                  </div>
+                </div>
+              </div>
+              <div id="finish-stars-row" class="results-stars-strip"></div>
+            </div>
+          </div>
+
+          <!-- Massive Time Readout -->
+          <div class="results-time-hero">
+            <div id="finish-time" class="results-time mono">00:12.48</div>
+            <div id="finish-delta" class="results-delta mono">-1.24s</div>
+            <div id="finish-next-hint" class="results-next-hint"></div>
+          </div>
+
+          <!-- Bespoke SVG Medal Targets Strip -->
+          <div id="finish-medal-targets" class="results-targets-row"></div>
+
+          <!-- Live Online Ranking & Rival Duel Verdict -->
+          <div id="finish-online-strip" class="results-online-strip"></div>
+
+          <!-- Clean Borderless Splits Table (or Live Multiplayer Match Podium inside a Room!) -->
+          <div class="results-splits-wrap">
+            <div id="finish-splits-head" class="results-splits-head">分段检查点</div>
+            <div id="finish-splits-body" class="results-splits-body"></div>
+          </div>
+
+          <!-- Sharp Steam Action Bar -->
+          <div class="results-actions">
+            <button id="btn-finish-retry" class="steam-btn-primary">再来一把 · 挑战 PB 幽灵 <em class="key-glyph dark">R</em></button>
+            <button id="btn-finish-next" class="steam-btn-emerald hidden">下一关</button>
+            <div class="results-actions-sub">
+              <button id="btn-finish-leaderboard" class="steam-btn-ghost"><span data-i18n="finishBtnBoard">赛道榜</span> <em class="key-glyph">K</em></button>
+              <button id="btn-finish-courses" class="steam-btn-ghost"><span data-i18n="finishBtnCourses">赛道大厅</span> <em class="key-glyph">L</em></button>
+              <button id="btn-finish-close" class="steam-btn-ghost"><span data-i18n="finishBtnExplore">自由探索</span> <em class="key-glyph">ESC</em></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           CUSTOM KEYBOARD BINDINGS MODAL (Available in Production & Dev!)
+           ========================================================= -->
+      <div id="keybind-modal" class="gallery-backdrop hidden">
+        <div class="kb-container">
+          <header class="gallery-header compact">
+            <div class="gallery-title-block">
+              <span class="gallery-kicker" data-i18n="kbKicker">CONTROLS · CUSTOM KEYBINDINGS</span>
+              <h2 data-i18n="kbTitle">自定义按键</h2>
+            </div>
+            <div class="lb-header-actions">
+              <button id="btn-kb-reset" type="button" class="ghost-key-link" data-i18n="kbReset">恢复默认</button>
+              <button id="btn-kb-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+            </div>
+          </header>
+
+          <div class="kb-preset-bar">
+            <span class="lb-profile-label" data-i18n="kbPresetLabel">快捷方案</span>
+            <div class="kb-preset-btns">
+              <button id="btn-kb-preset-classic" type="button" class="room-stage-pill active" data-i18n="kbPresetClassic">经典方向键（←→↑↓ + Space / Enter）</button>
+              <button id="btn-kb-preset-wasd" type="button" class="room-stage-pill" data-i18n="kbPresetWasd">左手 WASD（WASD + Space / J / U / E）</button>
+            </div>
+            <span class="kb-tip-text" data-i18n="kbTip">点击任意条目后按下新键即可改绑，冲突自动互换</span>
+          </div>
+
+          <div class="kb-columns">
+            <div class="kb-col">
+              <div class="pause-section-label" data-i18n="kbGroupCore">核心移动与飞索</div>
+              <div id="kb-core-list" class="kb-list"></div>
+            </div>
+            <div class="kb-col">
+              <div class="pause-section-label" data-i18n="kbGroupRace">竞速与界面快捷键</div>
+              <div id="kb-race-list" class="kb-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DEV_ONLY_START -->
+      <!-- Collapsible real-time physics tuning drawer (Developer local mode ONLY; stripped on production build!) -->
+      <aside id="tuning-panel" class="tuning-drawer collapsed">
+        <div class="panel-header">
+          <h2>物理手感调参</h2>
+          <span class="hint">ESC 收起</span>
+        </div>
+
+        <div class="preset-row">
+          <button class="preset-btn active" data-preset="waClassic">经典手感</button>
+          <button class="preset-btn" data-preset="speedRunner">极速飞索</button>
+          <button class="preset-btn" data-preset="beginner">轻松上手</button>
+        </div>
+
+        <div class="tuning-group">
+          <label class="select-row">
+            <span>空中再射瞄准模式</span>
+            <select id="ctrl-midair-mode">
+              <option value="snap45">经典自动回中 45°</option>
+              <option value="keepLast">保持上次角度</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="tuning-sliders" class="tuning-sliders"></div>
+
+        <div class="panel-footer">
+          <button id="btn-copy-config" class="steam-btn-ghost">复制参数 JSON</button>
+          <button id="btn-restore-preset" class="steam-btn-ghost">恢复预设</button>
+        </div>
+      </aside>
+      <!-- DEV_ONLY_END -->
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

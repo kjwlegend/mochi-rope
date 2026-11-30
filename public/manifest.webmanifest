@@ -1,0 +1,25 @@
+{
+  "name": "团子飞索 · MOCHI ROPE",
+  "short_name": "MOCHI ROPE",
+  "description": "120Hz Classic Ninja Rope Speedrun · 6 Handcrafted Biomes · Live Multiplayer Rooms",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050b16",
+  "theme_color": "#050b16",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

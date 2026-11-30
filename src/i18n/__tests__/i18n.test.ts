@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import indexHtml from '../../../index.html?raw';
+import { BGM_PLAYLIST } from '../../engine/audio/BgmSongs';
+import { BGM_VOLUME_PRESETS } from '../../engine/audio/SoundEngine';
+import { KEY_ACTIONS } from '../../engine/input/KeyBindings';
+import { HEADBAND_COLORS } from '../../game/PlayerProfile';
+import { BIOME_THEMES } from '../../maps/BiomeTheme';
+import { COURSE_CATALOG } from '../../maps/OfficialCourses';
+import {
+  cycleLocale,
+  getLocale,
+  onLocaleChange,
+  setLocale,
+  t,
+  tBgmTitle,
+  tBgmVolLabel,
+  tBiomeLabel,
+  tCheckpointLabel,
+  tCourseDesc,
+  tCourseDisplayTitle,
+  tCourseName,
+  tDifficulty,
+  tHeadbandColor,
+  tKeyAction,
+} from '../i18n';
+import {
+  BGM_TITLE_I18N,
+  BGM_VOL_I18N,
+  BIOME_I18N,
+  CHECKPOINT_I18N,
+  COURSE_I18N,
+  DICTIONARIES,
+  DIFFICULTY_I18N,
+  HEADBAND_COLOR_I18N,
+  KEY_ACTION_I18N,
+  LOCALE_LIST,
+  LocaleId,
+  ZH_CN,
+} from '../translations';
+
+function extractPlaceholders(str: string): string[] {
+  const matches = str.match(/\{[a-zA-Z0-9_]+\}/g) ?? [];
+  return [...new Set(matches)].sort();
+}
+
+describe('i18n 4-language completeness & integrity', () => {
+  const locales: LocaleId[] = LOCALE_LIST.map((l) => l.id);
+  const baseKeys = Object.keys(ZH_CN) as Array<keyof typeof ZH_CN>;
+
+  it('supports exactly the 4 core languages (zh-CN, en, ja, es)', () => {
+    expect(locales).toEqual(['zh-CN', 'en', 'ja', 'es']);
+  });
+
+  it('has 100% key parity, non-empty strings, and identical {placeholder} tokens across all 4 locales', () => {
+    for (const loc of locales) {
+      const dict = DICTIONARIES[loc];
+      expect(Object.keys(dict).sort()).toEqual([...baseKeys].sort());
+      for (const key of baseKeys) {
+        const val = dict[key];
+        expect(typeof val, `${loc}.${key}`).toBe('string');
+        expect(val.trim().length, `${loc}.${key} must be non-empty`).toBeGreaterThan(0);
+        expect(
+          extractPlaceholders(val),
+          `${loc}.${key} placeholder mismatch with zh-CN`
+        ).toEqual(extractPlaceholders(ZH_CN[key]));
+      }
+    }
+  });
+
+  it('translates every official course, biome, difficulty, BGM song, volume preset, keybind action, headband color & checkpoint', () => {
+    const difficulties = ['训练', '入门', '进阶', '技巧', '爆破', '大师', '地狱', '自定义'];
+    const allHeadbands = [
+      ...HEADBAND_COLORS.map((c) => c.hex),
+      '#3B82F6',
+      '#F97316',
+    ];
+
+    for (const loc of locales) {
+      // Courses (01..06 + sandbox)
+      for (const meta of COURSE_CATALOG) {
+        const entry = COURSE_I18N[loc][meta.id];
+        expect(entry, `missing COURSE_I18N[${loc}][${meta.id}]`).toBeDefined();
+        expect(entry.name.trim().length).toBeGreaterThan(0);
+        expect(entry.desc.trim().length).toBeGreaterThan(0);
+
+        const built = meta.build(true);
+        for (const cp of built.checkpoints) {
+          const cpKey = `${meta.id}:${cp.id}`;
+          expect(
+            CHECKPOINT_I18N[loc][cpKey]?.trim().length,
+            `missing CHECKPOINT_I18N[${loc}][${cpKey}]`
+          ).toBeGreaterThan(0);
+        }
+      }
+
+      // Biomes
+      for (const biomeId of Object.keys(BIOME_THEMES)) {
+        expect(BIOME_I18N[loc][biomeId]?.trim().length, `biome ${loc}.${biomeId}`).toBeGreaterThan(0);
+      }
+
+      // Difficulties
+      for (const diff of difficulties) {
+        expect(DIFFICULTY_I18N[loc][diff]?.trim().length, `diff ${loc}.${diff}`).toBeGreaterThan(0);
+      }
+
+      // BGM tracks & volume presets
+      for (const songId of BGM_PLAYLIST) {
+        expect(BGM_TITLE_I18N[loc][songId]?.trim().length, `bgm ${loc}.${songId}`).toBeGreaterThan(0);
+      }
+      expect(BGM_VOL_I18N[loc].length).toBe(BGM_VOLUME_PRESETS.length);
+
+      // 17 Keybind actions
+      for (const action of KEY_ACTIONS) {
+        expect(
+          KEY_ACTION_I18N[loc][action.id]?.trim().length,
+          `keyAction ${loc}.${action.id}`
+        ).toBeGreaterThan(0);
+      }
+
+      // 8 Headband colors
+      for (const hex of allHeadbands) {
+        expect(
+          HEADBAND_COLOR_I18N[loc][hex.toUpperCase()]?.trim().length,
+          `headband ${loc}.${hex}`
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('every data-i18n* attribute in index.html references a valid translation key', () => {
+    const html = indexHtml;
+    const regex = /data-i18n(?:-(?:placeholder|title))?="([^"]+)"/g;
+    let match: RegExpExecArray | null;
+    let count = 0;
+    while ((match = regex.exec(html)) !== null) {
+      count++;
+      const key = match[1];
+      expect(key in ZH_CN, `index.html references unknown i18n key "${key}"`).toBe(true);
+    }
+    expect(count).toBeGreaterThan(60);
+  });
+
+  it('switches locales live, notifies listeners, cycles cleanly, and interpolates parameters', () => {
+    setLocale('zh-CN');
+    const seen: LocaleId[] = [];
+    const unsub = onLocaleChange((loc) => seen.push(loc));
+
+    setLocale('en');
+    expect(getLocale()).toBe('en');
+    expect(t('brandLogo')).toBe('MOCHI ROPE');
+    expect(t('finishRoomClear', { code: '7K3P', name: '01 · Green Archway' })).toBe(
+      'ROOM 7K3P MATCH RESULTS · 01 · Green Archway'
+    );
+    expect(tCourseName('track_01_valley', 'fallback')).toBe('Green Archway');
+    expect(tCourseDisplayTitle('track_01_valley', '01', 'fallback')).toBe('01 · Green Archway');
+    expect(tCourseDesc('track_01_valley', 'fallback')).toContain('Sunlit');
+    expect(tBiomeLabel('sakura')).toBe('Sakura Shrine');
+    expect(tDifficulty('大师')).toBe('MASTER');
+    expect(tBgmTitle('sunny')).toBe('Sunny Mochi');
+    expect(tBgmVolLabel(0, 'fallback')).toBe('Default 24%');
+    expect(tKeyAction('fireRope', 'fallback')).toBe('Fire / Release Rope');
+    expect(tHeadbandColor('#e11d48', 'fallback')).toBe('Crimson');
+    expect(tCheckpointLabel('track_01_valley', 1, 'fallback')).toBe('CP 1 · Valley Ledge');
+
+    const jaMeta = cycleLocale();
+    expect(jaMeta.id).toBe('ja');
+    expect(t('brandLogo')).toBe('もちロープ');
+
+    const esMeta = cycleLocale();
+    expect(esMeta.id).toBe('es');
+    expect(t('pauseHeading')).toBe('PAUSA');
+
+    const zhMeta = cycleLocale();
+    expect(zhMeta.id).toBe('zh-CN');
+    expect(t('brandLogo')).toBe('团子飞索');
+    expect(seen).toEqual(['en', 'ja', 'es', 'zh-CN']);
+
+    unsub();
+  });
+});

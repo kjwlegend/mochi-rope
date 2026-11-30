@@ -1,0 +1,404 @@
+import {
+  CourseBoardResponse,
+  LeaderboardClient,
+  LeaderboardEntry,
+  RivalGhostChallenge,
+} from '../game/LeaderboardClient';
+import { HEADBAND_COLORS, PlayerProfile } from '../game/PlayerProfile';
+import { formatRaceTime } from '../game/RaceStorage';
+import { onLocaleChange, t, tCourseName, tHeadbandColor } from '../i18n/i18n';
+import { BIOME_THEMES } from '../maps/BiomeTheme';
+import { COURSE_CATALOG } from '../maps/OfficialCourses';
+import {
+  renderMedalSvg,
+  renderRankCrestSvg,
+  renderStarRowSvg,
+  renderUiIcon,
+} from './GameIcons';
+
+export interface LeaderboardModalCallbacks {
+  onChallengeRival: (courseId: string, challenge: RivalGhostChallenge) => void;
+  onClearRival: () => void;
+  onProfileUpdated: (nickname: string, colorHex: string) => void;
+  onNotify: (msg: string, durationMs?: number) => void;
+}
+
+export class LeaderboardModal {
+  private root: HTMLElement;
+  private elStatusPill: HTMLElement;
+  private elNicknameInput: HTMLInputElement;
+  private btnSaveNickname: HTMLButtonElement;
+  private elColorSwatches: HTMLElement;
+  private elTabs: HTMLElement;
+  private elRivalStrip: HTMLElement;
+  private elList: HTMLElement;
+  private elFooter: HTMLElement;
+  private btnRefresh: HTMLButtonElement;
+  private btnClose: HTMLButtonElement;
+
+  visible = false;
+  private selectedCourseId = COURSE_CATALOG[0].id;
+  private activeRivalEntryId: string | null = null;
+  private activeRivalLabel: string | null = null;
+  private requestSeq = 0;
+  private lastBoard: CourseBoardResponse | null = null;
+  private lastOnline = false;
+
+  constructor(
+    private readonly profile: PlayerProfile,
+    private readonly client: LeaderboardClient,
+    private readonly callbacks: LeaderboardModalCallbacks
+  ) {
+    this.root = document.getElementById('leaderboard-modal')!;
+    this.elStatusPill = document.getElementById('lb-status-pill')!;
+    this.elNicknameInput = document.getElementById('lb-nickname-input') as HTMLInputElement;
+    this.btnSaveNickname = document.getElementById('btn-lb-save-nick') as HTMLButtonElement;
+    this.elColorSwatches = document.getElementById('lb-color-swatches')!;
+    this.elTabs = document.getElementById('lb-course-tabs')!;
+    this.elRivalStrip = document.getElementById('lb-rival-strip')!;
+    this.elList = document.getElementById('lb-rows-body')!;
+    this.elFooter = document.getElementById('lb-my-footer')!;
+    this.btnRefresh = document.getElementById('btn-lb-refresh') as HTMLButtonElement;
+    this.btnClose = document.getElementById('btn-lb-close') as HTMLButtonElement;
+
+    this.buildCourseTabs();
+    this.renderColorSwatches();
+    this.bindEvents();
+
+    onLocaleChange(() => {
+      this.buildCourseTabs();
+      this.syncTabActiveState();
+      this.renderColorSwatches();
+      this.elStatusPill.textContent = this.lastOnline ? t('lbOnline') : t('lbOffline');
+      if (this.visible) {
+        this.renderRivalStrip();
+        if (this.lastBoard) {
+          this.renderRows(this.lastBoard);
+          this.renderFooter(this.lastBoard);
+        } else {
+          this.renderOfflineState();
+        }
+      }
+    });
+  }
+
+  private buildCourseTabs(): void {
+    const ordered = [
+      ...COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order),
+      ...COURSE_CATALOG.filter((c) => c.order === 0),
+    ];
+    this.elTabs.innerHTML = '';
+    for (const meta of ordered) {
+      const theme = BIOME_THEMES[meta.biome];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lb-tab-btn';
+      btn.dataset.courseId = meta.id;
+      btn.innerHTML = `<span class="lb-tab-pip" style="background:${theme.accentHex}"></span><span>${meta.code} ${tCourseName(meta.id, meta.name)}</span>`;
+      btn.addEventListener('click', () => {
+        this.selectedCourseId = meta.id;
+        this.syncTabActiveState();
+        void this.refreshBoard();
+        btn.blur();
+      });
+      this.elTabs.appendChild(btn);
+    }
+  }
+
+  private syncTabActiveState(): void {
+    const btns = this.elTabs.querySelectorAll<HTMLButtonElement>('.lb-tab-btn');
+    btns.forEach((b) => {
+      b.classList.toggle('active', b.dataset.courseId === this.selectedCourseId);
+    });
+  }
+
+  private renderColorSwatches(): void {
+    this.elColorSwatches.innerHTML = '';
+    for (const preset of HEADBAND_COLORS) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = `lb-color-dot${preset.hex === this.profile.colorHex ? ' active' : ''}`;
+      dot.style.background = preset.hex;
+      const colorName = tHeadbandColor(preset.hex, preset.name);
+      dot.title = t('lbHeadbandTooltip', { name: colorName });
+      dot.addEventListener('click', () => {
+        const hex = this.profile.setColorHex(preset.hex);
+        this.renderColorSwatches();
+        this.callbacks.onProfileUpdated(this.profile.nickname, hex);
+        void this.client
+          .syncProfile(this.profile.playerId, this.profile.nickname, hex)
+          .then(() => {
+            if (this.visible) void this.refreshBoard();
+          });
+        this.callbacks.onNotify(
+          t('toastColorChanged', { name: tHeadbandColor(preset.hex, preset.name) }),
+          1400
+        );
+        dot.blur();
+      });
+      this.elColorSwatches.appendChild(dot);
+    }
+  }
+
+  private bindEvents(): void {
+    this.btnClose.addEventListener('click', () => {
+      this.hide();
+      this.btnClose.blur();
+    });
+
+    this.root.addEventListener('click', (e) => {
+      if (e.target === this.root) this.hide();
+    });
+
+    this.btnRefresh.addEventListener('click', () => {
+      void this.refreshBoard();
+      this.btnRefresh.blur();
+    });
+
+    const commitNickname = async () => {
+      const raw = this.elNicknameInput.value;
+      const { changed, nickname } = this.profile.setNickname(raw);
+      this.elNicknameInput.value = nickname;
+      this.elNicknameInput.blur();
+      if (!changed) {
+        this.callbacks.onNotify(t('toastNickCurrent', { nick: nickname }), 1300);
+        return;
+      }
+      this.callbacks.onProfileUpdated(nickname, this.profile.colorHex);
+      const synced = await this.client.syncProfile(
+        this.profile.playerId,
+        nickname,
+        this.profile.colorHex
+      );
+      this.callbacks.onNotify(
+        synced
+          ? t('toastNickSynced', { nick: nickname })
+          : t('toastNickLocal', { nick: nickname }),
+        1800
+      );
+      if (this.visible) {
+        void this.refreshBoard();
+      }
+    };
+
+    this.btnSaveNickname.addEventListener('click', () => {
+      void commitNickname();
+      this.btnSaveNickname.blur();
+    });
+
+    this.elNicknameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void commitNickname();
+      }
+    });
+  }
+
+  setActiveRival(challenge: RivalGhostChallenge | null): void {
+    this.activeRivalEntryId = challenge ? challenge.entry.id : null;
+    this.activeRivalLabel = challenge
+      ? `#${challenge.rankNumber} ${challenge.entry.nickname} · ${formatRaceTime(challenge.entry.timeSec)}`
+      : null;
+    if (this.visible) {
+      this.renderRivalStrip();
+      if (this.lastBoard) {
+        this.renderRows(this.lastBoard);
+      }
+    }
+  }
+
+  open(courseId: string, focusNickname = false): void {
+    const known = COURSE_CATALOG.some((c) => c.id === courseId);
+    this.selectedCourseId = known ? courseId : COURSE_CATALOG[0].id;
+    this.visible = true;
+    this.elNicknameInput.value = this.profile.nickname;
+    this.renderColorSwatches();
+    this.syncTabActiveState();
+    this.renderRivalStrip();
+    this.root.classList.remove('hidden');
+    void this.refreshBoard();
+
+    if (focusNickname) {
+      window.setTimeout(() => {
+        this.elNicknameInput.focus();
+        this.elNicknameInput.select();
+      }, 40);
+    }
+  }
+
+  toggle(courseId: string): void {
+    if (this.visible) this.hide();
+    else this.open(courseId, false);
+  }
+
+  hide(): void {
+    this.visible = false;
+    this.root.classList.add('hidden');
+  }
+
+  private renderRivalStrip(): void {
+    if (!this.activeRivalLabel) {
+      this.elRivalStrip.classList.add('hidden');
+      this.elRivalStrip.innerHTML = '';
+      return;
+    }
+    this.elRivalStrip.classList.remove('hidden');
+    this.elRivalStrip.innerHTML = `
+      <span class="lb-rival-active-text">${renderUiIcon('swords', 14)} ${t('lbRivalActive')}<b>${this.escapeHtml(this.activeRivalLabel)}</b></span>
+      <button type="button" id="btn-lb-clear-rival" class="lb-clear-rival-btn">${t('lbBtnCancelChallenge')}</button>
+    `;
+    const btn = this.elRivalStrip.querySelector<HTMLButtonElement>('#btn-lb-clear-rival');
+    btn?.addEventListener('click', () => {
+      this.callbacks.onClearRival();
+    });
+  }
+
+  private renderOfflineState(): void {
+    this.elList.innerHTML = `
+      <div class="lb-empty-state">
+        <div class="lb-empty-title">${t('lbOfflineTitle')}</div>
+        <div class="lb-empty-sub">${t('lbOfflineSub')}</div>
+      </div>
+    `;
+    this.elFooter.innerHTML = `<span>${t('lbOfflineFooter')}</span>`;
+  }
+
+  private async refreshBoard(): Promise<void> {
+    const seq = ++this.requestSeq;
+    const courseId = this.selectedCourseId;
+    this.elList.innerHTML = `<div class="lb-empty-state">${t('lbLoading')}</div>`;
+
+    const board = await this.client.getBoard(courseId, this.profile.playerId, 50);
+    if (seq !== this.requestSeq) return;
+
+    this.lastOnline = Boolean(board);
+    this.elStatusPill.className = board ? 'lb-status-pill online' : 'lb-status-pill offline';
+    this.elStatusPill.textContent = board ? t('lbOnline') : t('lbOffline');
+
+    if (!board) {
+      this.lastBoard = null;
+      this.renderOfflineState();
+      return;
+    }
+
+    this.lastBoard = board;
+    this.renderRows(board);
+    this.renderFooter(board);
+  }
+
+  private renderRows(board: CourseBoardResponse): void {
+    if (board.entries.length === 0) {
+      this.elList.innerHTML = `
+        <div class="lb-empty-state">
+          <div class="lb-empty-title">${t('lbEmptyTitle')}</div>
+          <div class="lb-empty-sub">${t('lbEmptySub', { nick: this.escapeHtml(this.profile.nickname) })}</div>
+        </div>
+      `;
+      return;
+    }
+
+    this.elList.innerHTML = '';
+    board.entries.forEach((entry, idx) => {
+      const rankNum = idx + 1;
+      const isMe = entry.playerId === this.profile.playerId;
+      const isActiveRival = this.activeRivalEntryId === entry.id;
+
+      const row = document.createElement('div');
+      row.className = `lb-row${rankNum <= 3 ? ` lb-top-${rankNum}` : ''}${isMe ? ' is-me' : ''}${isActiveRival ? ' is-rival' : ''}`;
+
+      const rankHtml =
+        rankNum === 1
+          ? `<span class="lb-rank-badge rank-1">${renderUiIcon('crown', 15)} <span>#1</span></span>`
+          : `<span class="lb-rank-badge rank-${rankNum <= 3 ? rankNum : 'n'}">#${rankNum}</span>`;
+
+      const actionLabel = isActiveRival
+        ? t('lbBtnCancelChallenge')
+        : entry.hasGhost
+          ? t('lbBtnChallenge')
+          : t('lbBtnNoGhost');
+
+      row.innerHTML = `
+        <div class="lb-col-rank">${rankHtml}</div>
+        <div class="lb-col-player">
+          <span class="lb-player-dot" style="background:${this.escapeHtml(entry.colorHex)}"></span>
+          <span class="lb-player-name">${this.escapeHtml(entry.nickname)}</span>
+          ${isMe ? `<span class="lb-me-tag">${t('lbTagMe')}</span>` : ''}
+        </div>
+        <div class="lb-col-grade">
+          ${renderRankCrestSvg(entry.rank, 28)}
+          ${renderMedalSvg(entry.medal, 24)}
+          ${entry.totalStars > 0 ? `<span class="lb-row-stars">${renderStarRowSvg(entry.stars, entry.totalStars, 13)}</span>` : ''}
+        </div>
+        <div class="lb-col-time mono">${formatRaceTime(entry.timeSec)}</div>
+        <div class="lb-col-action">
+          <button type="button" class="lb-challenge-btn${isActiveRival ? ' active' : ''}" ${!entry.hasGhost && !isActiveRival ? 'disabled' : ''}>
+            ${entry.hasGhost || isActiveRival ? renderUiIcon('swords', 13) : ''}
+            <span>${actionLabel}</span>
+          </button>
+        </div>
+      `;
+
+      const btn = row.querySelector<HTMLButtonElement>('.lb-challenge-btn');
+      btn?.addEventListener('click', () => {
+        if (isActiveRival) {
+          this.callbacks.onClearRival();
+          return;
+        }
+        void this.handleChallengeClick(entry, rankNum, btn);
+      });
+
+      this.elList.appendChild(row);
+    });
+  }
+
+  private async handleChallengeClick(
+    entry: LeaderboardEntry,
+    rankNumber: number,
+    btn: HTMLButtonElement
+  ): Promise<void> {
+    btn.disabled = true;
+    const prevHtml = btn.innerHTML;
+    btn.textContent = t('lbBtnLoadingGhost');
+    const data = await this.client.fetchGhost(entry.courseId, entry.id);
+    btn.disabled = false;
+    btn.innerHTML = prevHtml;
+
+    if (!data || data.frames.length < 2) {
+      this.callbacks.onNotify(t('lbGhostUnavailable'), 1800);
+      return;
+    }
+
+    this.hide();
+    this.callbacks.onChallengeRival(entry.courseId, {
+      entry: data.entry,
+      rankNumber,
+      frames: data.frames,
+    });
+  }
+
+  private renderFooter(board: CourseBoardResponse): void {
+    const totalHtml = `<span>${t('lbFooterTotal', { count: board.totalPlayers })}</span>`;
+    if (board.myRank && board.myEntry) {
+      this.elFooter.innerHTML = `
+        ${totalHtml}
+        <span class="lb-footer-mine">${t('lbFooterMyRank', {
+          rank: board.myRank,
+          time: formatRaceTime(board.myEntry.timeSec),
+        })}</span>
+      `;
+    } else {
+      this.elFooter.innerHTML = `
+        ${totalHtml}
+        <span class="lb-footer-mine">${t('lbFooterUnranked')}</span>
+      `;
+    }
+  }
+
+  private escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+}

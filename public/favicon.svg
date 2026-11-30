@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="38%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#1a2f52"/>
+      <stop offset="65%" stop-color="#0b1528"/>
+      <stop offset="100%" stop-color="#050a14"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE885"/>
+      <stop offset="50%" stop-color="#FF5864"/>
+      <stop offset="100%" stop-color="#4EE3FF"/>
+    </linearGradient>
+    <radialGradient id="mochi" cx="38%" cy="30%" r="72%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="56%" stop-color="#FFE9D6"/>
+      <stop offset="100%" stop-color="#F2B4A0"/>
+    </radialGradient>
+    <linearGradient id="band" x1="12" y1="26" x2="48" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF4769"/>
+      <stop offset="55%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#9F1239"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="36" y1="8" x2="58" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFCE0"/>
+      <stop offset="50%" stop-color="#FFE066"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded emblem badge -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" stroke="url(#ring)" stroke-width="2.2"/>
+
+  <!-- Sweeping speed arc -->
+  <path d="M11 49C18 55 34 57 47 50" stroke="#4EE3FF" stroke-width="1.8" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Braided golden ninja rope -->
+  <path d="M35 34C41 27 46 21 51 14" stroke="#78350F" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M35 34C41 27 46 21 51 14" stroke="url(#gold)" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M35 34C41 27 46 21 51 14" stroke="#FFFBEB" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="2 3"/>
+
+  <!-- Golden grappling kunai hook -->
+  <path d="M55 9L45 12.2L48.6 15.8L46.8 20.5L52 17.6L55 9Z" fill="url(#gold)" stroke="#451A03" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M55 9L52.6 15.8" stroke="#FFFFFF" stroke-width="1" stroke-linecap="round" opacity="0.85"/>
+
+  <!-- Fluttering crimson headband tails -->
+  <path d="M15 33C9 31 6 34 4 38C8 38.5 11.5 37.2 15.5 36.2Z" fill="#BE123C"/>
+  <path d="M14.5 36C9.5 37.5 7 41 6.5 44.5C10.5 43.2 13.5 41 16.5 38.5Z" fill="#E11D48"/>
+
+  <!-- Glossy Mochi Ninja body -->
+  <ellipse cx="30" cy="39" rx="16.5" ry="14.5" fill="url(#mochi)" stroke="#24111D" stroke-width="2.2"/>
+  <ellipse cx="24" cy="30.5" rx="5.5" ry="2.2" transform="rotate(-14 24 30.5)" fill="#FFFFFF" opacity="0.72"/>
+
+  <!-- Crimson headband & engraved plate -->
+  <path d="M13.8 34.2C20 31.2 40 31.2 46.2 34.2V38.6C40 36 20 36 13.8 38.6V34.2Z" fill="url(#band)" stroke="#24111D" stroke-width="1.3" stroke-linejoin="round"/>
+  <rect x="25" y="31.5" width="11" height="5.6" rx="1.8" fill="#F8FAFC" stroke="#1E293B" stroke-width="1.3"/>
+  <path d="M28.5 34.3H32.5" stroke="#E11D48" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Expressive eyes & rosy cheeks -->
+  <ellipse cx="25.2" cy="42.4" rx="2.1" ry="2.5" fill="#1E1019"/>
+  <ellipse cx="35.6" cy="42.4" rx="2.1" ry="2.5" fill="#1E1019"/>
+  <circle cx="26" cy="41.4" r="0.85" fill="#FFFFFF"/>
+  <circle cx="36.4" cy="41.4" r="0.85" fill="#FFFFFF"/>
+  <ellipse cx="20.6" cy="44.8" rx="2.5" ry="1.3" fill="#FF6B93" opacity="0.58"/>
+  <ellipse cx="40.2" cy="44.8" rx="2.5" ry="1.3" fill="#FF6B93" opacity="0.58"/>
+  <path d="M29 45.2C30.2 46.5 31.6 46.5 32.8 45.2" stroke="#3D1C2E" stroke-width="1.4" stroke-linecap="round"/>
+
+  <!-- Corner sparkle -->
+  <path d="M16 14L17.3 10.5L18.6 14L22 15.3L18.6 16.6L17.3 20L16 16.6L12.5 15.3L16 14Z" fill="#FFE885"/>
+</svg>
