@@ -3209,7 +3209,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 266px;
+  width: 294px;
   padding: 10px 12px 11px;
   background: linear-gradient(155deg, rgba(8, 17, 32, 0.9), rgba(5, 11, 22, 0.78));
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -3289,11 +3289,13 @@ body,
 .hud-ladder-room-id {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 10.5px;
   font-weight: 900;
-  letter-spacing: 0.9px;
+  letter-spacing: 0.45px;
   color: #f0f8ff;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .hud-live-pulse {
@@ -3309,9 +3311,10 @@ body,
 .hud-ladder-phase {
   font-size: 9.5px;
   font-weight: 900;
-  letter-spacing: 0.5px;
-  padding: 2px 6px;
+  letter-spacing: 0.4px;
+  padding: 2px 5px;
   border-radius: 2px;
+  white-space: nowrap;
 }
 
 .hud-ladder-phase.phase-lobby {

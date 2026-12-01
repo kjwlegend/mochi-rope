@@ -49,8 +49,11 @@ export interface P2PTransportCallbacks {
 
 export interface P2PTransportOptions {
   iceServers?: RTCIceServer[];
+  fallbackIceServers?: RTCIceServer[];
   peerFactory?: (config: RTCConfiguration) => PeerLinkLike;
   nowFn?: () => number;
+  /** Optional callback returning current WebSocket relay RTT in ms for smart RTT-aware routing */
+  getRelayRttMs?: () => number | null;
 }
 
 interface PeerEntry {
@@ -65,9 +68,21 @@ interface PeerEntry {
   lastRxMs: number;
   retryCount: number;
   retryTimer: ReturnType<typeof setTimeout> | null;
+  connectTimer: ReturnType<typeof setTimeout> | null;
 }
 
-const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+/**
+ * Primary ICE pool: Mainland/Asia direct-friendly STUN servers only.
+ * Prevents split-tunnel proxies (Clash/Surge Rule Mode) from poisoning local candidates
+ * with overseas VPN IPs via Google/Cloudflare STUN while the peer gets a domestic ISP IP.
+ */
+const PRIMARY_ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.miwifi.com:3478' },
+  { urls: 'stun:stun.qq.com:3478' },
+];
+
+/** Fallback ICE pool used on retry >= 1 (e.g. for overseas players unable to reach domestic STUN). */
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.miwifi.com:3478' },
   { urls: 'stun:stun.qq.com:3478' },
   { urls: 'stun:stun.cloudflare.com:3478' },
@@ -77,31 +92,36 @@ const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
 const MAX_P2P_BUFFERED_BYTES = 2048;
 const P2P_PING_INTERVAL_MS = 2000;
 const P2P_STALE_TIMEOUT_MS = 7500;
+const P2P_CONNECT_WATCHDOG_MS = 5500;
 const MAX_RETRY_ATTEMPTS = 2;
 
 /**
  * Full-mesh WebRTC Unreliable UDP DataChannel transport (`ordered: false, maxRetransmits: 0`):
- * - Punches directly peer-to-peer (1-3ms on LAN, 15-40ms Mainland-to-Mainland) bypassing cross-border TCP relay
+ * - Uses tiered STUN (domestic-first -> global fallback) to avoid split-tunnel proxy IP poisoning
  * - Zero TCP head-of-line blocking: dropped position frames are skipped, next 30Hz frame arrives cleanly
- * - Measures direct P2P RTT via 10-byte binary ping/pong probes and detects silent NAT drops
- * - Seamlessly yields back to WebSocket relay whenever a peer cannot punch through symmetric NAT
+ * - Smart RTT-aware routing: automatically demotes hairpinned/VPN-slowed P2P links back to faster
+ *   Binary WebSocket relay, and auto-promotes back to P2P UDP as soon as direct RTT beats relay RTT
  */
 export class P2PTransport {
   private peers = new Map<string, PeerEntry>();
   private localPlayerId = '';
   private localNetSlot = 0;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly iceServers: RTCIceServer[];
+  private readonly primaryIceServers: RTCIceServer[];
+  private readonly fallbackIceServers: RTCIceServer[];
   private readonly peerFactory: ((config: RTCConfiguration) => PeerLinkLike) | null;
   private readonly nowFn: () => number;
+  private readonly getRelayRttMs: () => number | null;
   private lastReportedOpenKey = '';
 
   constructor(
     private readonly callbacks: P2PTransportCallbacks,
     options: P2PTransportOptions = {}
   ) {
-    this.iceServers = options.iceServers ?? DEFAULT_ICE_SERVERS;
+    this.primaryIceServers = options.iceServers ?? PRIMARY_ICE_SERVERS;
+    this.fallbackIceServers = options.fallbackIceServers ?? options.iceServers ?? FALLBACK_ICE_SERVERS;
     this.nowFn = options.nowFn ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    this.getRelayRttMs = options.getRelayRttMs ?? (() => null);
     this.peerFactory =
       options.peerFactory ??
       (typeof RTCPeerConnection !== 'undefined'
@@ -169,6 +189,13 @@ export class P2PTransport {
         if (entry.pc.localDescription && !entry.remoteDescSet && this.localPlayerId < fromPlayerId) {
           return;
         }
+        // If initiator retried with a fresh offer while previous attempt never opened, recreate peer cleanly on fallback ICE pool
+        if (entry.remoteDescSet && !entry.isOpen) {
+          const nextAttempt = entry.retryCount + 1;
+          this.closePeer(fromPlayerId);
+          entry = this.createPeer(fromPlayerId, nextAttempt, false);
+          if (!entry) return;
+        }
         await entry.pc.setRemoteDescription(sig.sdp);
         entry.remoteDescSet = true;
         await this.flushPendingCandidates(entry);
@@ -194,13 +221,25 @@ export class P2PTransport {
   }
 
   /**
-   * Broadcasts a compact binary packet directly over all open unreliable UDP DataChannels.
+   * Smart RTT-aware check: P2P UDP is preferred only when open AND not significantly slower
+   * than the WebSocket relay (protects users whose VPN hairpins UDP through a distant proxy).
+   */
+  private isPeerPreferred(entry: PeerEntry): boolean {
+    if (!entry.isOpen || !entry.dc || entry.dc.readyState !== 'open') return false;
+    if (entry.rttMs === null) return true;
+    const relayRtt = this.getRelayRttMs();
+    if (relayRtt === null || relayRtt <= 0) return true;
+    return entry.rttMs <= relayRtt * 1.15 + 25;
+  }
+
+  /**
+   * Broadcasts a compact binary packet directly over all preferred open unreliable UDP DataChannels.
    * Returns the number of peers that received the packet directly over P2P UDP.
    */
   broadcastBinary(payload: Uint8Array): number {
     let sentCount = 0;
     for (const entry of this.peers.values()) {
-      if (!entry.isOpen || !entry.dc || entry.dc.readyState !== 'open') continue;
+      if (!this.isPeerPreferred(entry) || !entry.dc) continue;
       if (entry.dc.bufferedAmount > MAX_P2P_BUFFERED_BYTES) continue;
       try {
         entry.dc.send(payload);
@@ -215,7 +254,7 @@ export class P2PTransport {
   getOpenPeerIds(): string[] {
     const out: string[] = [];
     for (const entry of this.peers.values()) {
-      if (entry.isOpen && entry.dc && entry.dc.readyState === 'open') {
+      if (this.isPeerPreferred(entry)) {
         out.push(entry.peerId);
       }
     }
@@ -231,7 +270,7 @@ export class P2PTransport {
     let sum = 0;
     let count = 0;
     for (const entry of this.peers.values()) {
-      if (entry.isOpen && entry.rttMs !== null) {
+      if (this.isPeerPreferred(entry) && entry.rttMs !== null) {
         sum += entry.rttMs;
         count++;
       }
@@ -241,7 +280,12 @@ export class P2PTransport {
 
   isPeerOpen(peerId: string): boolean {
     const entry = this.peers.get(peerId);
-    return Boolean(entry && entry.isOpen && entry.dc && entry.dc.readyState === 'open');
+    return Boolean(entry && this.isPeerPreferred(entry));
+  }
+
+  /** Re-evaluates preferred P2P peers after an updated WebSocket relay RTT sample arrives. */
+  reevaluateRouting(): void {
+    this.emitOpenPeersIfChanged();
   }
 
   closeAll(): void {
@@ -255,9 +299,10 @@ export class P2PTransport {
   private createPeer(peerId: string, retryCount: number, allowOffer = true): PeerEntry | undefined {
     if (!this.peerFactory) return undefined;
     const isInitiator = this.localPlayerId < peerId;
+    const iceServers = retryCount === 0 ? this.primaryIceServers : this.fallbackIceServers;
     let pc: PeerLinkLike;
     try {
-      pc = this.peerFactory({ iceServers: this.iceServers });
+      pc = this.peerFactory({ iceServers });
     } catch {
       return undefined;
     }
@@ -274,6 +319,7 @@ export class P2PTransport {
       lastRxMs: this.nowFn(),
       retryCount,
       retryTimer: null,
+      connectTimer: null,
     };
     this.peers.set(peerId, entry);
 
@@ -303,6 +349,15 @@ export class P2PTransport {
     pc.oniceconnectionstatechange = handleStateChange;
 
     if (isInitiator && allowOffer) {
+      // Watchdog: if primary domestic STUN doesn't open within 5.5s (e.g. overseas player), escalate to global STUN
+      if (retryCount < MAX_RETRY_ATTEMPTS) {
+        entry.connectTimer = setTimeout(() => {
+          entry.connectTimer = null;
+          if (this.peers.get(peerId) !== entry || entry.isOpen) return;
+          this.scheduleRetry(entry, 50);
+        }, P2P_CONNECT_WATCHDOG_MS);
+      }
+
       const dc = pc.createDataChannel('mochi-udp', {
         ordered: false,
         maxRetransmits: 0,
@@ -329,6 +384,10 @@ export class P2PTransport {
 
     const onOpen = () => {
       if (this.peers.get(entry.peerId) !== entry) return;
+      if (entry.connectTimer !== null) {
+        clearTimeout(entry.connectTimer);
+        entry.connectTimer = null;
+      }
       entry.isOpen = true;
       entry.lastRxMs = this.nowFn();
       this.emitOpenPeersIfChanged();
@@ -366,6 +425,8 @@ export class P2PTransport {
           if (sampleRtt < 2000) {
             entry.rttMs =
               entry.rttMs === null ? sampleRtt : entry.rttMs * 0.65 + sampleRtt * 0.35;
+            // Re-evaluate smart RTT-aware routing whenever direct P2P RTT updates
+            this.emitOpenPeersIfChanged();
           }
         }
         return;
@@ -406,13 +467,13 @@ export class P2PTransport {
     this.emitOpenPeersIfChanged();
   }
 
-  private scheduleRetry(entry: PeerEntry): void {
+  private scheduleRetry(entry: PeerEntry, overrideDelayMs?: number): void {
     if (this.peers.get(entry.peerId) !== entry) return;
     if (!entry.isInitiator || entry.retryCount >= MAX_RETRY_ATTEMPTS) return;
     if (entry.retryTimer !== null) return;
 
     const nextRetry = entry.retryCount + 1;
-    const delayMs = nextRetry === 1 ? 2500 : 6000;
+    const delayMs = overrideDelayMs ?? (nextRetry === 1 ? 2500 : 6000);
     const peerId = entry.peerId;
     entry.retryTimer = setTimeout(() => {
       if (this.peers.get(peerId) !== entry) return;
@@ -427,6 +488,10 @@ export class P2PTransport {
     if (entry.retryTimer !== null) {
       clearTimeout(entry.retryTimer);
       entry.retryTimer = null;
+    }
+    if (entry.connectTimer !== null) {
+      clearTimeout(entry.connectTimer);
+      entry.connectTimer = null;
     }
     this.peers.delete(peerId);
     entry.isOpen = false;

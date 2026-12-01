@@ -170,25 +170,30 @@ export class RoomClient {
   private lastWsStateSentMs = 0;
 
   constructor(private readonly callbacks: RoomClientCallbacks) {
-    this.p2p = new P2PTransport({
-      onSignal: (targetPlayerId, signal) => {
-        if (!this.inRoom || !this.connected) return;
-        this.sendRaw({ type: 'rtc_signal', targetPlayerId, signal });
-      },
-      onBinaryPacket: (fromPlayerId, payload) => {
-        if (payload.byteLength >= 2 && payload[0] === PKT_PLAYER_STATE) {
-          const decoded = decodePlayerStateBinary(payload);
-          if (decoded) {
-            this.ingestBinaryPlayerState(fromPlayerId, decoded, performance.now());
+    this.p2p = new P2PTransport(
+      {
+        onSignal: (targetPlayerId, signal) => {
+          if (!this.inRoom || !this.connected) return;
+          this.sendRaw({ type: 'rtc_signal', targetPlayerId, signal });
+        },
+        onBinaryPacket: (fromPlayerId, payload) => {
+          if (payload.byteLength >= 2 && payload[0] === PKT_PLAYER_STATE) {
+            const decoded = decodePlayerStateBinary(payload);
+            if (decoded) {
+              this.ingestBinaryPlayerState(fromPlayerId, decoded, performance.now());
+            }
           }
-        }
+        },
+        onOpenPeersChanged: (peerIds) => {
+          if (this.inRoom && this.connected) {
+            this.sendRaw({ type: 'p2p_peers', peerIds });
+          }
+        },
       },
-      onOpenPeersChanged: (peerIds) => {
-        if (this.inRoom && this.connected) {
-          this.sendRaw({ type: 'p2p_peers', peerIds });
-        }
-      },
-    });
+      {
+        getRelayRttMs: () => this.wsRttMs,
+      }
+    );
   }
 
   get inRoom(): boolean {
@@ -762,6 +767,7 @@ export class RoomClient {
     }
     this.serverOffsetMs = best.offsetMs;
     this.wsRttMs = this.wsRttMs === null ? rttMs : this.wsRttMs * 0.65 + rttMs * 0.35;
+    this.p2p.reevaluateRouting();
   }
 
   private handleMessage(raw: string): void {

@@ -295,6 +295,91 @@ describe('P2PTransport (WebRTC Unreliable UDP Mesh + Fallback)', () => {
     transportB.closeAll();
   });
 
+  it('uses domestic-only STUN on initial attempt and demotes hairpinned P2P slower than WS relay', async () => {
+    const seenIceConfigs: RTCConfiguration[] = [];
+    const linkA = new MockPeerLink();
+    const linkB = new MockPeerLink();
+    linkA.remotePeer = linkB;
+    linkB.remotePeer = linkA;
+
+    let clockMs = 1000;
+    let relayRttMs: number | null = 300;
+    const signalsToB: RtcSignalPayload[] = [];
+    const signalsToA: RtcSignalPayload[] = [];
+    const openChangesA: string[][] = [];
+
+    // MockDataChannel with controllable simulated pong delay to test RTT-aware demotion!
+    let simulatedPongDelayMs = 680;
+    const transportA = new P2PTransport(
+      {
+        onSignal: (_t, sig) => signalsToB.push(sig),
+        onBinaryPacket: () => {},
+        onOpenPeersChanged: (ids) => openChangesA.push(ids),
+      },
+      {
+        peerFactory: (cfg) => {
+          seenIceConfigs.push(cfg);
+          return linkA;
+        },
+        nowFn: () => clockMs,
+        getRelayRttMs: () => relayRttMs,
+      }
+    );
+    const transportB = new P2PTransport(
+      {
+        onSignal: (_t, sig) => signalsToA.push(sig),
+        onBinaryPacket: () => {},
+        onOpenPeersChanged: () => {},
+      },
+      {
+        peerFactory: () => linkB,
+        nowFn: () => clockMs,
+      }
+    );
+
+    transportA.syncPeers('p_a', 0, ['p_b']);
+    transportB.syncPeers('p_b', 1, ['p_a']);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Primary attempt must ONLY use domestic STUN (zero Google/Cloudflare split-tunnel poisoning!)
+    const primaryUrls = (seenIceConfigs[0]?.iceServers ?? []).flatMap((s) =>
+      Array.isArray(s.urls) ? s.urls : [s.urls]
+    );
+    expect(primaryUrls.every((u) => !u.includes('google') && !u.includes('cloudflare'))).toBe(true);
+
+    for (const sig of signalsToB) await transportB.handleSignal('p_a', sig);
+    for (const sig of signalsToA) await transportA.handleSignal('p_b', sig);
+    expect(transportA.isPeerOpen('p_b')).toBe(true);
+
+    // Simulate a hairpinned 680ms P2P pong arriving while WS relay is 300ms -> must demote to WS!
+    const dcA = linkA.createdChannels[0];
+    const pingSentAt = clockMs;
+    clockMs += simulatedPongDelayMs;
+    dcA.onmessage?.({ data: encodeP2PPing(PKT_P2P_PONG, 1, pingSentAt).buffer });
+
+    expect(transportA.isPeerOpen('p_b')).toBe(false);
+    expect(transportA.getOpenPeerIds()).toEqual([]);
+    expect(openChangesA[openChangesA.length - 1]).toEqual([]);
+
+    // Simulate network recovering to direct 20ms P2P RTT -> auto-promotes back to P2P UDP!
+    for (let i = 0; i < 6; i++) {
+      const t0 = clockMs;
+      clockMs += 20;
+      dcA.onmessage?.({ data: encodeP2PPing(PKT_P2P_PONG, 1, t0).buffer });
+    }
+    expect(transportA.isPeerOpen('p_b')).toBe(true);
+    expect(transportA.getOpenPeerIds()).toEqual(['p_b']);
+
+    // If WS relay suddenly improves to 10ms (below smoothed P2P RTT ~70ms), reevaluateRouting() cleanly demotes slower P2P
+    relayRttMs = 10;
+    transportA.reevaluateRouting();
+    expect(transportA.getOpenPeerIds()).toEqual([]);
+
+    transportA.closeAll();
+    transportB.closeAll();
+  });
+
   it('smoothly interpolates flying ropeTip during shooting state in RemoteRacerInterpolator', () => {
     const interp = new RemoteRacerInterpolator('p_shoot', {
       senderTimeMs: 0,
