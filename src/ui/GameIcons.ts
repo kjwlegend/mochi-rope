@@ -376,7 +376,17 @@ export type UiIconName =
   | 'globe'
   | 'gamepad'
   | 'eye'
-  | 'expand';
+  | 'expand'
+  | 'pause'
+  | 'check'
+  | 'lock'
+  | 'logout'
+  | 'flag'
+  | 'shield'
+  | 'sliders'
+  | 'chevronDown'
+  | 'chevronUp'
+  | 'shuffle';
 
 export function renderUiIcon(name: UiIconName, size = 16): string {
   const s = size;
@@ -435,5 +445,84 @@ export function renderUiIcon(name: UiIconName, size = 16): string {
       return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>`;
     case 'expand':
       return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>`;
+    case 'pause':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/></svg>`;
+    case 'check':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5L9.5 17.5L19.5 6.5"/></svg>`;
+    case 'lock':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+    case 'logout':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>`;
+    case 'flag':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h12l-2.5 4.5L17 14H5"/></svg>`;
+    case 'shield':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 3v6c0 4.6-3.2 7.8-7.5 9.5C7.7 19.8 4.5 16.6 4.5 12V6L12 3z"/></svg>`;
+    case 'sliders':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2" fill="#091326"/><circle cx="15" cy="12" r="2.2" fill="#091326"/><circle cx="10" cy="18" r="2.2" fill="#091326"/></svg>`;
+    case 'chevronDown':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>`;
+    case 'chevronUp':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>`;
+    case 'shuffle':
+      return `<svg class="ui-ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>`;
   }
+}
+
+export type MochiAvatarMood = 'normal' | 'ready' | 'waiting' | 'done';
+
+/**
+ * Miniature glossy Mochi Ninja avatar SVG tinted with the player's headband color
+ * and expressive facial mood ('ready' happy arcs, 'waiting' calm, 'done' starry).
+ */
+export function renderMochiAvatarSvg(
+  headbandHex: string,
+  size = 26,
+  mood: MochiAvatarMood = 'normal'
+): string {
+  const safeHex = /^#[0-9a-fA-F]{3,8}$/.test(headbandHex) ? headbandHex : '#e11d48';
+  const eyesMarkup =
+    mood === 'ready'
+      ? `<path d="M12.4 22.8C13.1 21.1 15.1 21.1 15.8 22.8" stroke="#1F101A" stroke-width="1.65" stroke-linecap="round"/>
+         <path d="M20.2 22.8C20.9 21.1 22.9 21.1 23.6 22.8" stroke="#1F101A" stroke-width="1.65" stroke-linecap="round"/>
+         <path d="M15.8 24.4C17 26 19 26 20.2 24.4" stroke="#3A1B2C" stroke-width="1.35" stroke-linecap="round"/>`
+      : mood === 'waiting'
+        ? `<circle cx="14.2" cy="22.4" r="1.35" fill="#1F101A" opacity="0.78"/>
+           <circle cx="21.8" cy="22.4" r="1.35" fill="#1F101A" opacity="0.78"/>
+           <circle cx="14.6" cy="21.9" r="0.45" fill="#FFFFFF"/>
+           <circle cx="22.2" cy="21.9" r="0.45" fill="#FFFFFF"/>
+           <line x1="16.8" y1="25" x2="19.2" y2="25" stroke="#3A1B2C" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/>`
+        : `<circle cx="14.2" cy="22.4" r="1.5" fill="#1F101A"/>
+           <circle cx="21.8" cy="22.4" r="1.5" fill="#1F101A"/>
+           <circle cx="14.7" cy="21.8" r="0.55" fill="#FFFFFF"/>
+           <circle cx="22.3" cy="21.8" r="0.55" fill="#FFFFFF"/>
+           <path d="M16.5 24.6C17.4 25.6 18.6 25.6 19.5 24.6" stroke="#3A1B2C" stroke-width="1.2" stroke-linecap="round"/>`;
+
+  const tailMarkup =
+    mood === 'ready' || mood === 'done'
+      ? `<path d="M7.2 16.5L2.4 14.8L5.2 18.4L2.8 20.4L7.4 19Z" fill="${safeHex}" stroke="#1E1019" stroke-width="0.95" stroke-linejoin="round"/>`
+      : '';
+
+  return `<svg class="mochi-avatar-svg mood-${mood}" width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    ${tailMarkup}
+    <path d="M6.5 19.5C6.5 11.5 11.2 7.5 18 7.5C24.8 7.5 29.5 11.5 29.5 19.5C29.5 26 25.2 29.5 18 29.5C10.8 29.5 6.5 26 6.5 19.5Z"
+      fill="#FFF4EA" stroke="#1E1019" stroke-width="2"/>
+    <ellipse cx="14" cy="11.5" rx="3.8" ry="1.5" transform="rotate(-14 14 11.5)" fill="#FFFFFF" opacity="0.88"/>
+    <path d="M6.7 15.2C11.8 12.8 24.2 12.8 29.3 15.2V19C24.2 16.8 11.8 16.8 6.7 19V15.2Z"
+      fill="${safeHex}" stroke="#1E1019" stroke-width="1.3" stroke-linejoin="round"/>
+    <rect x="14.2" y="13.2" width="7.6" height="4.2" rx="1.4" fill="#F1F5F9" stroke="#1E293B" stroke-width="1"/>
+    ${eyesMarkup}
+    <ellipse cx="10.8" cy="24.2" rx="1.9" ry="1" fill="#FF6B93" opacity="${mood === 'ready' ? '0.78' : '0.52'}"/>
+    <ellipse cx="25.2" cy="24.2" rx="1.9" ry="1" fill="#FF6B93" opacity="${mood === 'ready' ? '0.78' : '0.52'}"/>
+  </svg>`;
+}
+
+/**
+ * Dashed ghostly Mochi silhouette representing an open/vacant room seat.
+ */
+export function renderEmptyMochiSlotSvg(size = 26): string {
+  return `<svg class="mochi-slot-empty-svg" width="${size}" height="${size}" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path d="M7 19.5C7 12 11.4 8.2 18 8.2C24.6 8.2 29 12 29 19.5C29 25.6 24.9 29 18 29C11.1 29 7 25.6 7 19.5Z"
+      fill="rgba(255, 255, 255, 0.025)" stroke="rgba(164, 194, 228, 0.28)" stroke-width="1.5" stroke-dasharray="3 2.5"/>
+    <path d="M18 15.5V22.5M14.5 19H21.5" stroke="rgba(164, 194, 228, 0.34)" stroke-width="1.5" stroke-linecap="round"/>
+  </svg>`;
 }

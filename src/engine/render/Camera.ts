@@ -12,6 +12,10 @@ export class Camera {
 
   static computeViewportScale(viewW: number, viewH: number): number {
     if (viewW <= 0 || viewH <= 0) return 1.0;
+    if (viewH > viewW && viewW < 640) {
+      // Portrait handheld: show generous horizontal swing look-ahead (~760-800 world px)
+      return clamp(viewW / 760, 0.5, 0.72);
+    }
     return clamp(Math.min(viewH / 640, viewW / 1060), 0.56, 1.0);
   }
 
@@ -49,8 +53,9 @@ export class Camera {
     this.zoom += (desiredZoom - this.zoom) * zoomSmooth;
 
     // Crisp, steady tracking with subtle look-ahead (zero swing whiplash)
+    const isPortraitPlay = !titleMode && viewH > viewW && viewW < 640;
     const lookX = titleMode ? 110 : clamp(targetVel.x * 0.11, -90, 90);
-    const lookY = titleMode ? -35 : clamp(targetVel.y * 0.08, -70, 70);
+    const lookY = titleMode ? -35 : clamp(targetVel.y * 0.08, -70, 70) + (isPortraitPlay ? 48 : 0);
 
     const desiredX = targetPos.x + lookX;
     const desiredY = targetPos.y + lookY;

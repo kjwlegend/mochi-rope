@@ -27,12 +27,14 @@ describe('8-Track Bright Cute MIDI BGM Library', () => {
     }
   });
 
-  it('ensures every song has 8 active tracks, 128 steps, and upbeat bright tempo', () => {
+  it('ensures every song has 8 active tracks, 256 steps (16 bars), and flowing ethereal minor tempo', () => {
     for (const id of BGM_PLAYLIST) {
       const song: BgmSong = BGM_SONGS[id];
-      expect(song.steps, `${id} steps`).toBe(128);
-      expect(song.bpm, `${id} bpm`).toBeGreaterThanOrEqual(124);
-      expect(song.bpm, `${id} bpm`).toBeLessThanOrEqual(152);
+      expect(song.steps, `${id} steps`).toBe(256);
+      expect(song.bpm, `${id} bpm`).toBeGreaterThanOrEqual(118);
+      expect(song.bpm, `${id} bpm`).toBeLessThanOrEqual(136);
+      expect(song.etherealSpace, `${id} etherealSpace`).toBe(true);
+      expect(song.swing, `${id} swing`).toBe(0);
 
       // All 8 simultaneous musical tracks must be meaningfully populated
       expect(Object.keys(song.lead).length, `${id} lead`).toBeGreaterThanOrEqual(36);
@@ -44,9 +46,13 @@ describe('8-Track Bright Cute MIDI BGM Library', () => {
       expect(Object.keys(song.bass).length, `${id} bass`).toBeGreaterThanOrEqual(24);
       expect(Object.keys(song.drums).length, `${id} drums`).toBeGreaterThanOrEqual(48);
     }
+
+    // All 6 tracks must feature 6 distinct signature lead voices
+    const leads = BGM_PLAYLIST.map((id) => BGM_SONGS[id].voices.lead);
+    expect(new Set(leads).size).toBe(6);
   });
 
-  it('strictly audits diatonic major-key harmony across all 7 pitched tracks of all 6 songs', () => {
+  it('strictly audits scale-locked diatonic harmony across all 7 pitched tracks of all songs', () => {
     const violations: string[] = [];
 
     for (const id of BGM_PLAYLIST) {

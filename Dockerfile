@@ -7,6 +7,7 @@ RUN npm ci
 
 COPY index.html tsconfig.json vite.config.ts ./
 COPY public ./public
+COPY shared ./shared
 COPY src ./src
 RUN npm run build
 
@@ -22,6 +23,7 @@ ENV NODE_ENV=production \
 
 COPY package.json ./
 COPY --from=builder /app/dist ./dist
+COPY shared ./shared
 COPY server ./server
 
 RUN mkdir -p /data && chown -R node:node /app /data

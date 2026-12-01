@@ -1,14 +1,22 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  PKT_WORLD_BATCH,
+  decodeWorldBatchBinary,
+  encodePlayerStateBinary,
+} from '../../shared/netCodec';
 import { attachWsServer } from '../wsServer';
 import { RoomManager } from '../roomManager';
 
 interface TestClient {
   ws: WebSocket;
   queue: Record<string, unknown>[];
+  binQueue: Uint8Array[];
   nextMsg: (predicate?: (m: Record<string, unknown>) => boolean, timeoutMs?: number) => Promise<Record<string, unknown>>;
+  nextBinary: (timeoutMs?: number) => Promise<Uint8Array>;
   send: (payload: unknown) => void;
+  sendBin: (payload: Uint8Array) => void;
   close: () => void;
 }
 
@@ -30,6 +38,7 @@ async function startTestRoomServer(): Promise<{ port: number; manager: RoomManag
   const ws = attachWsServer(server, '/ws', {
     onConnect: () => {},
     onMessage: (conn, text) => manager.handleMessage(conn, text),
+    onBinary: (conn, data) => manager.handleBinaryMessage(conn, data),
     onClose: (conn) => manager.handleDisconnect(conn),
   });
 
@@ -37,6 +46,7 @@ async function startTestRoomServer(): Promise<{ port: number; manager: RoomManag
   const port = (server.address() as AddressInfo).port;
 
   cleanupFns.push(async () => {
+    manager.dispose();
     ws.closeAll();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
@@ -47,13 +57,26 @@ async function startTestRoomServer(): Promise<{ port: number; manager: RoomManag
 function connectClient(port: number): Promise<TestClient> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    ws.binaryType = 'arraybuffer';
     const queue: Record<string, unknown>[] = [];
+    const binQueue: Uint8Array[] = [];
     const waiters: Array<{
       predicate?: (m: Record<string, unknown>) => boolean;
       resolve: (m: Record<string, unknown>) => void;
     }> = [];
+    const binWaiters: Array<(b: Uint8Array) => void> = [];
 
     ws.addEventListener('message', (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        const bytes = new Uint8Array(ev.data);
+        const w = binWaiters.shift();
+        if (w) {
+          w(bytes);
+        } else {
+          binQueue.push(bytes);
+        }
+        return;
+      }
       const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
       for (let i = 0; i < waiters.length; i++) {
         const w = waiters[i];
@@ -70,8 +93,22 @@ function connectClient(port: number): Promise<TestClient> {
       const client: TestClient = {
         ws,
         queue,
+        binQueue,
         send: (payload) => ws.send(JSON.stringify(payload)),
+        sendBin: (payload) => ws.send(payload),
         close: () => ws.close(),
+        nextBinary: (timeoutMs = 3000) => {
+          if (binQueue.length > 0) {
+            return Promise.resolve(binQueue.shift()!);
+          }
+          return new Promise((res, rej) => {
+            const timer = setTimeout(() => rej(new Error('Timed out waiting for binary frame')), timeoutMs);
+            binWaiters.push((b) => {
+              clearTimeout(timer);
+              res(b);
+            });
+          });
+        },
         nextMsg: (predicate, timeoutMs = 3000) => {
           const idx = queue.findIndex((m) => !predicate || predicate(m));
           if (idx >= 0) {
@@ -160,7 +197,7 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
     expect(cdHost.courseId).toBe('track_04_blast');
     expect(cdGuest.allowGrenades).toBe(true);
 
-    // 4. Live state relay (position + braided rope anchors)
+    // 4. Live state relay (position + braided rope anchors + sender monotonic clock)
     host.send({
       type: 'player_state',
       x: 412.5,
@@ -173,11 +210,13 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
       cp: 1,
       prog: 0.42,
       p: [460, 410],
+      ct: 12345,
     });
     const relayed = await guest.nextMsg((m) => m.type === 'remote_state');
     expect(relayed.playerId).toBe('p_host');
     expect(relayed.x).toBe(412.5);
     expect(relayed.p).toEqual([460, 410]);
+    expect(relayed.ct).toBe(12345);
 
     // 5. Shared Grenade throw + Shared Terrain Crater broadcast!
     host.send({ type: 'grenade_throw', id: 'g_boom1', x: 420, y: 525, vx: 180, vy: -90, fuseSec: 2.0 });
@@ -208,5 +247,146 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
       (m) => m.type === 'room_state' && (m.room as { hostPlayerId: string }).hostPlayerId === joined.assignedPlayerId
     );
     expect((migrated.room as { players: unknown[] }).players.length).toBe(1);
+  });
+
+  it('supports 30Hz batched binary world snapshots, WebRTC room signaling, and P2P relay suppression', async () => {
+    const { port, manager } = await startTestRoomServer();
+    const a = await connectClient(port);
+    const b = await connectClient(port);
+
+    a.send({
+      type: 'create_room',
+      playerId: 'p_alpha',
+      nickname: 'Alpha',
+      colorHex: '#E11D48',
+      courseId: 'track_01_valley',
+      binary: true,
+    });
+    const roomA = (await a.nextMsg((m) => m.type === 'room_state')).room as {
+      code: string;
+      players: Array<{ playerId: string; netSlot: number }>;
+    };
+
+    b.send({
+      type: 'join_room',
+      code: roomA.code,
+      playerId: 'p_beta',
+      nickname: 'Beta',
+      colorHex: '#06B6D4',
+      binary: true,
+    });
+    await b.nextMsg((m) => m.type === 'joined_room');
+    const joinedState = (await b.nextMsg((m) => m.type === 'room_state')).room as {
+      players: Array<{ playerId: string; netSlot: number }>;
+    };
+    const alphaSlot = joinedState.players.find((p) => p.playerId === 'p_alpha')!.netSlot;
+
+    // 1. WebRTC signaling strictly relayed inside room
+    a.send({
+      type: 'rtc_signal',
+      targetPlayerId: 'p_beta',
+      signal: { kind: 'offer', sdp: { type: 'offer', sdp: 'v=0 test' } },
+    });
+    const sigOnB = await b.nextMsg((m) => m.type === 'rtc_signal');
+    expect(sigOnB.fromPlayerId).toBe('p_alpha');
+
+    // 2. Binary state upload from A -> batched binary world tick delivered to B with authoritative slot
+    a.sendBin(
+      encodePlayerStateBinary({
+        slot: 99, // intentionally spoofed; server must overwrite with authoritative alphaSlot!
+        ct: 4321,
+        x: 512.5,
+        y: 260.0,
+        vx: 300,
+        vy: -50,
+        facing: 1,
+        isRolling: true,
+        spinAngle: 1.5,
+        checkpointId: 2,
+        progress: 0.55,
+        ropeState: 1,
+        points: [600, 180],
+      })
+    );
+
+    const batchBuf = await b.nextBinary(1500);
+    expect(batchBuf[0]).toBe(PKT_WORLD_BATCH);
+    const batch = decodeWorldBatchBinary(batchBuf)!;
+    expect(batch.states.length).toBe(1);
+    expect(batch.states[0].slot).toBe(alphaSlot);
+    expect(batch.states[0].x).toBe(512.5);
+    expect(batch.states[0].ropeState).toBe(1);
+
+    // LagCompensator inside room automatically recorded Alpha's pose
+    const lag = manager.getLagCompensator(roomA.code)!;
+    expect(lag.samplePoseAt('p_alpha', Date.now())?.x).toBe(512.5);
+
+    // 3. Grenade throw preserves fireServerMs & crater assigns monotonic seq
+    a.send({
+      type: 'grenade_throw',
+      id: 'g_sync',
+      x: 500,
+      y: 250,
+      vx: 200,
+      vy: -100,
+      fuseSec: 2.0,
+      fireServerMs: Date.now() - 40,
+    });
+    const gMsg = await b.nextMsg((m) => m.type === 'remote_grenade_throw');
+    expect(typeof gMsg.fireServerMs).toBe('number');
+
+    a.send({ type: 'grenade_explode', id: 'g_sync', x: 520, y: 270, radius: 48 });
+    const cMsg = await b.nextMsg((m) => m.type === 'terrain_crater');
+    expect(cMsg.seq).toBe(1);
+
+    // 4. Mutual P2P confirmation suppresses redundant WS relay; dropping P2P restores WS relay immediately!
+    a.send({ type: 'p2p_peers', peerIds: ['p_beta'] });
+    b.send({ type: 'p2p_peers', peerIds: ['p_alpha'] });
+    await new Promise((r) => setTimeout(r, 40));
+    b.binQueue.length = 0;
+
+    a.sendBin(
+      encodePlayerStateBinary({
+        slot: alphaSlot,
+        ct: 5000,
+        x: 700,
+        y: 260,
+        vx: 100,
+        vy: 0,
+        facing: 1,
+        isRolling: false,
+        spinAngle: 0,
+        checkpointId: 2,
+        progress: 0.6,
+        ropeState: 0,
+        points: [],
+      })
+    );
+    await new Promise((r) => setTimeout(r, 85));
+    expect(b.binQueue.length).toBe(0); // Suppressed while mutual P2P UDP link is open!
+
+    // Peer B drops P2P -> next binary update immediately relays via WS again
+    b.send({ type: 'p2p_peers', peerIds: [] });
+    await new Promise((r) => setTimeout(r, 25));
+    a.sendBin(
+      encodePlayerStateBinary({
+        slot: alphaSlot,
+        ct: 5100,
+        x: 740,
+        y: 260,
+        vx: 100,
+        vy: 0,
+        facing: 1,
+        isRolling: false,
+        spinAngle: 0,
+        checkpointId: 2,
+        progress: 0.65,
+        ropeState: 0,
+        points: [],
+      })
+    );
+    const fallbackBuf = await b.nextBinary(1000);
+    const fallbackBatch = decodeWorldBatchBinary(fallbackBuf)!;
+    expect(fallbackBatch.states[0].x).toBe(740);
   });
 });

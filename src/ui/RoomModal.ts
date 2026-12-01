@@ -6,16 +6,42 @@ import {
   RoomPlayerSnapshot,
   RoomSnapshot,
 } from '../game/RoomClient';
-import { onLocaleChange, t, tCourseDisplayTitle, tCourseName } from '../i18n/i18n';
+import {
+  onLocaleChange,
+  t,
+  tBiomeLabel,
+  tCourseDesc,
+  tCourseDisplayTitle,
+  tCourseName,
+  tDifficulty,
+} from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
-import { COURSE_CATALOG, getCourseMetaById } from '../maps/OfficialCourses';
-import { renderUiIcon } from './GameIcons';
+import { getCourseThumbnail } from '../maps/CourseThumbnail';
+import { COURSE_CATALOG, DifficultyTag, getCourseMetaById } from '../maps/OfficialCourses';
+import {
+  renderEmptyMochiSlotSvg,
+  renderMedalSvg,
+  renderMochiAvatarSvg,
+  renderStarSvg,
+  renderUiIcon,
+} from './GameIcons';
 
 export interface RoomModalCallbacks {
   onEnterTrackView: () => void;
   onOpenProfileEditor: () => void;
   onNotify: (msg: string, durationMs?: number) => void;
 }
+
+const DIFF_CLASS: Record<DifficultyTag, string> = {
+  训练: 'diff-train',
+  入门: 'diff-easy',
+  进阶: 'diff-med',
+  技巧: 'diff-skill',
+  爆破: 'diff-blast',
+  大师: 'diff-master',
+  地狱: 'diff-hell',
+  自定义: 'diff-custom',
+};
 
 function phaseLabel(phase: RoomSnapshot['phase']): string {
   switch (phase) {
@@ -52,10 +78,25 @@ export class RoomModal {
   private elActivePhase: HTMLElement;
   private btnCopyLink: HTMLButtonElement;
   private btnLeaveRoom: HTMLButtonElement;
+  private elStageHint: HTMLElement;
+  private elStageHero: HTMLElement;
   private elCoursePills: HTMLElement;
+  private elRuleHint: HTMLElement;
   private btnToggleGrenades: HTMLButtonElement;
+  private elGrenadeIco: HTMLElement;
+  private elGrenadeState: HTMLElement;
   private elGrenadeVal: HTMLElement;
+  private btnToggleStars: HTMLButtonElement;
+  private elStarsIco: HTMLElement;
+  private elStarsState: HTMLElement;
+  private elStarsVal: HTMLElement;
+  private btnToggleCheckpoints: HTMLButtonElement;
+  private elCpIco: HTMLElement;
+  private elCpState: HTMLElement;
+  private elCpVal: HTMLElement;
   private elRosterTitle: HTMLElement;
+  private elReadySummary: HTMLElement;
+  private elMochiStage: HTMLElement;
   private elRosterBody: HTMLElement;
   private elActionPrimary: HTMLButtonElement;
   private elActionSecondary: HTMLButtonElement;
@@ -88,10 +129,25 @@ export class RoomModal {
     this.elActivePhase = document.getElementById('room-active-phase')!;
     this.btnCopyLink = document.getElementById('btn-room-copy-link') as HTMLButtonElement;
     this.btnLeaveRoom = document.getElementById('btn-room-leave') as HTMLButtonElement;
+    this.elStageHint = document.getElementById('room-stage-hint')!;
+    this.elStageHero = document.getElementById('room-stage-hero')!;
     this.elCoursePills = document.getElementById('room-course-pills')!;
+    this.elRuleHint = document.getElementById('room-rule-hint')!;
     this.btnToggleGrenades = document.getElementById('btn-room-grenades') as HTMLButtonElement;
+    this.elGrenadeIco = document.getElementById('room-grenades-ico')!;
+    this.elGrenadeState = document.getElementById('room-grenades-state')!;
     this.elGrenadeVal = document.getElementById('room-grenades-val')!;
+    this.btnToggleStars = document.getElementById('btn-room-stars') as HTMLButtonElement;
+    this.elStarsIco = document.getElementById('room-stars-ico')!;
+    this.elStarsState = document.getElementById('room-stars-state')!;
+    this.elStarsVal = document.getElementById('room-stars-val')!;
+    this.btnToggleCheckpoints = document.getElementById('btn-room-checkpoints') as HTMLButtonElement;
+    this.elCpIco = document.getElementById('room-cp-ico')!;
+    this.elCpState = document.getElementById('room-cp-state')!;
+    this.elCpVal = document.getElementById('room-cp-val')!;
     this.elRosterTitle = document.getElementById('room-roster-title')!;
+    this.elReadySummary = document.getElementById('room-ready-summary')!;
+    this.elMochiStage = document.getElementById('room-mochi-stage')!;
     this.elRosterBody = document.getElementById('room-roster-body')!;
     this.elActionPrimary = document.getElementById('btn-room-primary') as HTMLButtonElement;
     this.elActionSecondary = document.getElementById('btn-room-secondary') as HTMLButtonElement;
@@ -186,8 +242,40 @@ export class RoomModal {
     this.btnToggleGrenades.addEventListener('click', () => {
       const room = this.client.room;
       if (!room || !this.client.isHost) return;
-      this.client.updateSettings(room.courseId, !room.allowGrenades);
+      if (room.phase !== 'lobby' && room.phase !== 'finished') return;
+      this.client.updateSettings(
+        room.courseId,
+        !room.allowGrenades,
+        room.requireAllStars,
+        room.requireAllCheckpoints
+      );
       this.btnToggleGrenades.blur();
+    });
+
+    this.btnToggleStars.addEventListener('click', () => {
+      const room = this.client.room;
+      if (!room || !this.client.isHost) return;
+      if (room.phase !== 'lobby' && room.phase !== 'finished') return;
+      this.client.updateSettings(
+        room.courseId,
+        room.allowGrenades,
+        !room.requireAllStars,
+        room.requireAllCheckpoints
+      );
+      this.btnToggleStars.blur();
+    });
+
+    this.btnToggleCheckpoints.addEventListener('click', () => {
+      const room = this.client.room;
+      if (!room || !this.client.isHost) return;
+      if (room.phase !== 'lobby' && room.phase !== 'finished') return;
+      this.client.updateSettings(
+        room.courseId,
+        room.allowGrenades,
+        room.requireAllStars,
+        !room.requireAllCheckpoints
+      );
+      this.btnToggleCheckpoints.blur();
     });
 
     this.elActionPrimary.addEventListener('click', () => {
@@ -303,18 +391,51 @@ export class RoomModal {
     this.elPublicList.innerHTML = '';
     for (const r of this.publicRooms) {
       const meta = getCourseMetaById(r.courseId);
+      const theme = meta ? BIOME_THEMES[meta.biome] : null;
+      const thumbUrl = meta ? getCourseThumbnail(meta) : '';
       const courseLabel = meta
         ? tCourseDisplayTitle(meta.id, meta.code, `${meta.code} · ${meta.name}`)
         : r.courseId;
+      const ruleTag = [
+        r.allowGrenades
+          ? `<span class="room-chaos-tag">${renderUiIcon('grenade', 11)} ${t('roomChaosTag')}</span>`
+          : `<span class="room-pure-tag">${renderUiIcon('pause', 10)} ${t('hudLadderPure')}</span>`,
+        r.requireAllStars
+          ? `<span class="room-stars-tag">${renderStarSvg(true, 11)} ${t('roomTagAllStars')}</span>`
+          : '',
+        r.requireAllCheckpoints
+          ? `<span class="room-cp-tag">${renderUiIcon('flag', 10)} ${t('roomTagAllCp')}</span>`
+          : '',
+      ].join('');
+
+      const seatsHtml = Array.from({ length: r.maxPlayers }, (_, i) => {
+        return `<span class="pub-seat-pip${i < r.playerCount ? ' filled' : ''}"></span>`;
+      }).join('');
+
       const row = document.createElement('div');
       row.className = 'room-public-row';
+      if (theme) {
+        row.style.borderLeftColor = theme.accentHex;
+      }
       row.innerHTML = `
-        <div class="room-pub-code mono">${this.escapeHtml(r.code)}</div>
-        <div class="room-pub-info">
-          <div class="room-pub-course">${this.escapeHtml(courseLabel)} ${r.allowGrenades ? `<span class="room-chaos-tag">${t('roomChaosTag')}</span>` : ''}</div>
-          <div class="room-pub-meta">${t('roomHostLabel')}: ${this.escapeHtml(r.hostNickname)} · ${phaseLabel(r.phase)}</div>
+        <div class="room-pub-thumb">
+          ${thumbUrl ? `<img src="${thumbUrl}" alt="" />` : ''}
+          <span class="room-pub-code mono">${this.escapeHtml(r.code)}</span>
         </div>
-        <div class="room-pub-count mono">${r.playerCount}/${r.maxPlayers}</div>
+        <div class="room-pub-info">
+          <div class="room-pub-course">
+            <span>${this.escapeHtml(courseLabel)}</span>
+            ${ruleTag}
+          </div>
+          <div class="room-pub-meta">
+            <span>${renderUiIcon('crown', 11)} ${this.escapeHtml(r.hostNickname)}</span>
+            <span class="room-pub-phase phase-${r.phase}">${phaseLabel(r.phase)}</span>
+          </div>
+        </div>
+        <div class="room-pub-occupancy">
+          <div class="room-pub-pips" aria-hidden="true">${seatsHtml}</div>
+          <div class="room-pub-count mono">${t('roomSquadCount', { cur: r.playerCount, max: r.maxPlayers })}</div>
+        </div>
         <button type="button" class="lb-challenge-btn" ${r.playerCount >= r.maxPlayers ? 'disabled' : ''}>${t('btnJoin')}</button>
       `;
       const btn = row.querySelector<HTMLButtonElement>('button');
@@ -332,13 +453,65 @@ export class RoomModal {
 
   private renderActiveRoom(room: RoomSnapshot): void {
     const isHost = this.client.isHost;
-    this.elActiveCode.textContent = room.code;
-    this.elActivePhase.textContent = phaseLabel(room.phase);
-    this.elActivePhase.className = `room-phase-badge phase-${room.phase}`;
-    this.btnCopyLink.innerHTML = `${renderUiIcon('copy', 13)} ${t('roomCopyLink')}`;
+    const isLockedByRace = room.phase === 'countdown' || room.phase === 'racing';
+    const canEdit = isHost && !isLockedByRace;
 
-    // Stage pills (host can switch anytime in lobby or finished)
-    const canEdit = isHost && (room.phase === 'lobby' || room.phase === 'finished');
+    this.elActiveCode.textContent = room.code;
+    this.elActivePhase.innerHTML = `<span class="phase-pulse-dot" aria-hidden="true"></span>${this.escapeHtml(phaseLabel(room.phase))}`;
+    this.elActivePhase.className = `room-phase-badge phase-${room.phase}`;
+    this.btnCopyLink.innerHTML = `${renderUiIcon('copy', 13)} <span>${this.escapeHtml(t('roomCopyLink'))}</span>`;
+    this.btnLeaveRoom.innerHTML = `${renderUiIcon('logout', 13)} <span>${this.escapeHtml(t('roomLeave'))}</span>`;
+
+    // Contextual edit hints (clearly communicate host control vs live race lock)
+    if (canEdit) {
+      this.elStageHint.innerHTML = this.escapeHtml(t('roomMapPreviewHint'));
+      this.elRuleHint.innerHTML = this.escapeHtml(t('roomRuleToggleHint'));
+    } else if (isLockedByRace) {
+      const lockMsg = `${renderUiIcon('lock', 11)} ${this.escapeHtml(t('roomMapLockedRacing'))}`;
+      this.elStageHint.innerHTML = lockMsg;
+      this.elRuleHint.innerHTML = lockMsg;
+    } else {
+      const hostMsg = `${renderUiIcon('lock', 11)} ${this.escapeHtml(t('roomMapHostOnly'))}`;
+      this.elStageHint.innerHTML = hostMsg;
+      this.elRuleHint.innerHTML = hostMsg;
+    }
+
+    // Selected Map Hero Preview Card
+    const selectedMeta = getCourseMetaById(room.courseId) ?? COURSE_CATALOG[0];
+    const selectedTheme = BIOME_THEMES[selectedMeta.biome];
+    const selectedThumb = getCourseThumbnail(selectedMeta);
+    const localizedBiome = tBiomeLabel(selectedMeta.biome, selectedTheme.label);
+    const localizedName = tCourseName(selectedMeta.id, selectedMeta.name);
+    const localizedDesc = tCourseDesc(selectedMeta.id, selectedMeta.description);
+    const localizedDiff = tDifficulty(selectedMeta.difficulty);
+
+    this.elStageHero.style.setProperty('--stage-accent', selectedTheme.accentHex);
+    this.elStageHero.innerHTML = `
+      <img class="room-hero-img" src="${selectedThumb}" alt="${this.escapeHtml(localizedName)}" />
+      <div class="room-hero-scrim"></div>
+      <div class="room-hero-top">
+        <span class="room-hero-biome" style="border-left-color:${selectedTheme.accentHex}">${this.escapeHtml(localizedBiome)}</span>
+        <span class="stage-diff ${DIFF_CLASS[selectedMeta.difficulty]}">${this.escapeHtml(localizedDiff)}</span>
+      </div>
+      <div class="room-hero-bottom">
+        <div class="room-hero-title-group">
+          <span class="room-hero-code mono">${this.escapeHtml(selectedMeta.code)}</span>
+          <div>
+            <div class="room-hero-name">${this.escapeHtml(localizedName)}</div>
+            <div class="room-hero-desc">${this.escapeHtml(localizedDesc)}</div>
+          </div>
+        </div>
+        ${
+          selectedMeta.order > 0
+            ? `<div class="room-hero-medals mono">
+                <span class="room-hero-medal">${renderMedalSvg('gold', 20)} ${formatRaceTime(selectedMeta.medals.gold)}</span>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+
+    // Visual Mini-Map Selector Grid
     const ordered = [
       ...COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order),
       ...COURSE_CATALOG.filter((c) => c.order === 0),
@@ -346,57 +519,218 @@ export class RoomModal {
     this.elCoursePills.innerHTML = '';
     for (const meta of ordered) {
       const theme = BIOME_THEMES[meta.biome];
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = `room-stage-pill${meta.id === room.courseId ? ' active' : ''}`;
-      pill.disabled = !canEdit;
-      pill.innerHTML = `<span class="lb-tab-pip" style="background:${theme.accentHex}"></span><span>${meta.code} ${tCourseName(meta.id, meta.name)}</span>`;
+      const thumb = getCourseThumbnail(meta);
+      const isSelected = meta.id === room.courseId;
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = `room-map-tile${isSelected ? ' active' : ''}${!canEdit ? ' locked' : ''}`;
+      tile.style.setProperty('--tile-accent', theme.accentHex);
+      tile.disabled = !canEdit;
+      tile.innerHTML = `
+        <div class="room-map-tile-thumb">
+          <img src="${thumb}" alt="" loading="lazy" />
+          <span class="room-map-tile-code mono">${this.escapeHtml(meta.code)}</span>
+          ${isSelected ? `<span class="room-map-tile-check">${renderUiIcon('check', 11)}</span>` : ''}
+        </div>
+        <span class="room-map-tile-name">${this.escapeHtml(tCourseName(meta.id, meta.name))}</span>
+      `;
       if (canEdit) {
-        pill.addEventListener('click', () => {
-          this.client.updateSettings(meta.id, room.allowGrenades);
+        tile.addEventListener('click', () => {
+          if (meta.id !== room.courseId) {
+            this.client.updateSettings(
+              meta.id,
+              room.allowGrenades,
+              room.requireAllStars,
+              room.requireAllCheckpoints
+            );
+          }
         });
       }
-      this.elCoursePills.appendChild(pill);
+      this.elCoursePills.appendChild(tile);
     }
 
-    // Shared Grenade Destruction toggle
+    // Tactile 3-Rule Enable / Pause Switchboard
+    // 1. Shared Grenades
     this.btnToggleGrenades.disabled = !canEdit;
     this.btnToggleGrenades.classList.toggle('active', room.allowGrenades);
+    this.btnToggleGrenades.classList.toggle('paused', !room.allowGrenades);
+    this.btnToggleGrenades.classList.toggle('locked', !canEdit);
+    this.btnToggleGrenades.setAttribute('aria-pressed', String(room.allowGrenades));
+    this.elGrenadeIco.innerHTML = room.allowGrenades
+      ? renderUiIcon('grenade', 18)
+      : renderUiIcon('pause', 16);
+    this.elGrenadeState.textContent = room.allowGrenades
+      ? t('roomRuleStateOn')
+      : t('roomRuleStatePaused');
     this.elGrenadeVal.textContent = room.allowGrenades
       ? t('roomGrenadesOn')
       : t('roomGrenadesOff');
 
+    // 2. Collect All Stars Required
+    const reqStars = Boolean(room.requireAllStars);
+    this.btnToggleStars.disabled = !canEdit;
+    this.btnToggleStars.classList.toggle('active', reqStars);
+    this.btnToggleStars.classList.toggle('paused', !reqStars);
+    this.btnToggleStars.classList.toggle('locked', !canEdit);
+    this.btnToggleStars.setAttribute('aria-pressed', String(reqStars));
+    this.elStarsIco.innerHTML = reqStars
+      ? renderStarSvg(true, 18)
+      : renderStarSvg(false, 18);
+    this.elStarsState.textContent = reqStars
+      ? t('roomRuleStateOn')
+      : t('roomRuleStatePaused');
+    this.elStarsVal.textContent = reqStars
+      ? t('roomRuleStarsOn')
+      : t('roomRuleStarsOff');
+
+    // 3. All Checkpoints Required
+    const reqCp = Boolean(room.requireAllCheckpoints);
+    this.btnToggleCheckpoints.disabled = !canEdit;
+    this.btnToggleCheckpoints.classList.toggle('active', reqCp);
+    this.btnToggleCheckpoints.classList.toggle('paused', !reqCp);
+    this.btnToggleCheckpoints.classList.toggle('locked', !canEdit);
+    this.btnToggleCheckpoints.setAttribute('aria-pressed', String(reqCp));
+    this.elCpIco.innerHTML = reqCp
+      ? renderUiIcon('flag', 17)
+      : renderUiIcon('pause', 16);
+    this.elCpState.textContent = reqCp
+      ? t('roomRuleStateOn')
+      : t('roomRuleStatePaused');
+    this.elCpVal.textContent = reqCp
+      ? t('roomRuleCheckpointsOn')
+      : t('roomRuleCheckpointsOff');
+
     // Roster sorted by finish place / progress
     const sorted = this.sortPlayers(room.players);
+    const readyCount = room.players.filter((p) => p.isHost || p.ready).length;
+    const allReady = readyCount === room.players.length && room.players.length > 0;
+    const readyPct =
+      room.players.length > 0 ? Math.round((readyCount / room.players.length) * 100) : 0;
+
     this.elRosterTitle.textContent = t('roomRosterTitle', {
       cur: room.players.length,
       max: room.maxPlayers,
     });
+    this.elReadySummary.innerHTML = allReady
+      ? `${renderUiIcon('check', 11)} ${this.escapeHtml(t('roomAllReady'))}`
+      : this.escapeHtml(t('roomReadySummary', { ready: readyCount, total: room.players.length }));
+    this.elReadySummary.classList.toggle('all-ready', allReady);
+
+    // Visual 8-Seat Mochi Squad Stage (instantly shows how many Mochis joined & who is ready!)
+    const stageSeats: string[] = [];
+    for (let i = 0; i < room.maxPlayers; i++) {
+      const p = sorted[i];
+      if (!p) {
+        stageSeats.push(`
+          <div class="mochi-seat is-empty" title="${this.escapeHtml(t('roomEmptySlot'))}">
+            <div class="mochi-seat-figure">${renderEmptyMochiSlotSvg(30)}</div>
+            <span class="mochi-seat-name">${this.escapeHtml(t('roomEmptySlot'))}</span>
+          </div>
+        `);
+        continue;
+      }
+
+      const isMe = p.playerId === this.client.sessionPlayerId;
+      const isReady = p.isHost || p.ready;
+      const pct = Math.max(0, Math.min(100, Math.round((p.finished ? 1 : p.progress) * 100)));
+      const seatMood = p.finished
+        ? 'done'
+        : room.phase === 'racing'
+          ? 'normal'
+          : isReady
+            ? 'ready'
+            : 'waiting';
+
+      const seatStateClass = p.finished
+        ? 'is-done'
+        : room.phase === 'racing'
+          ? 'is-racing'
+          : isReady
+            ? 'is-ready'
+            : 'is-waiting';
+
+      let badgeHtml = '';
+      if (p.finished && p.place !== null) {
+        badgeHtml = `<span class="mochi-seat-badge badge-done mono">#${p.place}</span>`;
+      } else if (room.phase === 'racing') {
+        badgeHtml = `<span class="mochi-seat-badge badge-racing mono">${pct}%</span>`;
+      } else if (isReady) {
+        badgeHtml = `<span class="mochi-seat-badge badge-ready">${renderUiIcon('check', 9)}</span>`;
+      } else {
+        badgeHtml = `<span class="mochi-seat-badge badge-wait">…</span>`;
+      }
+
+      const crownHtml = p.isHost
+        ? `<span class="mochi-seat-crown" title="${this.escapeHtml(t('roomHostLabel'))}">${renderUiIcon('crown', 10)}</span>`
+        : '';
+
+      stageSeats.push(`
+        <div class="mochi-seat ${seatStateClass}${isMe ? ' is-me' : ''}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(p.nickname)} · ${isReady ? this.escapeHtml(t('roomStatusReady')) : this.escapeHtml(t('roomStatusWait'))}">
+          ${crownHtml}
+          <div class="mochi-seat-figure">
+            ${renderMochiAvatarSvg(p.colorHex, 32, seatMood)}
+            ${badgeHtml}
+          </div>
+          <span class="mochi-seat-name">${this.escapeHtml(p.nickname)}</span>
+        </div>
+      `);
+    }
+
+    this.elMochiStage.innerHTML = `
+      <div class="mochi-seat-grid">${stageSeats.join('')}</div>
+      <div class="mochi-readiness-bar">
+        <div class="mochi-readiness-fill${allReady ? ' is-all' : ''}" style="width:${readyPct}%"></div>
+      </div>
+    `;
+
     this.elRosterBody.innerHTML = '';
     for (const p of sorted) {
       const isMe = p.playerId === this.client.sessionPlayerId;
+      const isReady = p.isHost || p.ready;
+      const pct = Math.max(0, Math.min(100, Math.round((p.finished ? 1 : p.progress) * 100)));
+      const showBar = room.phase === 'racing' || room.phase === 'finished';
+      const avatarMood = p.finished
+        ? 'done'
+        : room.phase === 'racing'
+          ? 'normal'
+          : isReady
+            ? 'ready'
+            : 'waiting';
+
       const row = document.createElement('div');
-      row.className = `room-roster-row${isMe ? ' is-me' : ''}${p.finished ? ' is-done' : ''}`;
+      row.className = `room-roster-row${isMe ? ' is-me' : ''}${p.finished ? ' is-done' : ''}${!showBar && isReady ? ' is-ready' : ''}`;
+      row.style.setProperty('--racer-color', p.colorHex);
 
       let stateHtml = '';
       if (p.finished && p.place !== null && p.finishTimeSec !== null) {
         stateHtml = `<span class="roster-finish-badge mono">#${p.place} · ${formatRaceTime(p.finishTimeSec)}</span>`;
       } else if (room.phase === 'racing') {
-        stateHtml = `<span class="roster-racing-tag">${Math.round(p.progress * 100)}%</span>`;
-      } else if (p.isHost || p.ready) {
-        stateHtml = `<span class="roster-ready-tag">${t('roomStatusReady')}</span>`;
+        stateHtml = `<span class="roster-racing-tag mono">${pct}%</span>`;
+      } else if (isReady) {
+        stateHtml = `<span class="roster-ready-tag">${renderUiIcon('check', 11)} ${this.escapeHtml(t('roomStatusReady'))}</span>`;
       } else {
-        stateHtml = `<span class="roster-wait-tag">${t('roomStatusWait')}</span>`;
+        stateHtml = `<span class="roster-wait-tag">${this.escapeHtml(t('roomStatusWait'))}</span>`;
       }
 
       row.innerHTML = `
-        <div class="room-roster-left">
-          <span class="lb-player-dot" style="background:${this.escapeHtml(p.colorHex)}"></span>
-          <span class="lb-player-name">${this.escapeHtml(p.nickname)}</span>
-          ${p.isHost ? `<span class="room-host-tag">${renderUiIcon('crown', 11)} ${t('roomHostLabel')}</span>` : ''}
-          ${isMe ? `<span class="lb-me-tag">${t('lbTagMe')}</span>` : ''}
+        <div class="room-roster-main">
+          <div class="room-roster-left">
+            <span class="room-roster-avatar">${renderMochiAvatarSvg(p.colorHex, 26, avatarMood)}</span>
+            <div class="room-roster-identity">
+              <div class="room-roster-name-line">
+                <span class="lb-player-name">${this.escapeHtml(p.nickname)}</span>
+                ${p.isHost ? `<span class="room-host-tag">${renderUiIcon('crown', 10)} ${this.escapeHtml(t('roomHostLabel'))}</span>` : ''}
+                ${isMe ? `<span class="lb-me-tag">${this.escapeHtml(t('lbTagMe'))}</span>` : ''}
+              </div>
+              ${
+                showBar
+                  ? `<div class="room-roster-prog-track"><div class="room-roster-prog-fill" style="width:${pct}%;background:${this.escapeHtml(p.colorHex)}"></div></div>`
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="room-roster-right">${stateHtml}</div>
         </div>
-        <div class="room-roster-right">${stateHtml}</div>
       `;
       this.elRosterBody.appendChild(row);
     }
@@ -404,28 +738,30 @@ export class RoomModal {
     // Footer action buttons
     if (isHost) {
       this.elActionPrimary.disabled = room.phase === 'countdown';
-      this.elActionPrimary.className = 'steam-btn-primary';
-      this.elActionPrimary.textContent =
+      this.elActionPrimary.className = 'steam-btn-primary room-cta-btn';
+      const label =
         room.phase === 'finished'
           ? t('roomBtnHostRematch')
           : room.phase === 'racing'
             ? t('roomBtnHostRestart')
             : t('roomBtnHostStart');
+      this.elActionPrimary.innerHTML = `${renderUiIcon('play', 13)} <span>${this.escapeHtml(label)}</span>`;
     } else {
       const me = room.players.find((p) => p.playerId === this.client.sessionPlayerId);
       const isReady = Boolean(me?.ready);
       this.elActionPrimary.disabled = room.phase !== 'lobby';
-      this.elActionPrimary.className = isReady ? 'steam-btn-ghost' : 'steam-btn-emerald';
-      this.elActionPrimary.textContent =
+      this.elActionPrimary.className = `${isReady ? 'steam-btn-ghost' : 'steam-btn-emerald'} room-cta-btn`;
+      const label =
         room.phase !== 'lobby'
           ? t('roomBtnWaitHost')
           : isReady
             ? t('roomBtnGuestUnready')
             : t('roomBtnGuestReady');
+      this.elActionPrimary.innerHTML = `${renderUiIcon(isReady ? 'pause' : 'check', 13)} <span>${this.escapeHtml(label)}</span>`;
     }
 
-    this.elActionSecondary.textContent =
-      room.phase === 'racing' ? t('roomBtnBackTrack') : t('roomBtnWarmup');
+    const secLabel = room.phase === 'racing' ? t('roomBtnBackTrack') : t('roomBtnWarmup');
+    this.elActionSecondary.innerHTML = `${renderUiIcon('flag', 13)} <span>${this.escapeHtml(secLabel)}</span>`;
   }
 
   private sortPlayers(players: RoomPlayerSnapshot[]): RoomPlayerSnapshot[] {

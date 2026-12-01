@@ -18,6 +18,7 @@ import { InteractiveWorld } from './game/InteractiveWorld';
 import { LeaderboardClient, RivalGhostChallenge } from './game/LeaderboardClient';
 import { PlayerProfile, getHeadbandColorPreset } from './game/PlayerProfile';
 import { RoomClient, RoomCraterEvent, RoomSnapshot } from './game/RoomClient';
+import type { WireRopeState } from '../shared/netCodec';
 import {
   CourseRecord,
   MedalTier,
@@ -39,6 +40,7 @@ import {
   tBiomeLabel,
   tCourseDisplayTitle,
   tCourseName,
+  tHeadbandColor,
 } from './i18n/i18n';
 import { BIOME_THEMES } from './maps/BiomeTheme';
 import {
@@ -56,7 +58,9 @@ import { CourseData } from './maps/SandboxMap';
 import { CourseModal } from './ui/CourseModal';
 import { FinishModal } from './ui/FinishModal';
 import {
+  renderEmptyMochiSlotSvg,
   renderMedalSvg,
+  renderMochiAvatarSvg,
   renderStarRowSvg,
   renderStarSvg,
   renderUiIcon,
@@ -64,6 +68,7 @@ import {
 import { KeybindModal } from './ui/KeybindModal';
 import { LeaderboardModal } from './ui/LeaderboardModal';
 import { PngImportModal } from './ui/PngImportModal';
+import { ProfileSetupModal } from './ui/ProfileSetupModal';
 import { RoomModal } from './ui/RoomModal';
 
 function getStateLabel(loco: WormBody['locomotion']): string {
@@ -95,6 +100,10 @@ class MochiRopeApp {
   private keyBindings = new KeyBindings();
   private leaderboardClient = new LeaderboardClient();
   private roomClient: RoomClient;
+  private lastNetAnchorCount = 0;
+  private lastNetRopeState: WireRopeState = 0;
+  private lastNetSentX = 0;
+  private lastNetSentY = 0;
   private ghostRecorder = new GhostRecorder();
   private ghostPlayer = new GhostPlayer();
   private rivalGhostPlayer = new GhostPlayer();
@@ -106,10 +115,11 @@ class MochiRopeApp {
   private roomModal: RoomModal;
   private keybindModal: KeybindModal;
   private pngImportModal: PngImportModal;
+  private profileSetupModal: ProfileSetupModal;
+  private pendingInviteCode: string | null = null;
   private input: KeyboardInput;
   private touchControls: TouchControls;
   private isTouchDevice = detectTouchDevice();
-  private rotateDismissed = false;
 
   private customBlueprints: CustomPngBlueprint[] = [];
   private activeSource:
@@ -133,6 +143,9 @@ class MochiRopeApp {
   private timerRunning = false;
   private finished = false;
   private activeCheckpointId = 0;
+  private visitedCheckpointIds = new Set<number>();
+  private finishBlockNoticeCooldown = 0;
+  private wasFinishLocked = false;
   private currentSplits: Record<number, number> = {};
   private falls = 0;
   private splashRespawnDelay = 0;
@@ -156,6 +169,11 @@ class MochiRopeApp {
   private goBannerTimer = 0;
   private roomLadderTimer = 0;
   private lastLadderHtml = '';
+  private lastMpTrackHtml = '';
+  private mpLadderCollapsed = detectTouchDevice();
+  private lastRoomAllowGrenades: boolean | null = null;
+  private lastRoomRequireStars: boolean | null = null;
+  private lastRoomRequireCp: boolean | null = null;
   private appliedCraterIds = new Set<string>();
 
   // Boot Loading Screen elements
@@ -200,6 +218,7 @@ class MochiRopeApp {
   private elNextMedalIcon = document.getElementById('hud-next-medal-icon')!;
   private elNextMedalTime = document.getElementById('hud-next-medal-time')!;
   private elProgressTrack = document.getElementById('hud-progress-track')!;
+  private elHudMpTrackBar = document.getElementById('hud-mp-track-bar')!;
   private elCornerKeys = document.getElementById('hud-top-right')!;
   private elStageIntro = document.getElementById('stage-intro')!;
   private elStageIntroKicker = document.getElementById('stage-intro-kicker')!;
@@ -326,12 +345,25 @@ class MochiRopeApp {
       onRaceGo: (room) => this.handleRoomRaceGo(room),
       onRemoteGrenadeThrow: (ev) => {
         if (!this.isGrenadeAllowed()) return;
-        this.grenades.push(
-          new Grenade({ x: ev.x, y: ev.y }, { x: ev.vx, y: ev.vy }, ev.fuseSec, {
-            id: ev.id,
-            isRemote: true,
-          })
-        );
+        const g = new Grenade({ x: ev.x, y: ev.y }, { x: ev.vx, y: ev.vy }, ev.fuseSec, {
+          id: ev.id,
+          isRemote: true,
+        });
+        // Time-compensated fast-forward spawn so flying grenades align in space & fuse across RTT
+        if (typeof ev.fireServerMs === 'number' && this.course) {
+          const serverNowMs = Date.now() + this.roomClient.serverOffsetMs;
+          const elapsedSec = Math.max(0, Math.min(0.45, (serverNowMs - ev.fireServerMs) / 1000));
+          const stepDt = 1 / 120;
+          let rem = elapsedSec;
+          while (rem > 0.0005 && g.alive) {
+            const dtStep = Math.min(stepDt, rem);
+            g.step(dtStep, this.course.terrain, this.config);
+            rem -= dtStep;
+          }
+        }
+        if (g.alive) {
+          this.grenades.push(g);
+        }
       },
       onTerrainCrater: (ev) => this.applySharedCrater(ev, true),
       onPlayerFinished: (ev) => {
@@ -441,9 +473,44 @@ class MochiRopeApp {
         this.syncRoomHud();
       },
       onOpenProfileEditor: () => {
-        this.leaderboardModal.open(this.course.id, true);
+        this.profileSetupModal.open(false);
       },
       onNotify: (msg, ms) => this.showToast(msg, ms),
+    });
+    this.profileSetupModal = new ProfileSetupModal(this.profile, {
+      onSaved: (nick, hex) => {
+        this.syncProfileUi();
+        this.roomClient.updateProfile(nick, hex);
+        this.roomModal.syncRoomState();
+        void this.leaderboardClient.syncProfile(this.profile.playerId, nick, hex);
+        const colorPreset = getHeadbandColorPreset(hex);
+        this.showToast(
+          t('toastProfileSaved', { nick, color: tHeadbandColor(hex, colorPreset.name) }),
+          1900
+        );
+        if (this.pendingInviteCode) {
+          const code = this.pendingInviteCode;
+          this.pendingInviteCode = null;
+          this.roomModal.open(this.course.id);
+          void this.roomClient.joinRoom({
+            code,
+            playerId: this.profile.playerId,
+            nickname: this.profile.nickname,
+            colorHex: this.profile.colorHex,
+          });
+        }
+      },
+      onVisibilityChange: (visible) => {
+        if (this.input) this.input.capturePaused = visible;
+      },
+      onSoundClick: () => {
+        this.sound.unlock();
+        this.sound.playUiClick();
+      },
+      onSoundChime: () => {
+        this.sound.unlock();
+        this.sound.playChime(false, true);
+      },
     });
     this.pngImportModal = new PngImportModal((bp) => {
       const idx = this.customBlueprints.findIndex((b) => b.id === bp.id);
@@ -594,15 +661,13 @@ class MochiRopeApp {
   }
 
   private isPortraitBlocked(): boolean {
-    return this.isTouchDevice && !this.rotateDismissed && window.innerHeight > window.innerWidth;
+    return false;
   }
 
   private syncMobileOrientation(): void {
-    const showRotate = this.isPortraitBlocked();
-    this.elRotateOverlay?.classList.toggle('hidden', !showRotate);
-    if (showRotate) {
-      this.touchControls?.setActive(false);
-    }
+    const isPortrait = this.isTouchDevice && window.innerHeight > window.innerWidth;
+    this.appRoot.classList.toggle('mode-portrait', isPortrait);
+    this.elRotateOverlay?.classList.add('hidden');
   }
 
   private triggerQuickReset(): void {
@@ -696,14 +761,17 @@ class MochiRopeApp {
     this.setBootProgress(94, t('loadStageAudio'));
     await this.nextFrame();
     const inviteCode = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
-    if (inviteCode && /^[A-Z0-9]{3,6}$/.test(inviteCode)) {
+    const validInvite = inviteCode && /^[A-Z0-9]{3,6}$/.test(inviteCode) ? inviteCode : null;
+    if (validInvite && this.profile.hasCompletedOnboarding) {
       this.roomModal.open(this.course.id);
       void this.roomClient.joinRoom({
-        code: inviteCode,
+        code: validInvite,
         playerId: this.profile.playerId,
         nickname: this.profile.nickname,
         colorHex: this.profile.colorHex,
       });
+    } else if (validInvite) {
+      this.pendingInviteCode = validInvite;
     }
 
     // Ensure graceful minimum splash presentation (~1.1s total) so the brand logo breathes smoothly
@@ -725,6 +793,15 @@ class MochiRopeApp {
       window.setTimeout(() => {
         this.elBootLoader?.classList.add('hidden');
       }, 520);
+    }
+
+    // First-open cute Mochi welcome & nickname/color customization studio!
+    if (!this.profile.hasCompletedOnboarding) {
+      window.setTimeout(() => {
+        if (!this.profile.hasCompletedOnboarding) {
+          this.profileSetupModal.open(true);
+        }
+      }, 240);
     }
   }
 
@@ -756,6 +833,7 @@ class MochiRopeApp {
       this.syncRivalHud();
     }
     this.syncRoomHud();
+    this.wasFinishLocked = this.getFinishLockStatus().locked;
     this.syncPauseToggles();
     this.touchControls?.syncContext(
       this.worm?.rope.state === 'attached',
@@ -837,6 +915,62 @@ class MochiRopeApp {
     }
   }
 
+  private getFinishLockStatus(): {
+    locked: boolean;
+    missingStars: number;
+    missingCps: number;
+    starsGot: number;
+    totalStars: number;
+    cpsGot: number;
+    totalCps: number;
+    badgeText: string | null;
+  } {
+    const room = this.roomClient.room;
+    const starsGot = this.interactive ? this.interactive.collectedStarsCount : 0;
+    const totalStars = this.interactive ? this.interactive.totalStarsCount : 0;
+    const cpsGot = this.visitedCheckpointIds.size;
+    const totalCps = this.course ? this.course.checkpoints.length : 0;
+
+    if (!room) {
+      return {
+        locked: false,
+        missingStars: 0,
+        missingCps: 0,
+        starsGot,
+        totalStars,
+        cpsGot,
+        totalCps,
+        badgeText: null,
+      };
+    }
+
+    const missingStars =
+      room.requireAllStars && totalStars > 0 ? Math.max(0, totalStars - starsGot) : 0;
+    const missingCps =
+      room.requireAllCheckpoints && totalCps > 0 ? Math.max(0, totalCps - cpsGot) : 0;
+    const locked = missingStars > 0 || missingCps > 0;
+
+    let badgeText: string | null = null;
+    if (locked) {
+      const parts: string[] = [];
+      if (missingStars > 0) parts.push(`★ ${starsGot}/${totalStars}`);
+      if (missingCps > 0) parts.push(`CP ${cpsGot}/${totalCps}`);
+      badgeText = parts.join(' · ');
+    }
+
+    return { locked, missingStars, missingCps, starsGot, totalStars, cpsGot, totalCps, badgeText };
+  }
+
+  private checkFinishJustUnlocked(pos: { x: number; y: number }): void {
+    const nowLocked = this.getFinishLockStatus().locked;
+    if (this.wasFinishLocked && !nowLocked) {
+      this.sound.playChime(false, true);
+      this.interactive.spawnPopup(pos.x, pos.y - 44, t('popFinishUnlocked'), '#46f092', 1.15);
+      this.showToast(t('popFinishUnlocked'), 1500);
+    }
+    this.wasFinishLocked = nowLocked;
+  }
+
   private isGrenadeAllowed(): boolean {
     if (this.roomClient.inRoom && this.roomClient.room) {
       return this.roomClient.room.allowGrenades;
@@ -847,11 +981,18 @@ class MochiRopeApp {
   private syncRoomHud(): void {
     const room = this.roomClient.room;
     if (!room) {
+      this.appRoot.classList.remove('mode-multiplayer');
       this.btnRooms.classList.remove('room-connected');
       this.elBtnRoomsLabel.textContent = t('hudRoom');
       this.elHudRoomLadder.classList.add('hidden');
       this.elHudRoomLadder.innerHTML = '';
       this.lastLadderHtml = '';
+      this.elHudMpTrackBar.classList.add('hidden');
+      this.elHudMpTrackBar.innerHTML = '';
+      this.lastMpTrackHtml = '';
+      this.lastRoomAllowGrenades = null;
+      this.lastRoomRequireStars = null;
+      this.lastRoomRequireCp = null;
       this.syncRivalHud();
       if (this.course) {
         this.elGrenadeBadge.classList.toggle('hidden', !this.course.allowGrenades);
@@ -859,10 +1000,12 @@ class MochiRopeApp {
       return;
     }
 
+    this.appRoot.classList.add('mode-multiplayer');
     this.btnRooms.classList.add('room-connected');
-    this.elBtnRoomsLabel.textContent = t('hudRoomCode', { code: room.code });
+    this.elBtnRoomsLabel.textContent = `${t('hudRoomCode', { code: room.code })} · ${room.players.length}/${room.maxPlayers}`;
     this.elHudRivalBadge.classList.add('hidden');
-    this.elGrenadeBadge.classList.toggle('hidden', !room.allowGrenades);
+    // Rule badge lives cleanly inside the multiplayer telemetry deck (no duplicate tag clutter!)
+    this.elGrenadeBadge.classList.add('hidden');
     this.renderRoomLadder();
   }
 
@@ -870,8 +1013,10 @@ class MochiRopeApp {
     const room = this.roomClient.room;
     if (!room || this.inTitleScreen) {
       this.elHudRoomLadder.classList.add('hidden');
+      this.elHudMpTrackBar.classList.add('hidden');
       return;
     }
+
     const sorted = [...room.players].sort((a, b) => {
       if (a.finished && b.finished) return (a.place ?? 99) - (b.place ?? 99);
       if (a.finished !== b.finished) return a.finished ? -1 : 1;
@@ -879,43 +1024,254 @@ class MochiRopeApp {
       return b.progress - a.progress;
     });
 
-    const rowsHtml = sorted
-      .slice(0, 6)
-      .map((p, idx) => {
-        const isMe = p.playerId === this.roomClient.sessionPlayerId;
-        const safeNick = p.nickname
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-        const stat =
-          p.finished && p.finishTimeSec !== null
-            ? formatRaceTime(p.finishTimeSec)
-            : `${Math.round(p.progress * 100)}%`;
-        return `<div class="hud-ladder-row${idx === 0 ? ' pos-1' : ''}${isMe ? ' is-me' : ''}">
-          <span class="hud-ladder-pos mono">#${idx + 1}</span>
-          <span class="lb-player-dot" style="background:${p.colorHex}"></span>
-          <span class="hud-ladder-name">${safeNick}</span>
-          <span class="hud-ladder-stat mono">${stat}</span>
-        </div>`;
-      })
-      .join('');
-
     const gKey = this.keyBindings.getPrimaryLabel('throwGrenade');
     const pKey = this.keyBindings.getPrimaryLabel('toggleRooms');
-    const actionsHtml = this.roomClient.isHost
-      ? `<div class="hud-ladder-actions">
-          <button type="button" data-ladder-action="rematch" class="hud-ladder-btn primary">${renderUiIcon('play', 10)} ${t('hudLadderRematch')}</button>
-          <button type="button" data-ladder-action="room" class="hud-ladder-btn">${t('hudLadderRoomBtn', { key: pKey })}</button>
-        </div>`
-      : `<div class="hud-ladder-actions">
-          <button type="button" data-ladder-action="room" class="hud-ladder-btn">${t('hudLadderLobbyBtn', { key: pKey })}</button>
-        </div>`;
+    const isHost = this.roomClient.isHost;
+    const isLocked = room.phase === 'countdown' || room.phase === 'racing';
+    const canHostEdit = isHost && !isLocked;
+
+    const phaseText =
+      room.phase === 'lobby'
+        ? t('phaseLobby')
+        : room.phase === 'countdown'
+          ? t('phaseCountdown')
+          : room.phase === 'racing'
+            ? t('phaseRacing')
+            : t('phaseFinished');
+
+    const starsGot = this.interactive ? this.interactive.collectedStarsCount : 0;
+    const totalStars = this.interactive ? this.interactive.totalStarsCount : 0;
+    const cpsGot = this.visitedCheckpointIds.size;
+    const totalCps = this.course ? this.course.checkpoints.length : 0;
+
+    const reqStars = Boolean(room.requireAllStars);
+    const reqCp = Boolean(room.requireAllCheckpoints);
+    const starsMet = totalStars === 0 || starsGot >= totalStars;
+    const cpsMet = totalCps === 0 || cpsGot >= totalCps;
+
+    const renderRuleChip = (opts: {
+      ruleKey: 'grenades' | 'stars' | 'checkpoints';
+      active: boolean;
+      satisfied?: boolean;
+      themeCls: string;
+      iconHtml: string;
+      label: string;
+      sub?: string;
+      tip: string;
+    }): string => {
+      const cls = `hud-mp-rule-chip ${opts.themeCls}${opts.active ? ' is-on' : ' is-paused'}${opts.satisfied ? ' is-met' : ''}${canHostEdit ? ' interactive' : ''}`;
+      const inner = `
+        <span class="hud-mp-rule-chip-ico">${opts.iconHtml}</span>
+        <span class="hud-mp-rule-chip-label">${opts.label}</span>
+        ${opts.sub ? `<span class="hud-mp-rule-chip-sub mono">${opts.sub}</span>` : ''}
+      `;
+      return canHostEdit
+        ? `<button type="button" data-ladder-action="toggle-rule" data-rule="${opts.ruleKey}" class="${cls}" title="${opts.tip}">${inner}</button>`
+        : `<div class="${cls}" title="${opts.tip}">${inner}</div>`;
+    };
+
+    const ruleStripHtml = `<div class="hud-mp-rules-row">
+      ${renderRuleChip({
+        ruleKey: 'grenades',
+        active: room.allowGrenades,
+        themeCls: 'theme-blast',
+        iconHtml: room.allowGrenades ? renderUiIcon('grenade', 11) : renderUiIcon('pause', 10),
+        label: t('hudMpRuleBlastShort'),
+        sub: room.allowGrenades && !this.isTouchDevice ? gKey : undefined,
+        tip: t('hudMpRuleToggleTip'),
+      })}
+      ${renderRuleChip({
+        ruleKey: 'stars',
+        active: reqStars,
+        satisfied: reqStars && starsMet,
+        themeCls: 'theme-stars',
+        iconHtml: renderStarSvg(reqStars, 11),
+        label: t('hudMpRuleStarsShort'),
+        sub: reqStars && totalStars > 0 ? (starsMet ? '✓' : `${starsGot}/${totalStars}`) : undefined,
+        tip: t('hudMpRuleTipStars'),
+      })}
+      ${renderRuleChip({
+        ruleKey: 'checkpoints',
+        active: reqCp,
+        satisfied: reqCp && cpsMet,
+        themeCls: 'theme-cp',
+        iconHtml: reqCp ? renderUiIcon('flag', 10) : renderUiIcon('pause', 10),
+        label: t('hudMpRuleCpShort'),
+        sub: reqCp && totalCps > 0 ? (cpsMet ? '✓' : `${cpsGot}/${totalCps}`) : undefined,
+        tip: t('hudMpRuleTipCp'),
+      })}
+    </div>`;
+
+    const readyCount = room.players.filter((p) => p.isHost || p.ready).length;
+    const allReady = readyCount === room.players.length && room.players.length > 0;
+    const squadSeatsHtml = Array.from({ length: room.maxPlayers }, (_, i) => {
+      const p = sorted[i];
+      if (!p) {
+        return `<span class="hud-mochi-pip is-empty" title="${t('roomEmptySlot')}">${renderEmptyMochiSlotSvg(22)}</span>`;
+      }
+      const isMe = p.playerId === this.roomClient.sessionPlayerId;
+      const isReady = p.isHost || p.ready;
+      const safeTitleNick = p.nickname.replace(/"/g, '&quot;');
+      const mood = p.finished
+        ? 'done'
+        : room.phase === 'racing'
+          ? 'normal'
+          : isReady
+            ? 'ready'
+            : 'waiting';
+      const stateCls = p.finished
+        ? 'is-done'
+        : room.phase === 'racing'
+          ? 'is-racing'
+          : isReady
+            ? 'is-ready'
+            : 'is-waiting';
+      const miniBadge = p.finished && p.place !== null
+        ? `<span class="hud-mochi-pip-badge badge-done mono">#${p.place}</span>`
+        : room.phase === 'racing'
+          ? ''
+          : isReady
+            ? `<span class="hud-mochi-pip-badge badge-ready">${renderUiIcon('check', 7)}</span>`
+            : `<span class="hud-mochi-pip-badge badge-wait">…</span>`;
+      return `<span class="hud-mochi-pip ${stateCls}${isMe ? ' is-me' : ''}" title="${safeTitleNick} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}">${renderMochiAvatarSvg(p.colorHex, 24, mood)}${miniBadge}</span>`;
+    }).join('');
+
+    const squadStripHtml = `
+      <div class="hud-mochi-squad">
+        <div class="hud-mochi-squad-head">
+          <span class="hud-mochi-count mono">${t('roomSquadCount', { cur: room.players.length, max: room.maxPlayers })}</span>
+          <span class="hud-mochi-ready-pill${allReady ? ' is-all' : ''}">${
+            allReady
+              ? `${renderUiIcon('check', 10)} ${t('roomAllReady')}`
+              : t('roomReadySummary', { ready: readyCount, total: room.players.length })
+          }</span>
+        </div>
+        <div class="hud-mochi-pips">${squadSeatsHtml}</div>
+      </div>
+    `;
+
+    const rowsHtml = this.mpLadderCollapsed
+      ? ''
+      : `<div class="hud-ladder-list">${sorted
+          .slice(0, 6)
+          .map((p, idx) => {
+            const isMe = p.playerId === this.roomClient.sessionPlayerId;
+            const isReady = p.isHost || p.ready;
+            const safeNick = p.nickname
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            const pct = Math.max(
+              0,
+              Math.min(100, Math.round((p.finished ? 1 : p.progress) * 100))
+            );
+            const avatarMood = p.finished
+              ? 'done'
+              : room.phase === 'racing'
+                ? 'normal'
+                : isReady
+                  ? 'ready'
+                  : 'waiting';
+            let statHtml: string;
+            if (p.finished && p.finishTimeSec !== null) {
+              statHtml = `<span class="hud-ladder-stat is-done mono">${formatRaceTime(p.finishTimeSec)}</span>`;
+            } else if (room.phase === 'racing') {
+              statHtml = `<span class="hud-ladder-stat mono">${pct}%</span>`;
+            } else if (isReady) {
+              statHtml = `<span class="hud-ladder-chip is-ready">${renderUiIcon('check', 9)} ${t('hudMpReadyTag')}</span>`;
+            } else {
+              statHtml = `<span class="hud-ladder-chip is-wait">${t('hudMpWaitTag')}</span>`;
+            }
+            const posClass =
+              idx === 0 ? ' pos-1' : idx === 1 ? ' pos-2' : idx === 2 ? ' pos-3' : '';
+            const showBar = room.phase === 'racing' || room.phase === 'finished';
+            return `<div class="hud-ladder-row${posClass}${isMe ? ' is-me' : ''}${!showBar && isReady ? ' is-ready' : ''}">
+              <div class="hud-ladder-top">
+                <span class="hud-ladder-pos mono">#${idx + 1}</span>
+                <span class="hud-ladder-avatar">${renderMochiAvatarSvg(p.colorHex, 20, avatarMood)}</span>
+                <span class="hud-ladder-name">${safeNick}</span>
+                ${p.isHost ? `<span class="hud-ladder-crown">${renderUiIcon('crown', 10)}</span>` : ''}
+                ${statHtml}
+              </div>
+              ${
+                showBar
+                  ? `<div class="hud-ladder-bar"><div class="hud-ladder-bar-fill" style="width:${pct}%;background:${p.colorHex}"></div></div>`
+                  : ''
+              }
+            </div>`;
+          })
+          .join('')}</div>`;
+
+    let actionsHtml = '';
+    if (!this.mpLadderCollapsed) {
+      if (isHost) {
+        const startLabel =
+          room.phase === 'lobby' ? t('hudMpStartBtn') : t('hudLadderRematch');
+        actionsHtml = `<div class="hud-ladder-actions">
+            <button type="button" data-ladder-action="rematch" class="hud-ladder-btn primary" ${room.phase === 'countdown' ? 'disabled' : ''}>${renderUiIcon('play', 10)} <span>${startLabel}</span></button>
+            <button type="button" data-ladder-action="room" class="hud-ladder-btn">${renderUiIcon('sliders', 11)} <span>${t('hudMpOpenDeck')}</span><em class="key-glyph">${pKey}</em></button>
+          </div>`;
+      } else if (room.phase === 'lobby') {
+        const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
+        const isReady = Boolean(me?.ready);
+        actionsHtml = `<div class="hud-ladder-actions">
+            <button type="button" data-ladder-action="toggle-ready" class="hud-ladder-btn ${isReady ? 'is-ready' : 'primary'}">${renderUiIcon(isReady ? 'pause' : 'check', 10)} <span>${isReady ? t('roomBtnGuestUnready') : t('roomBtnGuestReady')}</span></button>
+            <button type="button" data-ladder-action="room" class="hud-ladder-btn">${renderUiIcon('sliders', 11)} <span>${t('hudMpOpenDeck')}</span><em class="key-glyph">${pKey}</em></button>
+          </div>`;
+      } else {
+        actionsHtml = `<div class="hud-ladder-actions">
+            <button type="button" data-ladder-action="room" class="hud-ladder-btn full">${renderUiIcon('sliders', 11)} <span>${t('hudLadderLobbyBtn', { key: pKey })}</span></button>
+          </div>`;
+      }
+    }
+
+    const netStats = this.roomClient.getNetworkStats();
+    const displayRtt =
+      netStats.transport === 'p2p' && netStats.p2pRttMs !== null
+        ? netStats.p2pRttMs
+        : netStats.transport === 'hybrid' && netStats.p2pRttMs !== null
+          ? netStats.p2pRttMs
+          : netStats.wsRttMs;
+    const modeLabel =
+      netStats.transport === 'p2p'
+        ? 'UDP'
+        : netStats.transport === 'hybrid'
+          ? 'UDP+WS'
+          : 'WS';
+    const qualityCls =
+      displayRtt === null
+        ? ''
+        : displayRtt <= 65
+          ? ' net-good'
+          : displayRtt <= 150
+            ? ' net-ok'
+            : ' net-warn';
+    const p2pGlowCls = netStats.transport === 'p2p' ? ' net-p2p' : '';
+    const rttText = displayRtt !== null ? `${displayRtt}ms` : '--';
+    const netTooltip = t('hudMpNetTip', {
+      mode: modeLabel,
+      p2p: netStats.p2pOpenCount,
+      total: netStats.remotePeerCount,
+      rtt: displayRtt ?? '--',
+      jitter: netStats.avgJitterMs,
+      buf: netStats.avgBufferDelayMs,
+    });
+    const netPillHtml = `<span class="hud-net-pill mono${qualityCls}${p2pGlowCls}" title="${netTooltip}"><span class="hud-net-dot" aria-hidden="true"></span>${modeLabel} ${rttText}</span>`;
 
     const nextHtml = `
       <div class="hud-ladder-head">
-        <span>● ROOM ${room.code}</span>
-        <span>${room.allowGrenades ? t('hudLadderChaos', { key: gKey }) : t('hudLadderPure')}</span>
+        <div class="hud-ladder-room-id">
+          <span class="hud-live-pulse" aria-hidden="true"></span>
+          <span class="mono">ROOM ${room.code}</span>
+          <span class="hud-ladder-phase phase-${room.phase}">${phaseText}</span>
+        </div>
+        <div class="hud-ladder-head-right">
+          ${netPillHtml}
+          <button type="button" data-ladder-action="toggle-collapse" class="hud-ladder-collapse" title="${t('hudMpCollapseTip')}">${renderUiIcon(this.mpLadderCollapsed ? 'chevronDown' : 'chevronUp', 12)}</button>
+        </div>
       </div>
+      ${ruleStripHtml}
+      ${squadStripHtml}
       ${rowsHtml}
       ${actionsHtml}
     `;
@@ -923,7 +1279,10 @@ class MochiRopeApp {
       this.lastLadderHtml = nextHtml;
       this.elHudRoomLadder.innerHTML = nextHtml;
     }
+    this.elHudRoomLadder.classList.toggle('is-collapsed', this.mpLadderCollapsed);
     this.elHudRoomLadder.classList.remove('hidden');
+
+    this.renderMpTrackBar(room, sorted);
 
     if (this.finishModal.visible) {
       this.finishModal.updateRoomStandings(
@@ -934,7 +1293,83 @@ class MochiRopeApp {
     }
   }
 
+  private renderMpTrackBar(room: RoomSnapshot, sorted: RoomSnapshot['players']): void {
+    if (!this.course) {
+      this.elHudMpTrackBar.classList.add('hidden');
+      return;
+    }
+    const startX = this.course.spawn.x;
+    const endX = this.course.finishPos.x;
+    const span = Math.abs(endX - startX) > 40 ? endX - startX : 1;
+
+    const cpHtml = this.course.checkpoints
+      .map((cp) => {
+        const pct = Math.max(8, Math.min(92, Math.round(((cp.pos.x - startX) / span) * 100)));
+        const reached = this.visitedCheckpointIds.has(cp.id);
+        return `<span class="mp-rail-cp${reached ? ' reached' : ''}" style="left:${pct}%"></span>`;
+      })
+      .join('');
+
+    const leaderId = sorted[0]?.playerId ?? '';
+    const pinsHtml = room.players
+      .map((p) => {
+        const isMe = p.playerId === this.roomClient.sessionPlayerId;
+        const isLeader = p.playerId === leaderId && (p.finished || p.progress > 0.02);
+        const pct = Math.max(0, Math.min(100, (p.finished ? 1 : p.progress) * 100));
+        return `<span class="mp-rail-pin${isMe ? ' is-me' : ''}${isLeader ? ' is-leader' : ''}" style="left:${pct.toFixed(1)}%;background:${p.colorHex};color:${p.colorHex}" title="${p.nickname.replace(/"/g, '')}"></span>`;
+      })
+      .join('');
+
+    const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
+    const myPct = Math.max(0, Math.min(100, (me?.finished ? 1 : me?.progress ?? 0) * 100));
+
+    const nextTrackHtml = `
+      <span class="mp-rail-end mp-rail-start" aria-hidden="true"></span>
+      <div class="mp-rail-line">
+        <div class="mp-rail-fill" style="width:${myPct.toFixed(1)}%"></div>
+        ${cpHtml}
+        ${pinsHtml}
+      </div>
+      <span class="mp-rail-end mp-rail-finish" aria-hidden="true">${renderUiIcon('flag', 10)}</span>
+    `;
+
+    if (nextTrackHtml !== this.lastMpTrackHtml) {
+      this.lastMpTrackHtml = nextTrackHtml;
+      this.elHudMpTrackBar.innerHTML = nextTrackHtml;
+    }
+    this.elHudMpTrackBar.classList.remove('hidden');
+  }
+
   private handleRoomStateUpdate(room: RoomSnapshot): void {
+    const prevGrenades = this.lastRoomAllowGrenades;
+    const prevStars = this.lastRoomRequireStars;
+    const prevCp = this.lastRoomRequireCp;
+    this.lastRoomAllowGrenades = room.allowGrenades;
+    this.lastRoomRequireStars = Boolean(room.requireAllStars);
+    this.lastRoomRequireCp = Boolean(room.requireAllCheckpoints);
+
+    if (!this.roomModal.visible) {
+      if (prevGrenades !== null && prevGrenades !== room.allowGrenades) {
+        const gKey = this.keyBindings.getPrimaryLabel('throwGrenade');
+        this.showToast(
+          room.allowGrenades
+            ? t('toastRoomRuleEnabled', { key: gKey })
+            : t('toastRoomRulePaused'),
+          1900
+        );
+      } else if (prevStars !== null && prevStars !== Boolean(room.requireAllStars)) {
+        this.showToast(
+          room.requireAllStars ? t('toastRoomStarsOn') : t('toastRoomStarsOff'),
+          1900
+        );
+      } else if (prevCp !== null && prevCp !== Boolean(room.requireAllCheckpoints)) {
+        this.showToast(
+          room.requireAllCheckpoints ? t('toastRoomCpOn') : t('toastRoomCpOff'),
+          1900
+        );
+      }
+    }
+
     this.roomModal.syncRoomState();
     // Auto-sync room's chosen course if we are not currently on it
     if (this.course && this.course.id !== room.courseId) {
@@ -950,6 +1385,7 @@ class MochiRopeApp {
       }
     }
     this.syncRoomHud();
+    this.wasFinishLocked = this.getFinishLockStatus().locked;
     this.syncPauseToggles();
     if (this.finishModal.visible) {
       this.finishModal.updateRoomStandings(
@@ -1000,12 +1436,19 @@ class MochiRopeApp {
     this.countdownTargetMs = raceStartLocalMs;
     this.lastCountdownDigit = -1;
     this.goBannerTimer = 0;
-    this.elRaceCountdownSub.textContent = allowGrenades
+    const baseCountdownSub = allowGrenades
       ? t('countdownSubChaos', {
           code: room.code,
           key: this.keyBindings.getPrimaryLabel('throwGrenade'),
         })
       : t('countdownSubPure', { code: room.code });
+    const extraRules: string[] = [];
+    if (room.requireAllStars) extraRules.push(t('roomRuleStarsTitle'));
+    if (room.requireAllCheckpoints) extraRules.push(t('roomRuleCheckpointsTitle'));
+    this.elRaceCountdownSub.textContent =
+      extraRules.length > 0
+        ? `${baseCountdownSub} · ${extraRules.join(' · ')}`
+        : baseCountdownSub;
     this.elRaceCountdown.classList.remove('hidden');
     this.syncRoomHud();
     this.roomModal.syncRoomState();
@@ -1180,12 +1623,17 @@ class MochiRopeApp {
       this.roomModal.visible ||
       this.keybindModal.visible ||
       this.pngImportModal.visible ||
+      this.profileSetupModal.visible ||
       this.finishModal.visible ||
       this.countdownTargetMs !== null
     );
   }
 
   private handleEscape(): void {
+    if (this.profileSetupModal.visible) {
+      this.profileSetupModal.hide();
+      return;
+    }
     if (this.keybindModal.visible) {
       this.keybindModal.hide();
       return;
@@ -1253,6 +1701,7 @@ class MochiRopeApp {
     this.appRoot.classList.remove('mode-title');
     this.elTitleOverlay.classList.add('hidden');
     this.input.clearQueued();
+    this.syncRoomHud();
 
     if (!suppressIntro) {
       this.showStageIntro();
@@ -1274,6 +1723,7 @@ class MochiRopeApp {
     this.loadActiveSource(true);
     this.updateTitleStats();
     this.syncProfileUi();
+    this.syncRoomHud();
   }
 
   private updateTitleStats(): void {
@@ -1411,11 +1861,11 @@ class MochiRopeApp {
       });
     });
 
-    // Title Screen Nickname Profile trigger
+    // Title Screen Nickname Profile trigger -> opens Cute Mochi Studio!
     this.btnTitleProfile.addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playUiClick();
-      this.leaderboardModal.open(this.course.id, true);
+      this.profileSetupModal.open(false);
       this.btnTitleProfile.blur();
     });
 
@@ -1453,6 +1903,26 @@ class MochiRopeApp {
         this.finishModal.hide();
         this.closePause();
         this.roomModal.open(this.course.id);
+      } else if (action === 'toggle-rule' && this.roomClient.inRoom && this.roomClient.isHost) {
+        const room = this.roomClient.room;
+        if (room && (room.phase === 'lobby' || room.phase === 'finished')) {
+          const ruleKey = target.dataset.rule ?? 'grenades';
+          this.roomClient.updateSettings(
+            room.courseId,
+            ruleKey === 'grenades' ? !room.allowGrenades : room.allowGrenades,
+            ruleKey === 'stars' ? !room.requireAllStars : room.requireAllStars,
+            ruleKey === 'checkpoints' ? !room.requireAllCheckpoints : room.requireAllCheckpoints
+          );
+        }
+      } else if (action === 'toggle-ready' && this.roomClient.inRoom && !this.roomClient.isHost) {
+        const room = this.roomClient.room;
+        if (room && room.phase === 'lobby') {
+          const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
+          this.roomClient.setReady(!(me?.ready ?? false));
+        }
+      } else if (action === 'toggle-collapse') {
+        this.mpLadderCollapsed = !this.mpLadderCollapsed;
+        this.renderRoomLadder();
       }
       target.blur();
     });
@@ -1526,6 +1996,12 @@ class MochiRopeApp {
       this.sound.playUiClick();
       this.closePause();
       this.btnPauseResume.blur();
+    });
+    const btnPauseTouchBack = document.getElementById('btn-pause-touch-back') as HTMLButtonElement | null;
+    btnPauseTouchBack?.addEventListener('click', () => {
+      this.sound.playUiClick();
+      this.closePause();
+      btnPauseTouchBack.blur();
     });
     this.btnPauseRestart.addEventListener('click', () => {
       this.sound.playUiClick();
@@ -1636,7 +2112,6 @@ class MochiRopeApp {
     this.btnRotateDismiss?.addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playUiClick();
-      this.rotateDismissed = true;
       this.syncMobileOrientation();
       this.btnRotateDismiss?.blur();
     });
@@ -1747,6 +2222,9 @@ class MochiRopeApp {
     this.appliedCraterIds.clear();
     this.particles.clear();
     this.activeCheckpointId = 0;
+    this.visitedCheckpointIds.clear();
+    this.finishBlockNoticeCooldown = 0;
+    this.wasFinishLocked = this.getFinishLockStatus().locked;
     this.currentSplits = {};
     this.falls = 0;
     this.raceTimer = 0;
@@ -2041,10 +2519,6 @@ class MochiRopeApp {
   private step(dt: number): void {
     this.simTime += dt;
 
-    if (this.roomClient.inRoom) {
-      this.roomClient.stepRemoteInterpolation(dt);
-    }
-
     // Tick synchronized 3-2-1-GO multiplayer countdown banner
     if (this.countdownTargetMs !== null) {
       const remMs = this.countdownTargetMs - Date.now();
@@ -2249,6 +2723,10 @@ class MochiRopeApp {
       }
       this.lastBendCount = bends;
 
+      if (this.finishBlockNoticeCooldown > 0) {
+        this.finishBlockNoticeCooldown = Math.max(0, this.finishBlockNoticeCooldown - dt);
+      }
+
       this.interactive.step(dt, this.worm, this.config.maxSpeed, {
         onStarCollect: (pos, count, total) => {
           this.sound.playStarCollect(count);
@@ -2257,6 +2735,8 @@ class MochiRopeApp {
             this.particles.spawnConfetti(pos, false);
           }
           this.syncStarsHud();
+          this.checkFinishJustUnlocked(pos);
+          if (this.roomClient.inRoom) this.renderRoomLadder();
         },
         onBouncePad: (pos, normal, power) => {
           this.sound.playBouncePad();
@@ -2281,8 +2761,11 @@ class MochiRopeApp {
 
       // Checkpoints + live split delta comparison
       for (const cp of this.course.checkpoints) {
-        if (cp.id > this.activeCheckpointId && dist(this.worm.pos, cp.pos) <= cp.radius) {
-          this.activeCheckpointId = cp.id;
+        if (!this.visitedCheckpointIds.has(cp.id) && dist(this.worm.pos, cp.pos) <= cp.radius) {
+          this.visitedCheckpointIds.add(cp.id);
+          if (cp.id > this.activeCheckpointId) {
+            this.activeCheckpointId = cp.id;
+          }
           this.currentSplits[cp.id] = Math.round(this.raceTimer * 1000) / 1000;
           this.syncProgressTrack();
 
@@ -2298,11 +2781,35 @@ class MochiRopeApp {
             1.06
           );
           this.showSplitBadge(`CP ${cp.id}`, this.raceTimer, prevSplit);
+          this.checkFinishJustUnlocked(cp.pos);
+          if (this.roomClient.inRoom) this.renderRoomLadder();
         }
       }
 
-      // Finish line
+      // Finish line (enforces active multiplayer rules: All Stars / All Checkpoints!)
       if (!this.finished && dist(this.worm.pos, this.course.finishPos) <= this.course.finishRadius) {
+        const lockStatus = this.getFinishLockStatus();
+        if (lockStatus.locked) {
+          if (this.finishBlockNoticeCooldown <= 0) {
+            this.finishBlockNoticeCooldown = 1.8;
+            this.sound.playUiClick();
+            const reasons: string[] = [];
+            if (lockStatus.missingStars > 0) {
+              reasons.push(t('toastFinishBlockedStars', { n: lockStatus.missingStars }));
+            }
+            if (lockStatus.missingCps > 0) {
+              reasons.push(t('toastFinishBlockedCp', { n: lockStatus.missingCps }));
+            }
+            this.interactive.spawnPopup(
+              this.course.finishPos.x,
+              this.course.finishPos.y - 48,
+              t('popFinishLocked'),
+              '#ff9666',
+              1.12
+            );
+            this.showToast(t('toastFinishBlockedFull', { reasons: reasons.join(' · ') }), 2200);
+          }
+        } else {
         this.finished = true;
         this.timerRunning = false;
         this.elCornerKeys.classList.remove('racing');
@@ -2439,6 +2946,7 @@ class MochiRopeApp {
             online: false,
           });
         }
+        }
       }
     }
 
@@ -2527,27 +3035,57 @@ class MochiRopeApp {
 
     this.particles.update(dt, this.course.terrain);
 
-    // Stream compact 25Hz racer state & refresh live standings ladder when inside a multiplayer room
+    // Stream compact 30Hz binary racer state (P2P UDP fast-path + WS fallback, immediate flush on rope/teleport transitions)
     if (this.roomClient.inRoom) {
-      const anchorsFlat: number[] = [];
-      if (this.worm.rope.state === 'attached' && this.worm.rope.anchors.length > 0) {
-        for (const anc of this.worm.rope.anchors) {
-          anchorsFlat.push(Math.round(anc.pos.x * 10) / 10, Math.round(anc.pos.y * 10) / 10);
+      const rope = this.worm.rope;
+      const wireRopeState: WireRopeState =
+        rope.state === 'shooting'
+          ? 1
+          : rope.state === 'attached'
+            ? 2
+            : rope.state === 'retracting'
+              ? 3
+              : 0;
+      const pointsFlat: number[] = [];
+      if (wireRopeState === 2 && rope.anchors.length > 0) {
+        for (const anc of rope.anchors) {
+          pointsFlat.push(Math.round(anc.pos.x * 10) / 10, Math.round(anc.pos.y * 10) / 10);
         }
+      } else if (wireRopeState === 1 || wireRopeState === 3) {
+        pointsFlat.push(Math.round(rope.tipPos.x * 10) / 10, Math.round(rope.tipPos.y * 10) / 10);
       }
       const prog = this.finished ? 1 : this.computeLocalProgress();
-      this.roomClient.sendPlayerState({
-        x: this.worm.pos.x,
-        y: this.worm.pos.y,
-        vx: this.worm.vel.x,
-        vy: this.worm.vel.y,
-        f: this.worm.facing,
-        r: this.worm.locomotion === 'rope_roll' || this.worm.isBackflipping ? 1 : 0,
-        a: this.worm.spinAngle,
-        cp: this.activeCheckpointId,
-        prog,
-        p: anchorsFlat.length >= 2 ? anchorsFlat : undefined,
-      });
+      const anchorCount = pointsFlat.length;
+      const movedJump = Math.hypot(
+        this.worm.pos.x - this.lastNetSentX,
+        this.worm.pos.y - this.lastNetSentY
+      );
+      const urgentEvent =
+        wireRopeState !== this.lastNetRopeState ||
+        anchorCount !== this.lastNetAnchorCount ||
+        movedJump > 140;
+      const sent = this.roomClient.sendPlayerState(
+        {
+          x: this.worm.pos.x,
+          y: this.worm.pos.y,
+          vx: this.worm.vel.x,
+          vy: this.worm.vel.y,
+          f: this.worm.facing,
+          r: this.worm.locomotion === 'rope_roll' || this.worm.isBackflipping ? 1 : 0,
+          a: this.worm.spinAngle,
+          cp: this.activeCheckpointId,
+          prog,
+          rs: wireRopeState,
+          p: pointsFlat.length >= 2 ? pointsFlat : undefined,
+        },
+        urgentEvent
+      );
+      if (sent) {
+        this.lastNetRopeState = wireRopeState;
+        this.lastNetAnchorCount = anchorCount;
+        this.lastNetSentX = this.worm.pos.x;
+        this.lastNetSentY = this.worm.pos.y;
+      }
 
       const localRoomPlayer = this.roomClient.room?.players.find(
         (p) => p.playerId === this.roomClient.sessionPlayerId
@@ -2566,6 +3104,11 @@ class MochiRopeApp {
   }
 
   private render(frameDt: number): void {
+    // Advance remote racer interpolation once per display frame for zero fixed-step aliasing
+    if (this.roomClient.inRoom) {
+      this.roomClient.stepRemoteInterpolation(frameDt);
+    }
+
     const viewW = this.canvas.clientWidth;
     const viewH = this.canvas.clientHeight;
 
@@ -2627,6 +3170,8 @@ class MochiRopeApp {
           isRolling: r ? r.isRolling : false,
           spinAngle: r ? r.spinAngle : 0,
           anchors: r ? r.anchors : [],
+          ropeState: r ? r.ropeState : 0,
+          ropeTip: r ? r.ropeTip : null,
           nickname: p.nickname,
           colorHex: p.colorHex,
           place: p.place,
@@ -2649,6 +3194,8 @@ class MochiRopeApp {
       }
     }
 
+    const finishLock = this.getFinishLockStatus();
+
     this.renderer.render({
       course: this.course,
       worm: this.worm,
@@ -2663,12 +3210,17 @@ class MochiRopeApp {
       camera: this.camera,
       timeSec: this.simTime,
       activeCheckpointId: this.activeCheckpointId,
+      visitedCheckpointIds: this.visitedCheckpointIds,
       finished: this.finished,
       timerRunning: this.timerRunning,
       showDebug: this.showDebug,
       showMinimap: !this.inTitleScreen,
       compactMobile: this.isTouchDevice,
       maxRopeLength: this.config.maxRopeLength,
+      multiplayerRoomCode: this.roomClient.room?.code ?? null,
+      multiplayerMapBadge: this.roomClient.inRoom ? t('hudMpMapBadge') : null,
+      allowGrenades: this.isGrenadeAllowed(),
+      finishLockLabel: finishLock.badgeText,
     });
 
     if (this.inTitleScreen) return;

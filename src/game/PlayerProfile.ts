@@ -18,11 +18,17 @@ const EXTRA_ROOM_HEADBAND_COLORS: HeadbandColorPreset[] = [
   { hex: '#F97316', darkHex: '#C2410C', name: '落日橙' },
 ];
 
+export const ALL_HEADBAND_COLORS: HeadbandColorPreset[] = [
+  ...HEADBAND_COLORS,
+  ...EXTRA_ROOM_HEADBAND_COLORS,
+];
+
 export interface PlayerProfileData {
   playerId: string;
   nickname: string;
   colorHex: string;
   hasCustomNickname: boolean;
+  onboarded: boolean;
 }
 
 const PROFILE_STORAGE_KEY = 'mochi_rope_profile_v1';
@@ -82,6 +88,7 @@ export class PlayerProfile {
               nickname: cleanNicknameInput(parsed.nickname || '') || generateDefaultNickname(),
               colorHex: preset.hex,
               hasCustomNickname: Boolean(parsed.hasCustomNickname),
+              onboarded: Boolean(parsed.onboarded),
             };
           }
         }
@@ -95,6 +102,7 @@ export class PlayerProfile {
       nickname: generateDefaultNickname(),
       colorHex: HEADBAND_COLORS[0].hex,
       hasCustomNickname: false,
+      onboarded: false,
     };
     this.save(fresh);
     return fresh;
@@ -128,6 +136,19 @@ export class PlayerProfile {
 
   get hasCustomNickname(): boolean {
     return this.data.hasCustomNickname;
+  }
+
+  get hasCompletedOnboarding(): boolean {
+    return this.data.onboarded;
+  }
+
+  markOnboarded(): void {
+    if (!this.data.onboarded) {
+      this.save({
+        ...this.data,
+        onboarded: true,
+      });
+    }
   }
 
   get snapshot(): PlayerProfileData {

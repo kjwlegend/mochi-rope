@@ -379,6 +379,7 @@
             <path d="M26 4H8L2 1M12 4L7 7" stroke="rgba(255,228,142,0.5)" stroke-width="1.2" stroke-linecap="round"/>
           </svg>
         </div>
+        <div id="hud-mp-track-bar" class="hud-mp-track-bar hidden"></div>
       </div>
 
       <!-- Kinetic Angled Split Delta Banner (drops beneath broadcast clock) -->
@@ -390,11 +391,14 @@
 
       <!-- Top-Right: Whisper-Quiet Borderless Key Prompts (ZERO toolbar buttons; fades while racing) -->
       <div id="hud-top-right" class="hud-corner-keys">
-        <button id="btn-rooms" class="ghost-key-link" data-i18n-title="pauseRooms" title="实时联机房间"><em id="cap-hud-rooms" class="key-glyph">P</em> <span id="btn-rooms-label">房间</span></button>
-        <button id="btn-leaderboard" class="ghost-key-link" data-i18n-title="lbTitle" title="赛道排行榜"><em id="cap-hud-lb" class="key-glyph">K</em> <span data-i18n="hudLeaderboard">榜单</span></button>
-        <button id="btn-courses" class="ghost-key-link" data-i18n-title="courseModalTitle" title="赛道大厅"><em id="cap-hud-courses" class="key-glyph">L</em> <span data-i18n="hudCourses">赛道</span></button>
-        <button id="btn-reset" class="ghost-key-link" data-i18n-title="pauseRestart" title="重新开始"><em id="cap-hud-reset" class="key-glyph">R</em> <span data-i18n="hudReset">重开</span></button>
-        <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
+        <button id="btn-rooms" class="ghost-key-link" data-i18n-title="pauseRooms" title="实时联机房间"><span class="room-live-dot" aria-hidden="true"></span><em id="cap-hud-rooms" class="key-glyph">P</em> <span id="btn-rooms-label">房间</span></button>
+        <span class="hud-key-divider" aria-hidden="true"></span>
+        <div class="hud-corner-utility-group">
+          <button id="btn-leaderboard" class="ghost-key-link" data-i18n-title="lbTitle" title="赛道排行榜"><em id="cap-hud-lb" class="key-glyph">K</em> <span data-i18n="hudLeaderboard">榜单</span></button>
+          <button id="btn-courses" class="ghost-key-link" data-i18n-title="courseModalTitle" title="赛道大厅"><em id="cap-hud-courses" class="key-glyph">L</em> <span data-i18n="hudCourses">赛道</span></button>
+          <button id="btn-reset" class="ghost-key-link" data-i18n-title="pauseRestart" title="重新开始"><em id="cap-hud-reset" class="key-glyph">R</em> <span data-i18n="hudReset">重开</span></button>
+          <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
+        </div>
       </div>
 
       <!-- Synchronized Multiplayer 3-2-1-GO Countdown Banner -->
@@ -512,6 +516,10 @@
            ========================================================= -->
       <div id="pause-modal" class="pause-curtain-backdrop hidden">
         <div class="pause-curtain-panel">
+          <button id="btn-pause-touch-back" type="button" class="ghost-key-link gallery-close pause-touch-back touch-only-item">
+            <span class="back-chevron" aria-hidden="true">‹</span>
+            <span data-i18n="btnBack">返回</span>
+          </button>
           <div class="pause-col-main">
             <div class="pause-kicker" id="pause-course-name">01 · 绿野拱廊</div>
             <h2 class="pause-heading" data-i18n="pauseHeading">暂停</h2>
@@ -630,7 +638,7 @@
               <h2 data-i18n="courseModalTitle">赛道大厅</h2>
             </div>
             <div id="course-medal-summary" class="gallery-summary"></div>
-            <button id="btn-course-close" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+            <button id="btn-course-close" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
           </header>
 
           <div id="course-grid" class="gallery-grid"></div>
@@ -664,7 +672,7 @@
             </div>
             <div class="lb-header-actions">
               <button id="btn-lb-refresh" type="button" class="ghost-key-link" data-i18n="lbRefresh">刷新榜单</button>
-              <button id="btn-lb-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+              <button id="btn-lb-close" type="button" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
             </div>
           </header>
 
@@ -715,7 +723,7 @@
                 <span id="room-status-pill" class="lb-status-pill online">● 实时服已连接</span>
               </div>
             </div>
-            <button id="btn-room-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+            <button id="btn-room-close" type="button" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
           </header>
 
           <!-- View A: Room Browser (Not in a room yet) -->
@@ -751,40 +759,102 @@
             <div id="room-public-list" class="room-public-list"></div>
           </div>
 
-          <!-- View B: Inside Active Room (Staging / Podium) -->
+          <!-- View B: Inside Active Room (2-Column Widescreen Command Deck) -->
           <div id="room-active-view" class="room-view-stack hidden">
             <div class="room-hero-banner">
               <div class="room-code-block">
-                <span class="room-code-label">ROOM CODE</span>
-                <span id="room-active-code" class="room-code-big mono">7K3P</span>
+                <div class="room-code-stack">
+                  <span class="room-code-label">ROOM CODE</span>
+                  <span id="room-active-code" class="room-code-big mono">7K3P</span>
+                </div>
                 <span id="room-active-phase" class="room-phase-badge phase-lobby">备战大厅</span>
               </div>
               <div class="room-hero-btns">
-                <button id="btn-room-copy-link" type="button" class="lb-challenge-btn" data-i18n="roomCopyLink">复制邀请链接</button>
-                <button id="btn-room-leave" type="button" class="steam-btn-ghost room-leave-btn" data-i18n="roomLeave">离开房间</button>
+                <button id="btn-room-copy-link" type="button" class="lb-challenge-btn room-copy-btn">复制邀请链接</button>
+                <button id="btn-room-leave" type="button" class="steam-btn-ghost room-leave-btn">离开房间</button>
               </div>
             </div>
 
-            <div class="room-config-block">
-              <div class="room-config-row">
-                <span class="lb-profile-label" data-i18n="roomStageLabel">竞速赛道</span>
-                <div id="room-course-pills" class="room-course-pills"></div>
-              </div>
-              <div class="room-config-row">
-                <span class="lb-profile-label" data-i18n="roomRuleLabel">爆破规则</span>
-                <button id="btn-room-grenades" type="button" class="room-grenade-toggle active">
-                  <span class="room-grenade-dot"></span>
-                  <span id="room-grenades-val">已开启 · 手雷弹坑与击退全场同步</span>
-                </button>
-              </div>
-            </div>
+            <div class="room-active-grid">
+              <!-- Left Column: Visual Map Showcase + Tactile Rule Switchboard -->
+              <div class="room-stage-col">
+                <div class="room-section-head">
+                  <span class="pause-section-label" data-i18n="roomStageLabel">竞速赛道</span>
+                  <span id="room-stage-hint" class="room-section-hint">点击下方地图缩略图切换对战赛道</span>
+                </div>
 
-            <div id="room-roster-title" class="pause-section-label">房内飞索手 (1/8)</div>
-            <div id="room-roster-body" class="room-roster-body"></div>
+                <!-- Selected Map Panoramic Hero Card -->
+                <div id="room-stage-hero" class="room-stage-hero"></div>
 
-            <div class="room-active-footer">
-              <button id="btn-room-primary" type="button" class="steam-btn-primary">开始 3-2-1 同步竞速</button>
-              <button id="btn-room-secondary" type="button" class="steam-btn-ghost">先去赛道自由热身</button>
+                <!-- Visual Mini-Map Thumbnail Selector Grid -->
+                <div id="room-course-pills" class="room-map-grid"></div>
+
+                <!-- Tactile 3-Rule Enable / Pause Switchboard -->
+                <div class="room-rule-section">
+                  <div class="room-section-head">
+                    <span class="pause-section-label" data-i18n="roomRulesLabel">对战规则激活</span>
+                    <span id="room-rule-hint" class="room-section-hint">点击启用或暂停</span>
+                  </div>
+                  <div class="room-rules-stack">
+                    <button id="btn-room-grenades" type="button" class="room-rule-card rule-theme-blast active">
+                      <span id="room-grenades-ico" class="room-rule-icon"></span>
+                      <div class="room-rule-copy">
+                        <div class="room-rule-title-row">
+                          <span class="room-rule-name" data-i18n="roomRuleBlastTitle">共享手雷爆破</span>
+                          <span id="room-grenades-state" class="room-rule-state-pill">已启用</span>
+                        </div>
+                        <span id="room-grenades-val" class="room-rule-desc">手雷弹坑与冲击波击退全场实时同步</span>
+                      </div>
+                      <span class="room-rule-switch" aria-hidden="true">
+                        <span class="room-rule-thumb"></span>
+                      </span>
+                    </button>
+
+                    <button id="btn-room-stars" type="button" class="room-rule-card rule-theme-stars paused">
+                      <span id="room-stars-ico" class="room-rule-icon"></span>
+                      <div class="room-rule-copy">
+                        <div class="room-rule-title-row">
+                          <span class="room-rule-name" data-i18n="roomRuleStarsTitle">全星收集完赛</span>
+                          <span id="room-stars-state" class="room-rule-state-pill">已暂停</span>
+                        </div>
+                        <span id="room-stars-val" class="room-rule-desc">未激活 · 星星仅作加分，可直接冲线</span>
+                      </div>
+                      <span class="room-rule-switch" aria-hidden="true">
+                        <span class="room-rule-thumb"></span>
+                      </span>
+                    </button>
+
+                    <button id="btn-room-checkpoints" type="button" class="room-rule-card rule-theme-cp paused">
+                      <span id="room-cp-ico" class="room-rule-icon"></span>
+                      <div class="room-rule-copy">
+                        <div class="room-rule-title-row">
+                          <span class="room-rule-name" data-i18n="roomRuleCheckpointsTitle">全打卡点必经</span>
+                          <span id="room-cp-state" class="room-rule-state-pill">已暂停</span>
+                        </div>
+                        <span id="room-cp-val" class="room-rule-desc">未激活 · 允许极限绕飞或跳过打卡点</span>
+                      </div>
+                      <span class="room-rule-switch" aria-hidden="true">
+                        <span class="room-rule-thumb"></span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Column: Visual Mochi Squad Stage, Roster & Launch Dock -->
+              <div class="room-roster-col">
+                <div class="room-section-head">
+                  <span id="room-roster-title" class="pause-section-label">房内飞索手 (1/8)</span>
+                  <span id="room-ready-summary" class="room-ready-pill">1/1 已准备</span>
+                </div>
+                <div id="room-mochi-stage" class="room-mochi-stage"></div>
+                <div id="room-roster-body" class="room-roster-body"></div>
+
+                <div class="room-active-footer">
+                  <button id="btn-room-primary" type="button" class="steam-btn-primary">开始 3-2-1 同步竞速</button>
+                  <button id="btn-room-secondary" type="button" class="steam-btn-ghost">先去赛道自由热身</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -798,7 +868,7 @@
               <span class="gallery-kicker" data-i18n="pngKicker">CUSTOM STAGE EDITOR</span>
               <h2 id="png-modal-title" data-i18n="pngDefaultTitle">导入自定义 PNG 地图</h2>
             </div>
-            <button id="btn-png-cancel" class="ghost-key-link"><em class="key-glyph">ESC</em> <span data-i18n="btnCancel">取消</span></button>
+            <button id="btn-png-cancel" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnCancel">取消</span></button>
           </div>
 
           <div class="png-toolbar">
@@ -901,7 +971,7 @@
             </div>
             <div class="lb-header-actions">
               <button id="btn-kb-reset" type="button" class="ghost-key-link" data-i18n="kbReset">恢复默认</button>
-              <button id="btn-kb-close" type="button" class="ghost-key-link gallery-close"><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+              <button id="btn-kb-close" type="button" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
             </div>
           </header>
 
@@ -923,6 +993,144 @@
               <div class="pause-section-label" data-i18n="kbGroupRace">竞速与界面快捷键</div>
               <div id="kb-race-list" class="kb-list"></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           CUTE MOCHI FIRST-OPEN WELCOME & PROFILE CUSTOMIZATION STUDIO
+           ========================================================= -->
+      <div id="profile-setup-modal" class="setup-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+        <div class="setup-card">
+          <button id="btn-setup-close" type="button" class="setup-close-btn hidden" aria-label="Close">×</button>
+
+          <div class="setup-header">
+            <span class="setup-kicker" data-i18n="setupKicker">WELCOME · MOCHI NINJA STUDIO</span>
+            <h2 id="setup-modal-title" class="setup-title" data-i18n="setupTitle">认识你的飞索团子</h2>
+            <p class="setup-subtitle" data-i18n="setupSubtitle">取一个响亮的昵称、挑一条喜欢的头带配色，免登录即可冲榜与实时联机</p>
+          </div>
+
+          <!-- Interactive Squishy Mochi Stage -->
+          <div id="setup-mochi-stage" class="setup-mochi-stage" style="--mochi-color:#E11D48;--mochi-dark:#9F1239">
+            <div id="setup-speech-bubble" class="setup-speech-bubble">嗨！点我一下试试，帮我取个名字吧～</div>
+
+            <div class="setup-nameplate-preview">
+              <span id="setup-preview-dot" class="setup-preview-dot"></span>
+              <span id="setup-preview-name" class="setup-preview-name">飞索团子</span>
+            </div>
+
+            <button id="btn-setup-mochi-poke" type="button" class="setup-mochi-actor" aria-label="Poke Mochi">
+              <div class="setup-mochi-aura" aria-hidden="true"></div>
+              <svg class="setup-mochi-svg" width="166" height="156" viewBox="0 0 210 196" fill="none" aria-hidden="true">
+                <defs>
+                  <radialGradient id="sm_body" cx="38%" cy="28%" r="72%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="48%" stop-color="#FFF2E4"/>
+                    <stop offset="82%" stop-color="#FBCBB8"/>
+                    <stop offset="100%" stop-color="#E69E8C"/>
+                  </radialGradient>
+                  <linearGradient id="sm_steel" x1="88" y1="84" x2="122" y2="108" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="55%" stop-color="#E2E8F0"/>
+                    <stop offset="100%" stop-color="#94A3B8"/>
+                  </linearGradient>
+                </defs>
+
+                <!-- Orbiting Sparkles -->
+                <path class="setup-glint g1" d="M36 42L38.6 34L41.2 42L49 44.6L41.2 47.2L38.6 55L36 47.2L28 44.6L36 42Z" fill="#FFE885"/>
+                <path class="setup-glint g2" d="M174 52L176 46L178 52L184 54L178 56L176 62L174 56L168 54L174 52Z" fill="#4EE3FF"/>
+                <circle class="setup-glint g3" cx="164" cy="128" r="3" fill="#FFE066" opacity="0.85"/>
+
+                <!-- Soft Ground Shadow -->
+                <ellipse class="setup-mochi-shadow" cx="106" cy="176" rx="52" ry="10" fill="rgba(2, 6, 16, 0.56)"/>
+
+                <!-- Animated Squishy Mochi Group -->
+                <g class="setup-mochi-body-group">
+                  <!-- Fluttering Twin Ninja Headband Tails -->
+                  <g class="setup-mochi-tails">
+                    <path class="setup-tail-dark" d="M56 96C34 86 16 92 6 108C23 111 40 107 58 103Z" fill="var(--mochi-dark)" stroke="#230E18" stroke-width="2.2" stroke-linejoin="round"/>
+                    <path class="setup-tail-main" d="M55 103C36 110 22 124 18 140C35 134 50 124 62 113Z" fill="var(--mochi-color)" stroke="#230E18" stroke-width="2.2" stroke-linejoin="round"/>
+                    <path d="M51 99C35 95 23 98 14 106" stroke="rgba(255,255,255,0.42)" stroke-width="1.6" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- Plump Glossy Mochi Body -->
+                  <path d="M48 118C48 76 72 56 106 56C140 56 164 76 164 118C164 150 142 167 106 167C70 167 48 150 48 118Z"
+                    fill="url(#sm_body)" stroke="#23101B" stroke-width="3.6" stroke-linejoin="round"/>
+                  <!-- Glossy Highlight -->
+                  <ellipse cx="84" cy="76" rx="20" ry="7.5" transform="rotate(-16 84 76)" fill="#FFFFFF" opacity="0.85"/>
+                  <path d="M68 156C88 164 124 164 144 155" stroke="#FFF6EA" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+
+                  <!-- Dynamic Colored Ninja Headband -->
+                  <path d="M49 95C72 84 140 84 163 95V110C140 100 72 100 49 110V95Z"
+                    fill="var(--mochi-color)" stroke="#23101B" stroke-width="2.6" stroke-linejoin="round"/>
+                  <path d="M58 98C82 90 130 90 154 98" stroke="rgba(255,255,255,0.45)" stroke-width="1.6" stroke-linecap="round"/>
+                  <!-- Forehead Steel Crest -->
+                  <rect x="88" y="85.5" width="36" height="18.5" rx="5" fill="url(#sm_steel)" stroke="#1E293B" stroke-width="2.2"/>
+                  <circle cx="94" cy="94.8" r="1.5" fill="#64748B"/>
+                  <circle cx="118" cy="94.8" r="1.5" fill="#64748B"/>
+                  <path d="M101 98.5L110.5 91M110.5 91H105M110.5 91V96.2" stroke="var(--mochi-color)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+                  <!-- Normal Sparkling Blinking Eyes -->
+                  <g class="setup-eyes-normal">
+                    <ellipse cx="87" cy="126" rx="6.2" ry="7.8" fill="#1F101A"/>
+                    <ellipse cx="125" cy="126" rx="6.2" ry="7.8" fill="#1F101A"/>
+                    <circle cx="89.6" cy="122.8" r="2.5" fill="#FFFFFF"/>
+                    <circle cx="127.6" cy="122.8" r="2.5" fill="#FFFFFF"/>
+                    <circle cx="85.2" cy="129.2" r="1.2" fill="#FFFFFF" opacity="0.72"/>
+                    <circle cx="123.2" cy="129.2" r="1.2" fill="#FFFFFF" opacity="0.72"/>
+                    <path d="M99 136C103 141 109 141 113 136" stroke="#3A1B2C" stroke-width="2.6" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- Happy Joyful Eyes (^ ^) on Color Change / Poke -->
+                  <g class="setup-eyes-happy">
+                    <path d="M79 127C82 119.5 92 119.5 95 127" stroke="#1F101A" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M117 127C120 119.5 130 119.5 133 127" stroke="#1F101A" stroke-width="3.2" stroke-linecap="round"/>
+                    <path d="M97.5 135C102 143 110 143 114.5 135" stroke="#3A1B2C" stroke-width="2.8" stroke-linecap="round" fill="rgba(255, 118, 146, 0.45)"/>
+                  </g>
+
+                  <!-- Rosy Mochi Cheeks -->
+                  <ellipse cx="70" cy="135" rx="8.8" ry="4.6" fill="#FF6B93" opacity="0.62"/>
+                  <ellipse cx="142" cy="135" rx="8.8" ry="4.6" fill="#FF6B93" opacity="0.62"/>
+                </g>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Form Controls: Nickname + 8-Color Headband Palette -->
+          <div class="setup-form">
+            <div class="setup-field">
+              <label for="setup-nick-input" class="setup-field-label" data-i18n="setupNickLabel">团子昵称</label>
+              <div class="setup-nick-row">
+                <input
+                  id="setup-nick-input"
+                  class="setup-nick-input"
+                  type="text"
+                  maxlength="16"
+                  autocomplete="off"
+                  data-i18n-placeholder="setupNickPlaceholder"
+                  placeholder="输入你的专属昵称..."
+                />
+                <button
+                  id="btn-setup-random"
+                  type="button"
+                  class="setup-random-btn"
+                  data-i18n-title="setupRandomTip"
+                  title="随机一个可爱昵称"
+                ></button>
+              </div>
+            </div>
+
+            <div class="setup-field">
+              <div class="setup-color-head">
+                <span class="setup-field-label" data-i18n="setupColorLabel">忍者头带配色</span>
+                <span id="setup-color-name" class="setup-color-name">绯红</span>
+              </div>
+              <div id="setup-color-swatches" class="setup-color-swatches" role="radiogroup"></div>
+            </div>
+
+            <button id="btn-setup-save" type="button" class="steam-btn-primary setup-save-btn">
+              <span id="setup-save-label" data-i18n="setupBtnSaveStart">保存并出发</span>
+            </button>
           </div>
         </div>
       </div>

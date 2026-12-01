@@ -9,12 +9,14 @@ export interface WsConnection {
   readonly id: string;
   readonly isOpen: boolean;
   sendJson: (payload: unknown) => void;
+  sendBinary: (payload: Uint8Array | Buffer) => void;
   close: (code?: number) => void;
 }
 
 export interface WsServerHandlers {
   onConnect: (conn: WsConnection) => void;
   onMessage: (conn: WsConnection, text: string) => void;
+  onBinary?: (conn: WsConnection, data: Buffer) => void;
   onClose: (conn: WsConnection) => void;
 }
 
@@ -97,6 +99,14 @@ export function attachWsServer(
       .update(key + WS_GUID)
       .digest('base64');
 
+    // Disable Nagle's algorithm so small real-time state frames flush immediately without 40ms stalls
+    const tcpSocket = socket as Duplex & {
+      setNoDelay?: (noDelay?: boolean) => unknown;
+      setKeepAlive?: (enable?: boolean, initialDelay?: number) => unknown;
+    };
+    tcpSocket.setNoDelay?.(true);
+    tcpSocket.setKeepAlive?.(true, 15_000);
+
     socket.write(
       [
         'HTTP/1.1 101 Switching Protocols',
@@ -142,6 +152,18 @@ export function attachWsServer(
         try {
           const data = Buffer.from(JSON.stringify(payload), 'utf8');
           socket.write(encodeWsFrame(0x1, data));
+        } catch {
+          socket.destroy();
+          notifyClose();
+        }
+      },
+      sendBinary(payload: Uint8Array | Buffer) {
+        if (!open || socket.destroyed || !socket.writable) return;
+        try {
+          const buf = Buffer.isBuffer(payload)
+            ? payload
+            : Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
+          socket.write(encodeWsFrame(0x2, buf));
         } catch {
           socket.destroy();
           notifyClose();
@@ -231,6 +253,8 @@ export function attachWsServer(
           if (fin) {
             if (opcode === 0x1) {
               handlers.onMessage(conn, payload.toString('utf8'));
+            } else if (opcode === 0x2) {
+              handlers.onBinary?.(conn, payload);
             }
           } else {
             fragOpcode = opcode;
@@ -250,6 +274,8 @@ export function attachWsServer(
             fragOpcode = 0;
             if (doneOp === 0x1) {
               handlers.onMessage(conn, full.toString('utf8'));
+            } else if (doneOp === 0x2) {
+              handlers.onBinary?.(conn, full);
             }
           }
         }

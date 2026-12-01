@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
+import {
+  PKT_PLAYER_STATE,
+  decodePlayerStateBinary,
+  encodeWorldBatchBinary,
+} from '../shared/netCodec.ts';
+import type { BinaryPlayerState, WireRopeState } from '../shared/netCodec.ts';
 import { sanitizeColorHex, sanitizeNickname } from './leaderboardStore.ts';
+import { LagCompensator } from './combatAuthority.ts';
 import type { WsConnection } from './wsServer.ts';
 
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'finished';
 
 export interface RoomCraterEvent {
   id: string;
+  seq?: number;
   ownerId: string;
   x: number;
   y: number;
@@ -14,6 +22,7 @@ export interface RoomCraterEvent {
 
 export interface RoomPlayerSnapshot {
   playerId: string;
+  netSlot: number;
   nickname: string;
   colorHex: string;
   ready: boolean;
@@ -31,6 +40,8 @@ export interface RoomSnapshot {
   code: string;
   courseId: string;
   allowGrenades: boolean;
+  requireAllStars: boolean;
+  requireAllCheckpoints: boolean;
   phase: RoomPhase;
   hostPlayerId: string;
   maxPlayers: number;
@@ -44,6 +55,8 @@ export interface PublicRoomSummary {
   code: string;
   courseId: string;
   allowGrenades: boolean;
+  requireAllStars: boolean;
+  requireAllCheckpoints: boolean;
   phase: RoomPhase;
   playerCount: number;
   maxPlayers: number;
@@ -53,6 +66,7 @@ export interface PublicRoomSummary {
 interface InternalPlayer {
   conn: WsConnection;
   playerId: string;
+  netSlot: number;
   nickname: string;
   colorHex: string;
   ready: boolean;
@@ -63,12 +77,18 @@ interface InternalPlayer {
   place: number | null;
   stars: number;
   falls: number;
+  binaryCapable: boolean;
+  p2pPeerIds: Set<string>;
+  latestState: BinaryPlayerState | null;
+  stateDirty: boolean;
 }
 
 interface InternalRoom {
   code: string;
   courseId: string;
   allowGrenades: boolean;
+  requireAllStars: boolean;
+  requireAllCheckpoints: boolean;
   phase: RoomPhase;
   hostPlayerId: string;
   maxPlayers: number;
@@ -76,6 +96,11 @@ interface InternalRoom {
   raceStartAtMs: number | null;
   players: Map<string, InternalPlayer>; // keyed by conn.id
   craters: RoomCraterEvent[];
+  craterSeq: number;
+  nextNetSlot: number;
+  serverTick: number;
+  lagCompensator: LagCompensator;
+  tickTimer: ReturnType<typeof setInterval> | null;
   countdownTimer: ReturnType<typeof setTimeout> | null;
   finishTimeoutTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -84,6 +109,8 @@ const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS_PER_ROOM = 8;
 const MAX_CRATERS_PER_RACE = 180;
 const COUNTDOWN_MS = 3200;
+const ROOM_BROADCAST_TICK_MS = 33; // 30Hz fixed-tick batched binary snapshots
+const MAX_RTC_SIGNAL_BYTES = 16_384;
 const SAFE_COURSE_RE = /^[a-zA-Z0-9_-]{1,48}$/;
 
 // 8 high-contrast Ninja Headband colors so every Mochi in a room (up to 8 players) is instantly distinct!
@@ -132,7 +159,7 @@ function makeRoomCode(existing: Set<string>): string {
  * Authoritative Real-Time Multiplayer Room Coordinator:
  * - Room codes, public room list, Host controls (course + shared-grenade toggle)
  * - Synchronized 3-2-1-GO countdown across all connected clients
- * - Low-latency 25Hz player state relay (positions, velocity, rolling, braided rope anchors)
+ * - Low-latency 30Hz player state relay (positions, velocity, rolling, braided rope anchors, sender clock)
  * - Shared Grenade throws & Shared Terrain Crater broadcast (classic chaotic Worms fun!)
  * - Authoritative finish placement & live standings
  */
@@ -155,6 +182,8 @@ export class RoomManager {
         code: room.code,
         courseId: room.courseId,
         allowGrenades: room.allowGrenades,
+        requireAllStars: room.requireAllStars,
+        requireAllCheckpoints: room.requireAllCheckpoints,
         phase: room.phase,
         playerCount: room.players.size,
         maxPlayers: room.maxPlayers,
@@ -169,6 +198,7 @@ export class RoomManager {
     for (const p of room.players.values()) {
       players.push({
         playerId: p.playerId,
+        netSlot: p.netSlot,
         nickname: p.nickname,
         colorHex: p.colorHex,
         ready: p.ready,
@@ -186,6 +216,8 @@ export class RoomManager {
       code: room.code,
       courseId: room.courseId,
       allowGrenades: room.allowGrenades,
+      requireAllStars: room.requireAllStars,
+      requireAllCheckpoints: room.requireAllCheckpoints,
       phase: room.phase,
       hostPlayerId: room.hostPlayerId,
       maxPlayers: room.maxPlayers,
@@ -222,6 +254,122 @@ export class RoomManager {
     }
   }
 
+  private stopRoomTick(room: InternalRoom): void {
+    if (room.tickTimer) {
+      clearInterval(room.tickTimer);
+      room.tickTimer = null;
+    }
+  }
+
+  private ensureRoomTick(room: InternalRoom): void {
+    if (room.tickTimer) return;
+    room.tickTimer = setInterval(() => {
+      this.flushRoomStateTick(room);
+    }, ROOM_BROADCAST_TICK_MS);
+    room.tickTimer.unref?.();
+  }
+
+  /**
+   * 30Hz Fixed-Tick Batched World Snapshot Broadcast:
+   * - Packs all dirty player states into ONE compact binary frame per binary-capable recipient
+   * - Automatically suppresses server WS relay between peer pairs with a mutually confirmed P2P UDP link
+   */
+  private flushRoomStateTick(room: InternalRoom): void {
+    if (room.players.size <= 1) return;
+
+    const dirtyPlayers: InternalPlayer[] = [];
+    for (const p of room.players.values()) {
+      if (p.stateDirty && p.latestState) {
+        dirtyPlayers.push(p);
+      }
+    }
+    if (dirtyPlayers.length === 0) return;
+
+    room.serverTick = (room.serverTick + 1) >>> 0;
+    const nowMs = Date.now();
+
+    for (const target of room.players.values()) {
+      if (!target.conn.isOpen) continue;
+
+      const batch: BinaryPlayerState[] = [];
+      for (const src of dirtyPlayers) {
+        if (src.conn.id === target.conn.id || !src.latestState) continue;
+        // Skip WS relay only when BOTH peers confirm an open direct WebRTC UDP DataChannel
+        if (src.p2pPeerIds.has(target.playerId) && target.p2pPeerIds.has(src.playerId)) {
+          continue;
+        }
+        batch.push(src.latestState);
+      }
+      if (batch.length === 0) continue;
+
+      if (target.binaryCapable) {
+        target.conn.sendBinary(encodeWorldBatchBinary(room.serverTick, batch));
+      } else {
+        for (const st of batch) {
+          const srcPlayer = this.findPlayerBySlot(room, st.slot);
+          if (!srcPlayer) continue;
+          target.conn.sendJson({
+            type: 'remote_state',
+            playerId: srcPlayer.playerId,
+            x: st.x,
+            y: st.y,
+            vx: st.vx,
+            vy: st.vy,
+            f: st.facing,
+            r: st.isRolling ? 1 : 0,
+            a: st.spinAngle,
+            cp: st.checkpointId,
+            prog: st.progress,
+            rs: st.ropeState,
+            p: st.points.length >= 2 ? st.points : undefined,
+            ct: st.ct,
+            ts: nowMs,
+          });
+        }
+      }
+    }
+
+    for (const src of dirtyPlayers) {
+      src.stateDirty = false;
+    }
+  }
+
+  private findPlayerBySlot(room: InternalRoom, slot: number): InternalPlayer | undefined {
+    for (const p of room.players.values()) {
+      if (p.netSlot === slot) return p;
+    }
+    return undefined;
+  }
+
+  private allocateNetSlot(room: InternalRoom): number {
+    const used = new Set<number>();
+    for (const p of room.players.values()) {
+      used.add(p.netSlot);
+    }
+    for (let i = 0; i < 254; i++) {
+      const cand = (room.nextNetSlot + i) % 254;
+      if (!used.has(cand)) {
+        room.nextNetSlot = (cand + 1) % 254;
+        return cand;
+      }
+    }
+    return 254;
+  }
+
+  getLagCompensator(roomCode: string): LagCompensator | null {
+    return this.rooms.get(roomCode.trim().toUpperCase())?.lagCompensator ?? null;
+  }
+
+  dispose(): void {
+    for (const room of this.rooms.values()) {
+      this.clearTimers(room);
+      this.stopRoomTick(room);
+    }
+    this.rooms.clear();
+    this.connToRoomCode.clear();
+    this.connToPlayerId.clear();
+  }
+
   handleDisconnect(conn: WsConnection): void {
     this.leaveCurrentRoom(conn);
   }
@@ -239,8 +387,16 @@ export class RoomManager {
 
     if (room.players.size === 0) {
       this.clearTimers(room);
+      this.stopRoomTick(room);
       this.rooms.delete(code);
       return;
+    }
+
+    if (leaving) {
+      room.lagCompensator.removePlayer(leaving.playerId);
+      for (const remaining of room.players.values()) {
+        remaining.p2pPeerIds.delete(leaving.playerId);
+      }
     }
 
     // Reassign host cleanly if host left
@@ -324,6 +480,18 @@ export class RoomManager {
         this.onPlayerState(conn, msg);
         return;
 
+      case 'net_caps':
+        this.onNetCaps(conn, msg);
+        return;
+
+      case 'rtc_signal':
+        this.onRtcSignal(conn, msg);
+        return;
+
+      case 'p2p_peers':
+        this.onP2PPeers(conn, msg);
+        return;
+
       case 'grenade_throw':
         this.onGrenadeThrow(conn, msg);
         return;
@@ -336,6 +504,37 @@ export class RoomManager {
         this.onPlayerFinish(conn, msg);
         return;
     }
+  }
+
+  handleBinaryMessage(conn: WsConnection, data: Buffer): void {
+    if (data.byteLength < 2) return;
+    if (data[0] !== PKT_PLAYER_STATE) return;
+
+    const found = this.getRoomForConn(conn);
+    if (!found) return;
+    const { room, player } = found;
+
+    const decoded = decodePlayerStateBinary(data);
+    if (!decoded) return;
+
+    // Enforce authoritative player slot so no client can spoof another player's state
+    decoded.slot = player.netSlot;
+    player.binaryCapable = true;
+    player.checkpointId = Math.max(player.checkpointId, Math.min(32, decoded.checkpointId));
+    player.progress = Math.max(0, Math.min(1, decoded.progress));
+    decoded.checkpointId = player.checkpointId;
+    decoded.progress = player.progress;
+    player.latestState = decoded;
+    player.stateDirty = true;
+    room.lagCompensator.recordPose(
+      player.playerId,
+      Date.now(),
+      decoded.x,
+      decoded.y,
+      decoded.vx,
+      decoded.vy
+    );
+    this.ensureRoomTick(room);
   }
 
   private getRoomForConn(conn: WsConnection): { room: InternalRoom; player: InternalPlayer } | null {
@@ -362,12 +561,16 @@ export class RoomManager {
         ? msg.courseId
         : 'track_01_valley';
     const allowGrenades = msg.allowGrenades !== false; // Default ON for chaotic shared-terrain fun!
+    const requireAllStars = Boolean(msg.requireAllStars);
+    const requireAllCheckpoints = Boolean(msg.requireAllCheckpoints);
 
     const code = makeRoomCode(new Set(this.rooms.keys()));
     const room: InternalRoom = {
       code,
       courseId,
       allowGrenades,
+      requireAllStars,
+      requireAllCheckpoints,
       phase: 'lobby',
       hostPlayerId: playerId,
       maxPlayers: MAX_PLAYERS_PER_ROOM,
@@ -375,6 +578,11 @@ export class RoomManager {
       raceStartAtMs: null,
       players: new Map(),
       craters: [],
+      craterSeq: 0,
+      nextNetSlot: 1,
+      serverTick: 0,
+      lagCompensator: new LagCompensator(),
+      tickTimer: null,
       countdownTimer: null,
       finishTimeoutTimer: null,
     };
@@ -382,6 +590,7 @@ export class RoomManager {
     room.players.set(conn.id, {
       conn,
       playerId,
+      netSlot: 0,
       nickname,
       colorHex,
       ready: true,
@@ -392,11 +601,16 @@ export class RoomManager {
       place: null,
       stars: 0,
       falls: 0,
+      binaryCapable: Boolean(msg.binary),
+      p2pPeerIds: new Set(),
+      latestState: null,
+      stateDirty: false,
     });
 
     this.rooms.set(code, room);
     this.connToRoomCode.set(conn.id, code);
     this.connToPlayerId.set(conn.id, playerId);
+    this.ensureRoomTick(room);
 
     this.broadcastRoomState(room);
   }
@@ -436,9 +650,11 @@ export class RoomManager {
     const preferredColor = sanitizeColorHex(msg.colorHex);
     const colorHex = pickDistinctRoomColor(room, preferredColor, conn.id);
 
+    const netSlot = room.players.get(conn.id)?.netSlot ?? this.allocateNetSlot(room);
     room.players.set(conn.id, {
       conn,
       playerId,
+      netSlot,
       nickname,
       colorHex,
       ready: false,
@@ -449,13 +665,23 @@ export class RoomManager {
       place: null,
       stars: 0,
       falls: 0,
+      binaryCapable: Boolean(msg.binary),
+      p2pPeerIds: new Set(),
+      latestState: null,
+      stateDirty: false,
     });
 
     this.connToRoomCode.set(conn.id, room.code);
     this.connToPlayerId.set(conn.id, playerId);
+    this.ensureRoomTick(room);
 
-    // Notify newcomer of their assigned session playerId (important for 2-tab same-browser testing!)
-    conn.sendJson({ type: 'joined_room', code: room.code, assignedPlayerId: playerId });
+    // Notify newcomer of their assigned session playerId & compact netSlot
+    conn.sendJson({
+      type: 'joined_room',
+      code: room.code,
+      assignedPlayerId: playerId,
+      netSlot,
+    });
     this.broadcastRoomState(room);
   }
 
@@ -491,8 +717,15 @@ export class RoomManager {
     if (typeof msg.allowGrenades === 'boolean') {
       found.room.allowGrenades = msg.allowGrenades;
     }
+    if (typeof msg.requireAllStars === 'boolean') {
+      found.room.requireAllStars = msg.requireAllStars;
+    }
+    if (typeof msg.requireAllCheckpoints === 'boolean') {
+      found.room.requireAllCheckpoints = msg.requireAllCheckpoints;
+    }
     found.room.phase = 'lobby';
     found.room.craters = [];
+    found.room.craterSeq = 0;
     this.broadcastRoomState(found.room);
   }
 
@@ -510,6 +743,8 @@ export class RoomManager {
     room.countdownStartAtMs = now;
     room.raceStartAtMs = now + COUNTDOWN_MS;
     room.craters = [];
+    room.craterSeq = 0;
+    room.lagCompensator.clear();
 
     for (const p of room.players.values()) {
       p.checkpointId = 0;
@@ -551,7 +786,59 @@ export class RoomManager {
     found.room.countdownStartAtMs = null;
     found.room.raceStartAtMs = null;
     found.room.craters = [];
+    found.room.craterSeq = 0;
     this.broadcastRoomState(found.room);
+  }
+
+  private onNetCaps(conn: WsConnection, msg: Record<string, unknown>): void {
+    const found = this.getRoomForConn(conn);
+    if (!found) return;
+    if (typeof msg.binary === 'boolean') {
+      found.player.binaryCapable = msg.binary;
+    }
+  }
+
+  private onP2PPeers(conn: WsConnection, msg: Record<string, unknown>): void {
+    const found = this.getRoomForConn(conn);
+    if (!found) return;
+    const validIds = new Set<string>();
+    for (const p of found.room.players.values()) {
+      if (p.playerId !== found.player.playerId) {
+        validIds.add(p.playerId);
+      }
+    }
+    const nextSet = new Set<string>();
+    if (Array.isArray(msg.peerIds)) {
+      for (const rawId of msg.peerIds) {
+        if (typeof rawId === 'string' && validIds.has(rawId)) {
+          nextSet.add(rawId);
+        }
+      }
+    }
+    found.player.p2pPeerIds = nextSet;
+  }
+
+  private onRtcSignal(conn: WsConnection, msg: Record<string, unknown>): void {
+    const found = this.getRoomForConn(conn);
+    if (!found) return;
+    const targetPlayerId = typeof msg.targetPlayerId === 'string' ? msg.targetPlayerId : '';
+    if (!targetPlayerId || targetPlayerId === found.player.playerId) return;
+    if (!msg.signal || typeof msg.signal !== 'object') return;
+
+    // Guard against oversized SDP/ICE signaling payloads
+    const serialized = JSON.stringify(msg.signal);
+    if (serialized.length > MAX_RTC_SIGNAL_BYTES) return;
+
+    for (const p of found.room.players.values()) {
+      if (p.playerId === targetPlayerId && p.conn.isOpen) {
+        p.conn.sendJson({
+          type: 'rtc_signal',
+          fromPlayerId: found.player.playerId,
+          signal: msg.signal,
+        });
+        return;
+      }
+    }
   }
 
   private onPlayerState(conn: WsConnection, msg: Record<string, unknown>): void {
@@ -565,39 +852,101 @@ export class RoomManager {
 
     const vx = Number.isFinite(Number(msg.vx)) ? Number(msg.vx) : 0;
     const vy = Number.isFinite(Number(msg.vy)) ? Number(msg.vy) : 0;
-    const f = msg.f === -1 ? -1 : 1;
+    const f: -1 | 1 = msg.f === -1 ? -1 : 1;
     const r = msg.r === 1 ? 1 : 0;
     const a = Number.isFinite(Number(msg.a)) ? Number(msg.a) : 0;
     const cp = Math.max(0, Math.min(32, Math.floor(Number(msg.cp) || 0)));
     const prog = Math.max(0, Math.min(1, Number(msg.prog) || 0));
+    const rawCt = Number(msg.ct);
+    const ct = Number.isFinite(rawCt) && rawCt >= 0 ? Math.round(rawCt) : undefined;
 
     player.checkpointId = Math.max(player.checkpointId, cp);
     player.progress = prog;
 
     let anchors: number[] | undefined;
-    if (Array.isArray(msg.p) && msg.p.length >= 2 && msg.p.length <= 24) {
-      anchors = msg.p.map((n) => Math.round(Number(n) * 10) / 10);
+    if (Array.isArray(msg.p) && msg.p.length >= 2 && msg.p.length <= 24 && msg.p.length % 2 === 0) {
+      const parsed: number[] = [];
+      let allValid = true;
+      for (let i = 0; i < msg.p.length; i++) {
+        const v = Number(msg.p[i]);
+        if (!Number.isFinite(v)) {
+          allValid = false;
+          break;
+        }
+        parsed.push(Math.round(v * 10) / 10);
+      }
+      if (allValid) {
+        anchors = parsed;
+      }
     }
 
-    this.broadcast(
-      room,
-      {
-        type: 'remote_state',
-        playerId: player.playerId,
-        x: Math.round(x * 10) / 10,
-        y: Math.round(y * 10) / 10,
-        vx: Math.round(vx),
-        vy: Math.round(vy),
-        f,
-        r,
-        a: Math.round(a * 100) / 100,
-        cp: player.checkpointId,
-        prog: Math.round(prog * 1000) / 1000,
-        p: anchors,
-        ts: Date.now(),
-      },
-      conn.id
-    );
+    const rawRs = Number(msg.rs);
+    const ropeState: WireRopeState =
+      rawRs === 1 || rawRs === 2 || rawRs === 3
+        ? rawRs
+        : anchors && anchors.length >= 2
+          ? 2
+          : 0;
+
+    const rx = Math.round(x * 10) / 10;
+    const ry = Math.round(y * 10) / 10;
+    const rvx = Math.round(vx);
+    const rvy = Math.round(vy);
+    const ra = Math.round(a * 100) / 100;
+    const rprog = Math.round(prog * 1000) / 1000;
+    const nowMs = Date.now();
+
+    player.latestState = {
+      slot: player.netSlot,
+      ct: ct ?? (nowMs >>> 0),
+      x: rx,
+      y: ry,
+      vx: rvx,
+      vy: rvy,
+      facing: f,
+      isRolling: r === 1,
+      spinAngle: ra,
+      checkpointId: player.checkpointId,
+      progress: rprog,
+      ropeState,
+      points: anchors ?? [],
+    };
+    player.stateDirty = true;
+    room.lagCompensator.recordPose(player.playerId, nowMs, rx, ry, rvx, rvy);
+
+    // Legacy JSON recipients receive immediate remote_state (skipping confirmed P2P pairs);
+    // Binary-capable recipients get batched 30Hz PKT_WORLD_BATCH frames on the room tick.
+    let hasBinaryPeer = false;
+    for (const target of room.players.values()) {
+      if (target.conn.id === conn.id || !target.conn.isOpen) continue;
+      if (player.p2pPeerIds.has(target.playerId) && target.p2pPeerIds.has(player.playerId)) {
+        continue;
+      }
+      if (target.binaryCapable) {
+        hasBinaryPeer = true;
+      } else {
+        target.conn.sendJson({
+          type: 'remote_state',
+          playerId: player.playerId,
+          x: rx,
+          y: ry,
+          vx: rvx,
+          vy: rvy,
+          f,
+          r,
+          a: ra,
+          cp: player.checkpointId,
+          prog: rprog,
+          rs: ropeState,
+          p: anchors,
+          ...(ct !== undefined ? { ct } : {}),
+          ts: nowMs,
+        });
+      }
+    }
+    if (!hasBinaryPeer) {
+      player.stateDirty = false;
+    }
   }
 
   private onGrenadeThrow(conn: WsConnection, msg: Record<string, unknown>): void {
@@ -612,18 +961,26 @@ export class RoomManager {
       return;
     }
 
+    const nowMs = Date.now();
+    const rawFireMs = Number(msg.fireServerMs);
+    const fireServerMs = Number.isFinite(rawFireMs)
+      ? Math.max(nowMs - 400, Math.min(nowMs + 50, Math.round(rawFireMs)))
+      : nowMs;
+
     this.broadcast(
       found.room,
       {
         type: 'remote_grenade_throw',
         ownerId: found.player.playerId,
         nickname: found.player.nickname,
-        id: typeof msg.id === 'string' ? msg.id.slice(0, 32) : `g_${Date.now()}`,
+        id: typeof msg.id === 'string' ? msg.id.slice(0, 32) : `g_${nowMs}`,
         x: Math.round(x * 10) / 10,
         y: Math.round(y * 10) / 10,
         vx: Math.round(vx),
         vy: Math.round(vy),
         fuseSec,
+        fireServerMs,
+        serverNowMs: nowMs,
       },
       conn.id
     );
@@ -637,8 +994,10 @@ export class RoomManager {
     const radius = Math.max(12, Math.min(96, Number(msg.radius) || 44));
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
 
+    found.room.craterSeq++;
     const crater: RoomCraterEvent = {
       id: typeof msg.id === 'string' ? msg.id.slice(0, 32) : `c_${Date.now()}`,
+      seq: found.room.craterSeq,
       ownerId: found.player.playerId,
       x: Math.round(x * 10) / 10,
       y: Math.round(y * 10) / 10,

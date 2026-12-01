@@ -156,7 +156,7 @@ describe('i18n 4-language completeness & integrity', () => {
     expect(tCourseDesc('track_01_valley', 'fallback')).toContain('Sunlit');
     expect(tBiomeLabel('sakura')).toBe('Sakura Shrine');
     expect(tDifficulty('大师')).toBe('MASTER');
-    expect(tBgmTitle('sunny')).toBe('Sunny Mochi');
+    expect(tBgmTitle('flowpiano')).toBe('Ethereal Felt Piano');
     expect(tBgmVolLabel(0, 'fallback')).toBe('Default 24%');
     expect(tKeyAction('fireRope', 'fallback')).toBe('Fire / Release Rope');
     expect(tHeadbandColor('#e11d48', 'fallback')).toBe('Crimson');

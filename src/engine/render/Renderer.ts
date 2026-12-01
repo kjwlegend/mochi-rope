@@ -1,4 +1,5 @@
 import { Vec2 } from '../math/Vec2';
+import type { WireRopeState } from '../../../shared/netCodec';
 import { TerrainDecor } from '../physics/PixelTerrain';
 import { HeadbandNode, WormBody } from '../physics/WormBody';
 import { GhostSample } from '../../game/GhostSystem';
@@ -25,6 +26,8 @@ export interface RemoteRacerRenderItem {
   isRolling: boolean;
   spinAngle: number;
   anchors: Vec2[];
+  ropeState?: WireRopeState;
+  ropeTip?: Vec2 | null;
   nickname: string;
   colorHex: string;
   place: number | null;
@@ -45,12 +48,17 @@ export interface RenderState {
   camera: Camera;
   timeSec: number;
   activeCheckpointId: number;
+  visitedCheckpointIds?: ReadonlySet<number>;
   finished: boolean;
   timerRunning?: boolean;
   showDebug: boolean;
   showMinimap: boolean;
   compactMobile?: boolean;
   maxRopeLength: number;
+  multiplayerRoomCode?: string | null;
+  multiplayerMapBadge?: string | null;
+  allowGrenades?: boolean;
+  finishLockLabel?: string | null;
 }
 
 interface AmbientMote {
@@ -79,8 +87,8 @@ export class Renderer {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.minimapCanvas = document.createElement('canvas');
-    this.minimapCanvas.width = 216;
-    this.minimapCanvas.height = 96;
+    this.minimapCanvas.width = 236;
+    this.minimapCanvas.height = 104;
     this.initAmbientMotes();
   }
 
@@ -729,7 +737,10 @@ export class Renderer {
 
     // 5. Activated Waystone Checkpoints & Finish Sanctum Braziers
     for (const cp of course.checkpoints) {
-      if (activeCheckpointId >= cp.id) {
+      const reached = state.visitedCheckpointIds
+        ? state.visitedCheckpointIds.has(cp.id)
+        : activeCheckpointId >= cp.id;
+      if (reached) {
         drawBloom(cp.pos.x, cp.pos.y - 54, 62, '78, 236, 255', 0.24);
       }
     }
@@ -1510,12 +1521,22 @@ export class Renderer {
 
     // 2. Ornate Waystone Checkpoint Shrines
     for (const cp of course.checkpoints) {
-      const active = activeCheckpointId >= cp.id;
+      const active = state.visitedCheckpointIds
+        ? state.visitedCheckpointIds.has(cp.id)
+        : activeCheckpointId >= cp.id;
       this.drawWaystoneCheckpoint(ctx, cp.pos.x, cp.pos.y + 10, `CP ${cp.id}`, timeSec, active, theme.accentHex);
     }
 
     // 3. Grand Dual-Brazier Victory Sanctum Gate
-    this.drawFinishPortal(ctx, course.finishPos.x, course.finishPos.y + 10, course.finishRadius, timeSec, finished);
+    this.drawFinishPortal(
+      ctx,
+      course.finishPos.x,
+      course.finishPos.y + 10,
+      course.finishRadius,
+      timeSec,
+      finished,
+      state.finishLockLabel ?? null
+    );
   }
 
   private drawStartArch(
@@ -1719,7 +1740,8 @@ export class Renderer {
     fy: number,
     radius: number,
     timeSec: number,
-    finished: boolean
+    finished: boolean,
+    lockLabel: string | null = null
   ): void {
     ctx.save();
 
@@ -1838,14 +1860,53 @@ export class Renderer {
       }
     }
 
-    // Subtle pulsing goal ring
-    ctx.strokeStyle = finished ? 'rgba(255, 228, 108, 0.92)' : 'rgba(255, 214, 86, 0.32)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.arc(fx, fy - 24, radius * 0.78, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // Subtle pulsing goal ring (or sealed mystic barrier when room rules require stars/checkpoints)
+    if (lockLabel && !finished) {
+      const pulse = 0.55 + 0.35 * Math.sin(timeSec * 5.2);
+      ctx.strokeStyle = `rgba(255, 118, 88, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(fx, fy - 24, radius * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Floating dark-obsidian lock objective pill above Torii roof
+      ctx.font = '900 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const padX = 10;
+      const pillW = Math.max(76, ctx.measureText(lockLabel).width + padX * 2 + 12);
+      const pillH = 20;
+      const py = fy - 108;
+      ctx.fillStyle = 'rgba(10, 16, 30, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 152, 92, 0.82)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(fx - pillW / 2, py - pillH / 2, pillW, pillH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tiny vector padlock glyph inside pill
+      const lx = fx - pillW / 2 + 9;
+      ctx.strokeStyle = '#ffae70';
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(lx - 3, py - 1, 6, 5);
+      ctx.beginPath();
+      ctx.arc(lx, py - 1.5, 2.2, Math.PI, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe8b8';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lockLabel, lx + 7, py + 0.5);
+    } else {
+      ctx.strokeStyle = finished ? 'rgba(255, 228, 108, 0.92)' : 'rgba(255, 214, 86, 0.32)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(fx, fy - 24, radius * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
 
     ctx.restore();
   }
@@ -2349,6 +2410,38 @@ export class Renderer {
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(root.x, root.y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if ((racer.ropeState === 1 || racer.ropeState === 3) && racer.ropeTip) {
+      // Mid-flight kunai rope extension / retraction so opponents' shots are telegraphed early!
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(14, 18, 28, 0.65)';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(racer.pos.x, racer.pos.y);
+      ctx.lineTo(racer.ropeTip.x, racer.ropeTip.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = racer.colorHex;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      const dx = racer.ropeTip.x - racer.pos.x;
+      const dy = racer.ropeTip.y - racer.pos.y;
+      const ang = Math.atan2(dy, dx);
+      ctx.translate(racer.ropeTip.x, racer.ropeTip.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#fff4c2';
+      ctx.strokeStyle = racer.colorHex;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(5.5, 0);
+      ctx.lineTo(-3.2, -3.0);
+      ctx.lineTo(-1.4, 0);
+      ctx.lineTo(-3.2, 3.0);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -3325,38 +3418,101 @@ export class Renderer {
     }
 
     const compact = Boolean(state.compactMobile);
-    const drawW = compact ? Math.round(mw * 0.62) : mw;
-    const drawH = compact ? Math.round(mh * 0.62) : mh;
-    const x = compact ? viewW - drawW - 14 : viewW - drawW - 18;
-    const y = compact ? 48 : viewH - drawH - 18;
+    const portrait = compact && viewH > viewW;
+    const isMp = Boolean(state.multiplayerRoomCode);
+    const drawW = portrait ? Math.round(mw * 0.5) : compact ? Math.round(mw * 0.62) : mw;
+    const drawH = portrait ? Math.round(mh * 0.5) : compact ? Math.round(mh * 0.62) : mh;
+    const headerH = compact ? 0 : isMp ? 20 : 0;
+    const x = portrait ? viewW - drawW - 12 : compact ? viewW - drawW - 14 : viewW - drawW - 20;
+    const y = portrait ? 114 : compact ? 48 : viewH - drawH - 20;
     const sx = drawW / course.terrain.width;
     const sy = drawH / course.terrain.height;
 
     ctx.save();
-    // Subtle dark drop backdrop + razor gold-accent corner brackets (zero web rounded-rect box!)
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = compact ? 10 : 16;
-    ctx.fillStyle = 'rgba(6, 12, 22, 0.68)';
-    ctx.fillRect(x, y, drawW, drawH);
+    // Subtle dark drop backdrop + crisp framed tactical casing
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = compact ? 10 : 18;
+    ctx.fillStyle = 'rgba(5, 11, 22, 0.84)';
+    ctx.fillRect(x - 1, y - headerH - 1, drawW + 2, drawH + headerH + 2);
     ctx.shadowBlur = 0;
 
-    ctx.globalAlpha = compact ? 0.8 : 0.88;
+    // Multiplayer Tactical Header Strip above Minimap (Desktop)
+    if (headerH > 0) {
+      const hdrGrad = ctx.createLinearGradient(x, y - headerH, x + drawW, y - headerH);
+      hdrGrad.addColorStop(0, 'rgba(10, 22, 42, 0.96)');
+      hdrGrad.addColorStop(1, 'rgba(7, 15, 30, 0.92)');
+      ctx.fillStyle = hdrGrad;
+      ctx.fillRect(x, y - headerH, drawW, headerH);
+
+      // Subtle divider under header
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + drawW, y);
+      ctx.stroke();
+
+      // Pulsing emerald live dot
+      const pulse = 0.65 + 0.35 * Math.sin(state.timeSec * 5.2);
+      ctx.fillStyle = `rgba(70, 240, 146, ${pulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(x + 9, y - headerH / 2, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label: LIVE MAP · ROOM XXXX
+      ctx.font = '800 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(232, 244, 255, 0.92)';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const badgeText = state.multiplayerMapBadge ?? 'LIVE MAP';
+      ctx.fillText(`${badgeText} · ${state.multiplayerRoomCode}`, x + 17, y - headerH / 2 + 0.5);
+
+      // Rule indicator chip on right of minimap header
+      const blastsOn = Boolean(state.allowGrenades);
+      ctx.textAlign = 'right';
+      ctx.font = '900 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = blastsOn ? '#ffb074' : '#7dd3fc';
+      ctx.fillText(blastsOn ? 'BLAST ON' : 'PURE ROPE', x + drawW - 8, y - headerH / 2 + 0.5);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.globalAlpha = compact ? 0.82 : 0.92;
     ctx.drawImage(this.minimapCanvas, x, y, drawW, drawH);
     ctx.globalAlpha = 1;
 
-    // Minimalist engraved tactical corner L-brackets
-    ctx.strokeStyle = 'rgba(255, 228, 142, 0.65)';
-    ctx.lineWidth = compact ? 1.3 : 1.6;
+    // Live Camera Viewport Frame inside minimap so players instantly see map scale & context
+    const camHalfW = viewW / (2 * Math.max(0.3, state.camera.zoom));
+    const camHalfH = viewH / (2 * Math.max(0.3, state.camera.zoom));
+    const vx = Math.max(0, (state.camera.x - camHalfW) * sx);
+    const vy = Math.max(0, (state.camera.y - camHalfH) * sy);
+    const vw = Math.min(drawW - vx, camHalfW * 2 * sx);
+    const vh = Math.min(drawH - vy, camHalfH * 2 * sy);
+    if (vw > 4 && vh > 4) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+      ctx.fillRect(x + vx, y + vy, vw, vh);
+      ctx.strokeStyle = 'rgba(255, 240, 178, 0.42)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + vx + 0.5, y + vy + 0.5, Math.max(1, vw - 1), Math.max(1, vh - 1));
+    }
+
+    // Subtle hairline border + engraved tactical corner L-brackets
+    ctx.strokeStyle = isMp ? 'rgba(70, 240, 146, 0.24)' : 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 0.5, y - headerH - 0.5, drawW + 1, drawH + headerH + 1);
+
+    ctx.strokeStyle = isMp ? 'rgba(70, 240, 146, 0.78)' : 'rgba(255, 228, 142, 0.65)';
+    ctx.lineWidth = compact ? 1.3 : 1.7;
     const bl = compact ? 8 : 11;
+    const topY = y - headerH;
     ctx.beginPath();
     // TL
-    ctx.moveTo(x - 2, y + bl);
-    ctx.lineTo(x - 2, y - 2);
-    ctx.lineTo(x + bl, y - 2);
+    ctx.moveTo(x - 2, topY + bl);
+    ctx.lineTo(x - 2, topY - 2);
+    ctx.lineTo(x + bl, topY - 2);
     // TR
-    ctx.moveTo(x + drawW - bl, y - 2);
-    ctx.lineTo(x + drawW + 2, y - 2);
-    ctx.lineTo(x + drawW + 2, y + bl);
+    ctx.moveTo(x + drawW - bl, topY - 2);
+    ctx.lineTo(x + drawW + 2, topY - 2);
+    ctx.lineTo(x + drawW + 2, topY + bl);
     // BL
     ctx.moveTo(x - 2, y + drawH - bl);
     ctx.lineTo(x - 2, y + drawH + 2);
@@ -3367,16 +3523,45 @@ export class Renderer {
     ctx.lineTo(x + drawW + 2, y + drawH - bl);
     ctx.stroke();
 
+    // Start beacon (emerald)
+    const startX = x + course.spawn.x * sx;
+    const startY = y + course.spawn.y * sy;
+    ctx.fillStyle = '#46f092';
+    ctx.beginPath();
+    ctx.arc(startX, startY, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Checkpoint diamond nodes
     for (const cp of course.checkpoints) {
-      ctx.fillStyle = state.activeCheckpointId >= cp.id ? '#4ee3ff' : '#94a3b8';
+      const cpx = x + cp.pos.x * sx;
+      const cpy = y + cp.pos.y * sy;
+      const reached = state.visitedCheckpointIds
+        ? state.visitedCheckpointIds.has(cp.id)
+        : state.activeCheckpointId >= cp.id;
+      ctx.fillStyle = reached ? '#4ee3ff' : 'rgba(186, 210, 236, 0.78)';
       ctx.beginPath();
-      ctx.arc(x + cp.pos.x * sx, y + cp.pos.y * sy, 2.6, 0, Math.PI * 2);
+      ctx.moveTo(cpx, cpy - 3.2);
+      ctx.lineTo(cpx + 3.2, cpy);
+      ctx.lineTo(cpx, cpy + 3.2);
+      ctx.lineTo(cpx - 3.2, cpy);
+      ctx.closePath();
       ctx.fill();
     }
 
+    // Glowing gold Finish diamond beacon
+    const finX = x + course.finishPos.x * sx;
+    const finY = y + course.finishPos.y * sy;
+    ctx.fillStyle = 'rgba(255, 224, 102, 0.28)';
+    ctx.beginPath();
+    ctx.arc(finX, finY, 6, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#ffe066';
     ctx.beginPath();
-    ctx.arc(x + course.finishPos.x * sx, y + course.finishPos.y * sy, 3.3, 0, Math.PI * 2);
+    ctx.moveTo(finX, finY - 4);
+    ctx.lineTo(finX + 4, finY);
+    ctx.lineTo(finX, finY + 4);
+    ctx.lineTo(finX - 4, finY);
+    ctx.closePath();
     ctx.fill();
 
     // PB & Leaderboard Rival Ghost dots on minimap
@@ -3399,25 +3584,40 @@ export class Renderer {
       }
     }
 
-    // Live multiplayer opponent dots on minimap
+    // Live multiplayer opponent beacons on minimap (with #1 leader gold ring!)
     if (state.remoteRacers) {
       for (const r of state.remoteRacers) {
-        ctx.fillStyle = r.colorHex;
-        ctx.strokeStyle = '#0b1220';
-        ctx.lineWidth = 1.2;
+        const rx = x + r.pos.x * sx;
+        const ry = y + r.pos.y * sy;
+        ctx.fillStyle = `${r.colorHex}44`;
         ctx.beginPath();
-        ctx.arc(x + r.pos.x * sx, y + r.pos.y * sy, 3.2, 0, Math.PI * 2);
+        ctx.arc(rx, ry, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = r.colorHex;
+        ctx.strokeStyle = r.place === 1 ? '#ffe066' : '#081120';
+        ctx.lineWidth = r.place === 1 ? 1.8 : 1.3;
+        ctx.beginPath();
+        ctx.arc(rx, ry, 3.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
     }
 
-    // Glowing Mochi Hero dot on minimap (matches player's room headband color!)
+    // Glowing pulsing Mochi Hero beacon on minimap (matches player's room headband color!)
+    const hx = x + worm.pos.x * sx;
+    const hy = y + worm.pos.y * sy;
+    const heroPulseR = 6.5 + Math.sin(state.timeSec * 6.5) * 1.5;
+    ctx.fillStyle = `${state.heroHeadbandHex ?? '#ff9f9b'}48`;
+    ctx.beginPath();
+    ctx.arc(hx, hy, heroPulseR, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = state.heroHeadbandHex ?? '#ff9f9b';
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(x + worm.pos.x * sx, y + worm.pos.y * sy, 3.6, 0, Math.PI * 2);
+    ctx.arc(hx, hy, 4.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 

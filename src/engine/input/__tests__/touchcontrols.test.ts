@@ -63,10 +63,13 @@ describe('Mobile TouchControls & Responsive Camera', () => {
     expect(detectTouchDevice('?mobile=false')).toBe(false);
   });
 
-  it('auto-scales camera zoom for mobile landscape while leaving desktop 1280x800 untouched', () => {
+  it('auto-scales camera zoom for mobile landscape and portrait while leaving desktop 1280x800 untouched', () => {
     expect(Camera.computeViewportScale(1280, 800)).toBe(1.0);
-    const iphoneScale = Camera.computeViewportScale(844, 390);
-    expect(iphoneScale).toBeGreaterThanOrEqual(0.56);
-    expect(iphoneScale).toBeLessThan(0.68);
+    const iphoneLandscape = Camera.computeViewportScale(844, 390);
+    expect(iphoneLandscape).toBeGreaterThanOrEqual(0.56);
+    expect(iphoneLandscape).toBeLessThan(0.68);
+    const iphonePortrait = Camera.computeViewportScale(402, 874);
+    expect(iphonePortrait).toBeGreaterThanOrEqual(0.5);
+    expect(iphonePortrait).toBeLessThan(0.62);
   });
 });

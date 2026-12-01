@@ -316,13 +316,16 @@ export function createMochiServer(options: MochiServerOptions = {}): MochiServer
     }
   });
 
-  // Attach zero-dependency WebSocket server for Real-Time Multiplayer Rooms + Shared Terrain Destruction!
+  // Attach zero-dependency WebSocket server for Real-Time Multiplayer Rooms + Binary Snapshots + WebRTC Signaling!
   wsHandle = attachWsServer(server, '/ws', {
     onConnect: () => {
       // Ready for create_room / join_room / list_rooms messages
     },
     onMessage: (conn, text) => {
       roomManager.handleMessage(conn, text);
+    },
+    onBinary: (conn, data) => {
+      roomManager.handleBinaryMessage(conn, data);
     },
     onClose: (conn) => {
       roomManager.handleDisconnect(conn);
@@ -334,6 +337,7 @@ export function createMochiServer(options: MochiServerOptions = {}): MochiServer
     store,
     roomManager,
     closeAll() {
+      roomManager.dispose();
       wsHandle?.closeAll();
     },
   };
