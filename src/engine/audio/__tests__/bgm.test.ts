@@ -17,11 +17,20 @@ describe('8-Track Bright Cute MIDI BGM Library', () => {
     expect(midiToFreq(60)).toBeCloseTo(261.6256, 3);
   });
 
-  it('maps all 6 biomes to 6 distinct bright MIDI tracks', () => {
-    const biomes: BiomeId[] = ['emerald', 'crystal', 'glacier', 'sakura', 'volcano', 'abyss'];
-    const tracks = biomes.map((b) => getBiomeDefaultTrack(b));
-    expect(new Set(tracks).size).toBe(6);
-    for (const id of tracks) {
+  it('maps all 6 original biomes to 6 distinct bright MIDI tracks and all 10 biomes to valid tracks', () => {
+    const coreBiomes: BiomeId[] = ['emerald', 'crystal', 'glacier', 'sakura', 'volcano', 'abyss'];
+    const coreTracks = coreBiomes.map((b) => getBiomeDefaultTrack(b));
+    expect(new Set(coreTracks).size).toBe(6);
+
+    const allBiomes: BiomeId[] = [
+      ...coreBiomes,
+      'desert',
+      'bamboo',
+      'neon',
+      'reef',
+    ];
+    for (const b of allBiomes) {
+      const id = getBiomeDefaultTrack(b);
       expect(BGM_SONGS[id]).toBeDefined();
       expect(BGM_PLAYLIST).toContain(id);
     }

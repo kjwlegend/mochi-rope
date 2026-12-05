@@ -3,10 +3,12 @@ import { formatRaceTime } from '../game/RaceStorage';
 import {
   PublicRoomSummary,
   RoomClient,
+  RoomNudgeEvent,
   RoomPlayerSnapshot,
   RoomSnapshot,
 } from '../game/RoomClient';
 import {
+  getLocale,
   onLocaleChange,
   t,
   tBiomeLabel,
@@ -17,7 +19,14 @@ import {
 } from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
 import { getCourseThumbnail } from '../maps/CourseThumbnail';
-import { COURSE_CATALOG, DifficultyTag, getCourseMetaById } from '../maps/OfficialCourses';
+import {
+  COURSE_CATALOG,
+  DifficultyTag,
+  OFFICIAL_DIFFICULTY_TIERS,
+  OfficialDifficultyTier,
+  getCourseMetaById,
+  getCoursesByDifficulty,
+} from '../maps/OfficialCourses';
 import {
   renderEmptyMochiSlotSvg,
   renderMedalSvg,
@@ -34,14 +43,24 @@ export interface RoomModalCallbacks {
 
 const DIFF_CLASS: Record<DifficultyTag, string> = {
   训练: 'diff-train',
-  入门: 'diff-easy',
-  进阶: 'diff-med',
-  技巧: 'diff-skill',
-  爆破: 'diff-blast',
-  大师: 'diff-master',
+  简单: 'diff-simple',
+  容易: 'diff-easy',
+  中级: 'diff-medium',
+  高级: 'diff-hard',
   地狱: 'diff-hell',
   自定义: 'diff-custom',
 };
+
+const TIER_ACCENT: Record<OfficialDifficultyTier | '训练', string> = {
+  简单: '#4ade80',
+  容易: '#38bdf8',
+  中级: '#fbbf24',
+  高级: '#fb7185',
+  地狱: '#c084fc',
+  训练: '#94a3b8',
+};
+
+type RoomTierTab = OfficialDifficultyTier | '训练';
 
 function phaseLabel(phase: RoomSnapshot['phase']): string {
   switch (phase) {
@@ -80,6 +99,7 @@ export class RoomModal {
   private btnLeaveRoom: HTMLButtonElement;
   private elStageHint: HTMLElement;
   private elStageHero: HTMLElement;
+  private elTierTabs: HTMLElement;
   private elCoursePills: HTMLElement;
   private elRuleHint: HTMLElement;
   private btnToggleGrenades: HTMLButtonElement;
@@ -99,11 +119,19 @@ export class RoomModal {
   private elMochiStage: HTMLElement;
   private elRosterBody: HTMLElement;
   private elActionPrimary: HTMLButtonElement;
+  private elActionNudgeStart: HTMLButtonElement;
   private elActionSecondary: HTMLButtonElement;
 
   visible = false;
   private currentCourseId = COURSE_CATALOG[0].id;
+  private selectedTier: RoomTierTab = '简单';
+  private lastSyncedRoomCourseId: string | null = null;
+  private lastHeroCourseId: string | null = null;
+  private lastMapRenderKey = '';
   private publicRooms: PublicRoomSummary[] = [];
+  private activeBubbles = new Map<string, { text: string; expiresAt: number }>();
+  private nudgedTargets = new Map<string, number>();
+  private bubbleCleanupTimer: number | null = null;
 
   constructor(
     private readonly profile: PlayerProfile,
@@ -131,6 +159,7 @@ export class RoomModal {
     this.btnLeaveRoom = document.getElementById('btn-room-leave') as HTMLButtonElement;
     this.elStageHint = document.getElementById('room-stage-hint')!;
     this.elStageHero = document.getElementById('room-stage-hero')!;
+    this.elTierTabs = document.getElementById('room-tier-tabs')!;
     this.elCoursePills = document.getElementById('room-course-pills')!;
     this.elRuleHint = document.getElementById('room-rule-hint')!;
     this.btnToggleGrenades = document.getElementById('btn-room-grenades') as HTMLButtonElement;
@@ -150,6 +179,7 @@ export class RoomModal {
     this.elMochiStage = document.getElementById('room-mochi-stage')!;
     this.elRosterBody = document.getElementById('room-roster-body')!;
     this.elActionPrimary = document.getElementById('btn-room-primary') as HTMLButtonElement;
+    this.elActionNudgeStart = document.getElementById('btn-room-nudge-start') as HTMLButtonElement;
     this.elActionSecondary = document.getElementById('btn-room-secondary') as HTMLButtonElement;
 
     this.bindEvents();
@@ -282,6 +312,12 @@ export class RoomModal {
       const room = this.client.room;
       if (!room) return;
       if (this.client.isHost) {
+        const unready = this.client.getUnreadyPlayers();
+        if (unready.length > 0) {
+          this.callbacks.onNotify(t('toastRoomNeedAllReady', { count: unready.length }), 2200);
+          this.elActionPrimary.blur();
+          return;
+        }
         this.client.startRace();
       } else {
         const me = room.players.find((p) => p.playerId === this.client.sessionPlayerId);
@@ -290,11 +326,68 @@ export class RoomModal {
       this.elActionPrimary.blur();
     });
 
+    this.elActionNudgeStart.addEventListener('click', () => {
+      if (!this.client.inRoom || this.client.isHost) return;
+      const sent = this.client.sendNudge('start_now');
+      if (!sent) {
+        this.callbacks.onNotify(t('toastRoomNudgeCooldown'), 1400);
+      }
+      this.elActionNudgeStart.blur();
+    });
+
+    const handleNudgeClick = (e: Event) => {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-nudge-kind]');
+      if (!target) return;
+      const kind = target.dataset.nudgeKind;
+      const targetId = target.dataset.targetId || undefined;
+      if (kind !== 'ready_up' && kind !== 'start_now') return;
+      const sent = this.client.sendNudge(kind, targetId);
+      if (!sent) {
+        this.callbacks.onNotify(t('toastRoomNudgeCooldown'), 1400);
+      }
+      target.blur?.();
+    };
+    this.elMochiStage.addEventListener('click', handleNudgeClick);
+    this.elRosterBody.addEventListener('click', handleNudgeClick);
+
     this.elActionSecondary.addEventListener('click', () => {
       this.hide();
       this.callbacks.onEnterTrackView();
       this.elActionSecondary.blur();
     });
+  }
+
+  /** Displays a live animated nudge bubble & attention glow inside the Room Modal. */
+  showNudge(ev: RoomNudgeEvent): void {
+    const expiresAt = Date.now() + 3200;
+    const text = ev.kind === 'ready_up' ? t('roomNudgeReadyShort') : t('roomNudgeStartShort');
+    this.activeBubbles.set(ev.fromPlayerId, { text, expiresAt });
+    if (ev.targetPlayerId) {
+      this.nudgedTargets.set(ev.targetPlayerId, expiresAt);
+    }
+    if (this.visible) {
+      this.renderView();
+    }
+    if (this.bubbleCleanupTimer !== null) {
+      window.clearTimeout(this.bubbleCleanupTimer);
+    }
+    this.bubbleCleanupTimer = window.setTimeout(() => {
+      this.bubbleCleanupTimer = null;
+      this.pruneExpiredNudges();
+      if (this.visible) {
+        this.renderView();
+      }
+    }, 3300);
+  }
+
+  private pruneExpiredNudges(): void {
+    const now = Date.now();
+    for (const [k, v] of this.activeBubbles.entries()) {
+      if (v.expiresAt <= now) this.activeBubbles.delete(k);
+    }
+    for (const [k, exp] of this.nudgedTargets.entries()) {
+      if (exp <= now) this.nudgedTargets.delete(k);
+    }
   }
 
   private async handleCreateRoom(): Promise<void> {
@@ -331,6 +424,9 @@ export class RoomModal {
 
   hide(): void {
     this.visible = false;
+    this.lastSyncedRoomCourseId = null;
+    this.lastHeroCourseId = null;
+    this.lastMapRenderKey = '';
     this.root.classList.add('hidden');
   }
 
@@ -362,6 +458,9 @@ export class RoomModal {
   private renderView(): void {
     const room = this.client.room;
     if (!room) {
+      this.lastSyncedRoomCourseId = null;
+      this.lastHeroCourseId = null;
+      this.lastMapRenderKey = '';
       this.elBrowserView.classList.remove('hidden');
       this.elActiveView.classList.add('hidden');
       this.renderPublicList();
@@ -476,77 +575,124 @@ export class RoomModal {
       this.elRuleHint.innerHTML = hostMsg;
     }
 
-    // Selected Map Hero Preview Card
+    // Selected Map Hero Preview Card + 5-Tier Difficulty Tabs + Visual Mini-Map Selector Grid
+    // Only re-render when selected map, active tier tab, edit permission, or locale changes!
     const selectedMeta = getCourseMetaById(room.courseId) ?? COURSE_CATALOG[0];
-    const selectedTheme = BIOME_THEMES[selectedMeta.biome];
-    const selectedThumb = getCourseThumbnail(selectedMeta);
-    const localizedBiome = tBiomeLabel(selectedMeta.biome, selectedTheme.label);
-    const localizedName = tCourseName(selectedMeta.id, selectedMeta.name);
-    const localizedDesc = tCourseDesc(selectedMeta.id, selectedMeta.description);
-    const localizedDiff = tDifficulty(selectedMeta.difficulty);
+    if (this.lastSyncedRoomCourseId !== selectedMeta.id) {
+      this.lastSyncedRoomCourseId = selectedMeta.id;
+      this.selectedTier =
+        selectedMeta.order === 0
+          ? '训练'
+          : (selectedMeta.difficulty as OfficialDifficultyTier);
+    }
 
-    this.elStageHero.style.setProperty('--stage-accent', selectedTheme.accentHex);
-    this.elStageHero.innerHTML = `
-      <img class="room-hero-img" src="${selectedThumb}" alt="${this.escapeHtml(localizedName)}" />
-      <div class="room-hero-scrim"></div>
-      <div class="room-hero-top">
-        <span class="room-hero-biome" style="border-left-color:${selectedTheme.accentHex}">${this.escapeHtml(localizedBiome)}</span>
-        <span class="stage-diff ${DIFF_CLASS[selectedMeta.difficulty]}">${this.escapeHtml(localizedDiff)}</span>
-      </div>
-      <div class="room-hero-bottom">
-        <div class="room-hero-title-group">
-          <span class="room-hero-code mono">${this.escapeHtml(selectedMeta.code)}</span>
-          <div>
-            <div class="room-hero-name">${this.escapeHtml(localizedName)}</div>
-            <div class="room-hero-desc">${this.escapeHtml(localizedDesc)}</div>
+    const mapRenderKey = `${selectedMeta.id}|${this.selectedTier}|${canEdit ? 1 : 0}|${getLocale()}`;
+    if (mapRenderKey !== this.lastMapRenderKey) {
+      const heroSwapped =
+        this.lastHeroCourseId !== null && this.lastHeroCourseId !== selectedMeta.id;
+      this.lastHeroCourseId = selectedMeta.id;
+      this.lastMapRenderKey = mapRenderKey;
+
+      const selectedTheme = BIOME_THEMES[selectedMeta.biome];
+      const selectedThumb = getCourseThumbnail(selectedMeta);
+      const localizedBiome = tBiomeLabel(selectedMeta.biome, selectedTheme.label);
+      const localizedName = tCourseName(selectedMeta.id, selectedMeta.name);
+      const localizedDesc = tCourseDesc(selectedMeta.id, selectedMeta.description);
+      const localizedDiff = tDifficulty(selectedMeta.difficulty);
+
+      this.elStageHero.style.setProperty('--stage-accent', selectedTheme.accentHex);
+      this.elStageHero.innerHTML = `
+        <img class="room-hero-img${heroSwapped ? ' is-swapped' : ''}" src="${selectedThumb}" alt="${this.escapeHtml(localizedName)}" />
+        <div class="room-hero-scrim"></div>
+        <div class="room-hero-top">
+          <span class="room-hero-biome" style="border-left-color:${selectedTheme.accentHex}">${this.escapeHtml(localizedBiome)}</span>
+          <span class="stage-diff ${DIFF_CLASS[selectedMeta.difficulty]}">${this.escapeHtml(localizedDiff)}</span>
+        </div>
+        <div class="room-hero-bottom">
+          <div class="room-hero-title-group">
+            <span class="room-hero-code mono">${this.escapeHtml(selectedMeta.code)}</span>
+            <div>
+              <div class="room-hero-name">${this.escapeHtml(localizedName)}</div>
+              <div class="room-hero-desc">${this.escapeHtml(localizedDesc)}</div>
+            </div>
           </div>
+          ${
+            selectedMeta.order > 0
+              ? `<div class="room-hero-medals mono">
+                  <span class="room-hero-medal">${renderMedalSvg('gold', 20)} ${formatRaceTime(selectedMeta.medals.gold)}</span>
+                </div>`
+              : ''
+          }
         </div>
-        ${
-          selectedMeta.order > 0
-            ? `<div class="room-hero-medals mono">
-                <span class="room-hero-medal">${renderMedalSvg('gold', 20)} ${formatRaceTime(selectedMeta.medals.gold)}</span>
-              </div>`
-            : ''
-        }
-      </div>
-    `;
-
-    // Visual Mini-Map Selector Grid
-    const ordered = [
-      ...COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order),
-      ...COURSE_CATALOG.filter((c) => c.order === 0),
-    ];
-    this.elCoursePills.innerHTML = '';
-    for (const meta of ordered) {
-      const theme = BIOME_THEMES[meta.biome];
-      const thumb = getCourseThumbnail(meta);
-      const isSelected = meta.id === room.courseId;
-      const tile = document.createElement('button');
-      tile.type = 'button';
-      tile.className = `room-map-tile${isSelected ? ' active' : ''}${!canEdit ? ' locked' : ''}`;
-      tile.style.setProperty('--tile-accent', theme.accentHex);
-      tile.disabled = !canEdit;
-      tile.innerHTML = `
-        <div class="room-map-tile-thumb">
-          <img src="${thumb}" alt="" loading="lazy" />
-          <span class="room-map-tile-code mono">${this.escapeHtml(meta.code)}</span>
-          ${isSelected ? `<span class="room-map-tile-check">${renderUiIcon('check', 11)}</span>` : ''}
-        </div>
-        <span class="room-map-tile-name">${this.escapeHtml(tCourseName(meta.id, meta.name))}</span>
       `;
-      if (canEdit) {
-        tile.addEventListener('click', () => {
-          if (meta.id !== room.courseId) {
+
+      // 5-Tier Difficulty Switcher (+ Sandbox Training)
+      const tierList: RoomTierTab[] = [...OFFICIAL_DIFFICULTY_TIERS, '训练'];
+      this.elTierTabs.innerHTML = '';
+      for (const tier of tierList) {
+        const count =
+          tier === '训练'
+            ? COURSE_CATALOG.filter((c) => c.order === 0).length
+            : getCoursesByDifficulty(tier).length;
+        const tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.role = 'tab';
+        tabBtn.setAttribute('aria-selected', String(this.selectedTier === tier));
+        tabBtn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
+        tabBtn.style.setProperty('--tier-accent', TIER_ACCENT[tier]);
+        tabBtn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${this.escapeHtml(tDifficulty(tier))}</span><span class="tier-tab-count mono">${count}</span>`;
+        tabBtn.addEventListener('click', () => {
+          if (this.selectedTier === tier) return;
+          this.selectedTier = tier;
+          const latest = this.client.room;
+          if (latest) this.renderActiveRoom(latest);
+          tabBtn.blur();
+        });
+        this.elTierTabs.appendChild(tabBtn);
+      }
+
+      // Visual Mini-Map Selector Grid (shows the 6 maps of the chosen difficulty tier!)
+      const visibleCourses =
+        this.selectedTier === '训练'
+          ? COURSE_CATALOG.filter((c) => c.order === 0)
+          : getCoursesByDifficulty(this.selectedTier);
+      this.elCoursePills.innerHTML = '';
+      for (const meta of visibleCourses) {
+        const theme = BIOME_THEMES[meta.biome];
+        const thumb = getCourseThumbnail(meta);
+        const isSelected = meta.id === room.courseId;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `room-map-tile${isSelected ? ' active' : ''}${!canEdit ? ' locked' : ''}`;
+        tile.style.setProperty('--tile-accent', theme.accentHex);
+        tile.disabled = !canEdit;
+        tile.innerHTML = `
+          <div class="room-map-tile-thumb">
+            <img src="${thumb}" alt="" loading="lazy" />
+            <span class="room-map-tile-code mono">${this.escapeHtml(meta.code)}</span>
+            ${isSelected ? `<span class="room-map-tile-check">${renderUiIcon('check', 11)}</span>` : ''}
+          </div>
+          <span class="room-map-tile-name">${this.escapeHtml(tCourseName(meta.id, meta.name))}</span>
+        `;
+        if (canEdit) {
+          tile.addEventListener('click', () => {
+            const latestRoom = this.client.room;
+            if (!latestRoom || meta.id === latestRoom.courseId) return;
+            // Optimistically update ONLY the modal preview image & active tile for zero-latency feel;
+            // actual background terrain switching happens smoothly behind a black curtain on race start.
+            latestRoom.courseId = meta.id;
+            this.lastSyncedRoomCourseId = meta.id;
+            this.renderActiveRoom(latestRoom);
             this.client.updateSettings(
               meta.id,
-              room.allowGrenades,
-              room.requireAllStars,
-              room.requireAllCheckpoints
+              latestRoom.allowGrenades,
+              latestRoom.requireAllStars,
+              latestRoom.requireAllCheckpoints
             );
-          }
-        });
+          });
+        }
+        this.elCoursePills.appendChild(tile);
       }
-      this.elCoursePills.appendChild(tile);
     }
 
     // Tactile 3-Rule Enable / Pause Switchboard
@@ -616,7 +762,9 @@ export class RoomModal {
       : this.escapeHtml(t('roomReadySummary', { ready: readyCount, total: room.players.length }));
     this.elReadySummary.classList.toggle('all-ready', allReady);
 
-    // Visual 8-Seat Mochi Squad Stage (instantly shows how many Mochis joined & who is ready!)
+    // Visual 8-Seat Mochi Squad Stage (instantly shows how many Mochis joined & clickable to nudge!)
+    this.pruneExpiredNudges();
+    const canNudgeInPhase = room.phase === 'lobby' || room.phase === 'finished';
     const stageSeats: string[] = [];
     for (let i = 0; i < room.maxPlayers; i++) {
       const p = sorted[i];
@@ -649,6 +797,11 @@ export class RoomModal {
             ? 'is-ready'
             : 'is-waiting';
 
+      const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
+      const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
+      const bubble = this.activeBubbles.get(p.playerId);
+      const isTargetPulsing = this.nudgedTargets.has(p.playerId);
+
       let badgeHtml = '';
       if (p.finished && p.place !== null) {
         badgeHtml = `<span class="mochi-seat-badge badge-done mono">#${p.place}</span>`;
@@ -663,17 +816,45 @@ export class RoomModal {
       const crownHtml = p.isHost
         ? `<span class="mochi-seat-crown" title="${this.escapeHtml(t('roomHostLabel'))}">${renderUiIcon('crown', 10)}</span>`
         : '';
+      const bubbleHtml = bubble
+        ? `<span class="mochi-seat-bubble">${this.escapeHtml(bubble.text)}</span>`
+        : '';
+      const nudgeHintHtml = canHostPoke
+        ? `<span class="mochi-seat-poke-tag">${this.escapeHtml(t('roomNudgeReadyShort'))}</span>`
+        : canGuestUrge
+          ? `<span class="mochi-seat-poke-tag is-start">${this.escapeHtml(t('roomNudgeStartShort'))}</span>`
+          : '';
 
-      stageSeats.push(`
-        <div class="mochi-seat ${seatStateClass}${isMe ? ' is-me' : ''}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(p.nickname)} · ${isReady ? this.escapeHtml(t('roomStatusReady')) : this.escapeHtml(t('roomStatusWait'))}">
-          ${crownHtml}
-          <div class="mochi-seat-figure">
-            ${renderMochiAvatarSvg(p.colorHex, 32, seatMood)}
-            ${badgeHtml}
-          </div>
-          <span class="mochi-seat-name">${this.escapeHtml(p.nickname)}</span>
+      const seatTitle = canHostPoke
+        ? `${p.nickname} · ${t('roomNudgePokeTip')}`
+        : canGuestUrge
+          ? `${p.nickname} · ${t('roomNudgeUrgeHostTip')}`
+          : `${p.nickname} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}`;
+      const seatClass = `mochi-seat ${seatStateClass}${isMe ? ' is-me' : ''}${canHostPoke || canGuestUrge ? ' is-nudgeable' : ''}${isTargetPulsing ? ' is-nudged-pulse' : ''}`;
+      const innerSeat = `
+        ${bubbleHtml}
+        ${crownHtml}
+        <div class="mochi-seat-figure">
+          ${renderMochiAvatarSvg(p.colorHex, 32, seatMood)}
+          ${badgeHtml}
         </div>
-      `);
+        <span class="mochi-seat-name">${this.escapeHtml(p.nickname)}</span>
+        ${nudgeHintHtml}
+      `;
+
+      if (canHostPoke) {
+        stageSeats.push(
+          `<button type="button" class="${seatClass}" data-nudge-kind="ready_up" data-target-id="${this.escapeHtml(p.playerId)}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(seatTitle)}">${innerSeat}</button>`
+        );
+      } else if (canGuestUrge) {
+        stageSeats.push(
+          `<button type="button" class="${seatClass}" data-nudge-kind="start_now" data-target-id="${this.escapeHtml(p.playerId)}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(seatTitle)}">${innerSeat}</button>`
+        );
+      } else {
+        stageSeats.push(
+          `<div class="${seatClass}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(seatTitle)}">${innerSeat}</div>`
+        );
+      }
     }
 
     this.elMochiStage.innerHTML = `
@@ -696,9 +877,12 @@ export class RoomModal {
           : isReady
             ? 'ready'
             : 'waiting';
+      const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
+      const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
+      const bubble = this.activeBubbles.get(p.playerId);
 
       const row = document.createElement('div');
-      row.className = `room-roster-row${isMe ? ' is-me' : ''}${p.finished ? ' is-done' : ''}${!showBar && isReady ? ' is-ready' : ''}`;
+      row.className = `room-roster-row${isMe ? ' is-me' : ''}${p.finished ? ' is-done' : ''}${!showBar && isReady ? ' is-ready' : ''}${this.nudgedTargets.has(p.playerId) ? ' is-nudged-pulse' : ''}`;
       row.style.setProperty('--racer-color', p.colorHex);
 
       let stateHtml = '';
@@ -712,6 +896,15 @@ export class RoomModal {
         stateHtml = `<span class="roster-wait-tag">${this.escapeHtml(t('roomStatusWait'))}</span>`;
       }
 
+      const nudgeBtnHtml = canHostPoke
+        ? `<button type="button" class="roster-nudge-btn" data-nudge-kind="ready_up" data-target-id="${this.escapeHtml(p.playerId)}" title="${this.escapeHtml(t('roomNudgePokeTip'))}">${this.escapeHtml(t('roomNudgeReadyShort'))}</button>`
+        : canGuestUrge
+          ? `<button type="button" class="roster-nudge-btn is-start" data-nudge-kind="start_now" data-target-id="${this.escapeHtml(p.playerId)}" title="${this.escapeHtml(t('roomNudgeUrgeHostTip'))}">${this.escapeHtml(t('roomNudgeStartShort'))}</button>`
+          : '';
+      const inlineBubbleHtml = bubble
+        ? `<span class="roster-inline-bubble">💬 ${this.escapeHtml(bubble.text)}</span>`
+        : '';
+
       row.innerHTML = `
         <div class="room-roster-main">
           <div class="room-roster-left">
@@ -721,6 +914,7 @@ export class RoomModal {
                 <span class="lb-player-name">${this.escapeHtml(p.nickname)}</span>
                 ${p.isHost ? `<span class="room-host-tag">${renderUiIcon('crown', 10)} ${this.escapeHtml(t('roomHostLabel'))}</span>` : ''}
                 ${isMe ? `<span class="lb-me-tag">${this.escapeHtml(t('lbTagMe'))}</span>` : ''}
+                ${inlineBubbleHtml}
               </div>
               ${
                 showBar
@@ -729,35 +923,44 @@ export class RoomModal {
               }
             </div>
           </div>
-          <div class="room-roster-right">${stateHtml}</div>
+          <div class="room-roster-right">${nudgeBtnHtml}${stateHtml}</div>
         </div>
       `;
       this.elRosterBody.appendChild(row);
     }
 
     // Footer action buttons
+    const amINudged = this.nudgedTargets.has(this.client.sessionPlayerId);
     if (isHost) {
+      this.elActionNudgeStart.classList.add('hidden');
       this.elActionPrimary.disabled = room.phase === 'countdown';
-      this.elActionPrimary.className = 'steam-btn-primary room-cta-btn';
-      const label =
-        room.phase === 'finished'
+      const waitingReady = !allReady && room.phase !== 'racing';
+      this.elActionPrimary.className = `steam-btn-primary room-cta-btn${waitingReady ? ' is-waiting-ready' : ''}${amINudged && allReady ? ' is-nudged-pulse' : ''}`;
+      const label = waitingReady
+        ? t('roomBtnHostWaitReady', { ready: readyCount, total: room.players.length })
+        : room.phase === 'finished'
           ? t('roomBtnHostRematch')
           : room.phase === 'racing'
             ? t('roomBtnHostRestart')
             : t('roomBtnHostStart');
-      this.elActionPrimary.innerHTML = `${renderUiIcon('play', 13)} <span>${this.escapeHtml(label)}</span>`;
+      this.elActionPrimary.innerHTML = `${renderUiIcon(waitingReady ? 'lock' : 'play', 13)} <span>${this.escapeHtml(label)}</span>`;
     } else {
       const me = room.players.find((p) => p.playerId === this.client.sessionPlayerId);
       const isReady = Boolean(me?.ready);
-      this.elActionPrimary.disabled = room.phase !== 'lobby';
-      this.elActionPrimary.className = `${isReady ? 'steam-btn-ghost' : 'steam-btn-emerald'} room-cta-btn`;
-      const label =
-        room.phase !== 'lobby'
-          ? t('roomBtnWaitHost')
-          : isReady
-            ? t('roomBtnGuestUnready')
-            : t('roomBtnGuestReady');
+      const canToggleReady = room.phase === 'lobby' || room.phase === 'finished';
+      this.elActionPrimary.disabled = !canToggleReady;
+      this.elActionPrimary.className = `${isReady ? 'steam-btn-ghost' : 'steam-btn-emerald'} room-cta-btn${amINudged && !isReady ? ' is-nudged-pulse' : ''}`;
+      const label = !canToggleReady
+        ? t('roomBtnWaitHost')
+        : isReady
+          ? t('roomBtnGuestUnready')
+          : t('roomBtnGuestReady');
       this.elActionPrimary.innerHTML = `${renderUiIcon(isReady ? 'pause' : 'check', 13)} <span>${this.escapeHtml(label)}</span>`;
+
+      // Non-host guests get a crisp dedicated "快发车！" button in lobby/finished!
+      this.elActionNudgeStart.classList.toggle('hidden', !canNudgeInPhase);
+      this.elActionNudgeStart.innerHTML = `${renderUiIcon('play', 12)} <span>${this.escapeHtml(t('roomNudgeStartShort'))}</span>`;
+      this.elActionNudgeStart.title = t('roomNudgeUrgeHostTip');
     }
 
     const secLabel = room.phase === 'racing' ? t('roomBtnBackTrack') : t('roomBtnWarmup');

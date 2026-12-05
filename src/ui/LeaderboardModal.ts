@@ -6,9 +6,15 @@ import {
 } from '../game/LeaderboardClient';
 import { HEADBAND_COLORS, PlayerProfile } from '../game/PlayerProfile';
 import { formatRaceTime } from '../game/RaceStorage';
-import { onLocaleChange, t, tCourseName, tHeadbandColor } from '../i18n/i18n';
+import { onLocaleChange, t, tCourseName, tDifficulty, tHeadbandColor } from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
-import { COURSE_CATALOG } from '../maps/OfficialCourses';
+import {
+  COURSE_CATALOG,
+  OFFICIAL_DIFFICULTY_TIERS,
+  OfficialDifficultyTier,
+  getCourseMetaById,
+  getCoursesByDifficulty,
+} from '../maps/OfficialCourses';
 import {
   renderMedalSvg,
   renderRankCrestSvg,
@@ -23,12 +29,24 @@ export interface LeaderboardModalCallbacks {
   onNotify: (msg: string, durationMs?: number) => void;
 }
 
+type LeaderboardTierTab = OfficialDifficultyTier | '训练';
+
+const LB_TIER_ACCENT: Record<LeaderboardTierTab, string> = {
+  简单: '#4ade80',
+  容易: '#38bdf8',
+  中级: '#fbbf24',
+  高级: '#fb7185',
+  地狱: '#c084fc',
+  训练: '#94a3b8',
+};
+
 export class LeaderboardModal {
   private root: HTMLElement;
   private elStatusPill: HTMLElement;
   private elNicknameInput: HTMLInputElement;
   private btnSaveNickname: HTMLButtonElement;
   private elColorSwatches: HTMLElement;
+  private elTierTabs: HTMLElement;
   private elTabs: HTMLElement;
   private elRivalStrip: HTMLElement;
   private elList: HTMLElement;
@@ -37,6 +55,7 @@ export class LeaderboardModal {
   private btnClose: HTMLButtonElement;
 
   visible = false;
+  private selectedTier: LeaderboardTierTab = '简单';
   private selectedCourseId = COURSE_CATALOG[0].id;
   private activeRivalEntryId: string | null = null;
   private activeRivalLabel: string | null = null;
@@ -54,6 +73,7 @@ export class LeaderboardModal {
     this.elNicknameInput = document.getElementById('lb-nickname-input') as HTMLInputElement;
     this.btnSaveNickname = document.getElementById('btn-lb-save-nick') as HTMLButtonElement;
     this.elColorSwatches = document.getElementById('lb-color-swatches')!;
+    this.elTierTabs = document.getElementById('lb-tier-tabs')!;
     this.elTabs = document.getElementById('lb-course-tabs')!;
     this.elRivalStrip = document.getElementById('lb-rival-strip')!;
     this.elList = document.getElementById('lb-rows-body')!;
@@ -61,11 +81,13 @@ export class LeaderboardModal {
     this.btnRefresh = document.getElementById('btn-lb-refresh') as HTMLButtonElement;
     this.btnClose = document.getElementById('btn-lb-close') as HTMLButtonElement;
 
+    this.buildTierTabs();
     this.buildCourseTabs();
     this.renderColorSwatches();
     this.bindEvents();
 
     onLocaleChange(() => {
+      this.buildTierTabs();
       this.buildCourseTabs();
       this.syncTabActiveState();
       this.renderColorSwatches();
@@ -82,11 +104,46 @@ export class LeaderboardModal {
     });
   }
 
+  private buildTierTabs(): void {
+    const tiers: LeaderboardTierTab[] = [...OFFICIAL_DIFFICULTY_TIERS, '训练'];
+    this.elTierTabs.innerHTML = '';
+    for (const tier of tiers) {
+      const count =
+        tier === '训练'
+          ? COURSE_CATALOG.filter((c) => c.order === 0).length
+          : getCoursesByDifficulty(tier).length;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'tab';
+      btn.setAttribute('aria-selected', String(this.selectedTier === tier));
+      btn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
+      btn.style.setProperty('--tier-accent', LB_TIER_ACCENT[tier]);
+      btn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${tDifficulty(tier)}</span><span class="tier-tab-count mono">${count}</span>`;
+      btn.addEventListener('click', () => {
+        if (this.selectedTier === tier) return;
+        this.selectedTier = tier;
+        const list =
+          tier === '训练'
+            ? COURSE_CATALOG.filter((c) => c.order === 0)
+            : getCoursesByDifficulty(tier);
+        if (!list.some((c) => c.id === this.selectedCourseId) && list[0]) {
+          this.selectedCourseId = list[0].id;
+        }
+        this.buildTierTabs();
+        this.buildCourseTabs();
+        this.syncTabActiveState();
+        void this.refreshBoard();
+        btn.blur();
+      });
+      this.elTierTabs.appendChild(btn);
+    }
+  }
+
   private buildCourseTabs(): void {
-    const ordered = [
-      ...COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order),
-      ...COURSE_CATALOG.filter((c) => c.order === 0),
-    ];
+    const ordered =
+      this.selectedTier === '训练'
+        ? COURSE_CATALOG.filter((c) => c.order === 0)
+        : getCoursesByDifficulty(this.selectedTier);
     this.elTabs.innerHTML = '';
     for (const meta of ordered) {
       const theme = BIOME_THEMES[meta.biome];
@@ -208,10 +265,14 @@ export class LeaderboardModal {
   }
 
   open(courseId: string, focusNickname = false): void {
-    const known = COURSE_CATALOG.some((c) => c.id === courseId);
-    this.selectedCourseId = known ? courseId : COURSE_CATALOG[0].id;
+    const meta = getCourseMetaById(courseId) ?? COURSE_CATALOG[0];
+    this.selectedCourseId = meta.id;
+    this.selectedTier =
+      meta.order === 0 ? '训练' : (meta.difficulty as OfficialDifficultyTier);
     this.visible = true;
     this.elNicknameInput.value = this.profile.nickname;
+    this.buildTierTabs();
+    this.buildCourseTabs();
     this.renderColorSwatches();
     this.syncTabActiveState();
     this.renderRivalStrip();

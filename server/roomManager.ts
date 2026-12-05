@@ -81,6 +81,7 @@ interface InternalPlayer {
   p2pPeerIds: Set<string>;
   latestState: BinaryPlayerState | null;
   stateDirty: boolean;
+  lastNudgeAtMs: number;
 }
 
 interface InternalRoom {
@@ -111,6 +112,7 @@ const MAX_CRATERS_PER_RACE = 180;
 const COUNTDOWN_MS = 3200;
 const ROOM_BROADCAST_TICK_MS = 33; // 30Hz fixed-tick batched binary snapshots
 const MAX_RTC_SIGNAL_BYTES = 16_384;
+const NUDGE_COOLDOWN_MS = 2000;
 const SAFE_COURSE_RE = /^[a-zA-Z0-9_-]{1,48}$/;
 
 // 8 high-contrast Ninja Headband colors so every Mochi in a room (up to 8 players) is instantly distinct!
@@ -399,11 +401,12 @@ export class RoomManager {
       }
     }
 
-    // Reassign host cleanly if host left
+    // Reassign host cleanly if host left (new host is automatically ready)
     if (leaving && leaving.playerId === room.hostPlayerId) {
       const nextHost = room.players.values().next().value as InternalPlayer | undefined;
       if (nextHost) {
         room.hostPlayerId = nextHost.playerId;
+        nextHost.ready = true;
       }
     }
 
@@ -474,6 +477,10 @@ export class RoomManager {
 
       case 'return_lobby':
         this.onReturnLobby(conn);
+        return;
+
+      case 'room_nudge':
+        this.onRoomNudge(conn, msg);
         return;
 
       case 'player_state':
@@ -605,6 +612,7 @@ export class RoomManager {
       p2pPeerIds: new Set(),
       latestState: null,
       stateDirty: false,
+      lastNudgeAtMs: 0,
     });
 
     this.rooms.set(code, room);
@@ -669,6 +677,7 @@ export class RoomManager {
       p2pPeerIds: new Set(),
       latestState: null,
       stateDirty: false,
+      lastNudgeAtMs: 0,
     });
 
     this.connToRoomCode.set(conn.id, room.code);
@@ -700,7 +709,7 @@ export class RoomManager {
 
   private onSetReady(conn: WsConnection, msg: Record<string, unknown>): void {
     const found = this.getRoomForConn(conn);
-    if (!found || found.room.phase !== 'lobby') return;
+    if (!found || (found.room.phase !== 'lobby' && found.room.phase !== 'finished')) return;
     found.player.ready = Boolean(msg.ready);
     this.broadcastRoomState(found.room);
   }
@@ -735,6 +744,23 @@ export class RoomManager {
     const { room, player } = found;
     if (player.playerId !== room.hostPlayerId) return;
     if (room.phase === 'countdown') return;
+
+    // Enforce authoritative readiness: every non-host member must be Ready before starting!
+    const unreadyNames: string[] = [];
+    for (const p of room.players.values()) {
+      if (p.playerId !== room.hostPlayerId && !p.ready) {
+        unreadyNames.push(p.nickname);
+      }
+    }
+    if (unreadyNames.length > 0) {
+      conn.sendJson({
+        type: 'room_error',
+        code: 'players_not_ready',
+        unreadyNames,
+        message: `还有 ${unreadyNames.length} 名团子未准备（${unreadyNames.slice(0, 3).join('、')}），请先等待全员准备就绪`,
+      });
+      return;
+    }
 
     this.clearTimers(room);
 
@@ -787,7 +813,73 @@ export class RoomManager {
     found.room.raceStartAtMs = null;
     found.room.craters = [];
     found.room.craterSeq = 0;
+    for (const p of found.room.players.values()) {
+      p.ready = p.playerId === found.room.hostPlayerId;
+    }
     this.broadcastRoomState(found.room);
+  }
+
+  private onRoomNudge(conn: WsConnection, msg: Record<string, unknown>): void {
+    const found = this.getRoomForConn(conn);
+    if (!found) return;
+    const { room, player } = found;
+    if (room.phase !== 'lobby' && room.phase !== 'finished') return;
+
+    const kind = msg.kind === 'ready_up' ? 'ready_up' : msg.kind === 'start_now' ? 'start_now' : null;
+    if (!kind) return;
+
+    const now = Date.now();
+    if (now - player.lastNudgeAtMs < NUDGE_COOLDOWN_MS) return;
+
+    if (kind === 'ready_up') {
+      // Only Host can poke a non-host member to "快准备！"
+      if (player.playerId !== room.hostPlayerId) return;
+      const targetId = typeof msg.targetPlayerId === 'string' ? msg.targetPlayerId : '';
+      let target: InternalPlayer | undefined;
+      for (const p of room.players.values()) {
+        if (p.playerId === targetId && p.playerId !== room.hostPlayerId) {
+          target = p;
+          break;
+        }
+      }
+      if (!target) return;
+
+      player.lastNudgeAtMs = now;
+      this.broadcast(room, {
+        type: 'room_nudge',
+        kind: 'ready_up',
+        fromPlayerId: player.playerId,
+        fromNickname: player.nickname,
+        fromColorHex: player.colorHex,
+        targetPlayerId: target.playerId,
+        targetNickname: target.nickname,
+        sentAtMs: now,
+      });
+      return;
+    }
+
+    // Only non-host members can urge Host to "快发车！"
+    if (player.playerId === room.hostPlayerId) return;
+    let host: InternalPlayer | undefined;
+    for (const p of room.players.values()) {
+      if (p.playerId === room.hostPlayerId) {
+        host = p;
+        break;
+      }
+    }
+    if (!host) return;
+
+    player.lastNudgeAtMs = now;
+    this.broadcast(room, {
+      type: 'room_nudge',
+      kind: 'start_now',
+      fromPlayerId: player.playerId,
+      fromNickname: player.nickname,
+      fromColorHex: player.colorHex,
+      targetPlayerId: host.playerId,
+      targetNickname: host.nickname,
+      sentAtMs: now,
+    });
   }
 
   private onNetCaps(conn: WsConnection, msg: Record<string, unknown>): void {

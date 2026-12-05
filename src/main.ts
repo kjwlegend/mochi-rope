@@ -10,14 +10,19 @@ import { TerrainMat } from './engine/physics/PixelTerrain';
 import { WormBody } from './engine/physics/WormBody';
 import { Camera } from './engine/render/Camera';
 import { ParticleSystem } from './engine/render/Particles';
-import { GhostRenderItem, RemoteRacerRenderItem, Renderer } from './engine/render/Renderer';
+import {
+  GhostRenderItem,
+  MochiSpeechBubble,
+  RemoteRacerRenderItem,
+  Renderer,
+} from './engine/render/Renderer';
 import { WaterSystem } from './engine/render/WaterSystem';
 import { GhostPlayer, GhostRecorder } from './game/GhostSystem';
 import { Grenade } from './game/Grenade';
 import { InteractiveWorld } from './game/InteractiveWorld';
 import { LeaderboardClient, RivalGhostChallenge } from './game/LeaderboardClient';
 import { PlayerProfile, getHeadbandColorPreset } from './game/PlayerProfile';
-import { RoomClient, RoomCraterEvent, RoomSnapshot } from './game/RoomClient';
+import { RoomClient, RoomCraterEvent, RoomNudgeEvent, RoomSnapshot } from './game/RoomClient';
 import type { WireRopeState } from '../shared/netCodec';
 import {
   CourseRecord,
@@ -104,6 +109,11 @@ class MochiRopeApp {
   private lastNetRopeState: WireRopeState = 0;
   private lastNetSentX = 0;
   private lastNetSentY = 0;
+  private mochiBubbles = new Map<
+    string,
+    { text: string; accentHex: string; startedAtMs: number; durationMs: number }
+  >();
+  private nudgedTargets = new Map<string, number>();
   private ghostRecorder = new GhostRecorder();
   private ghostPlayer = new GhostPlayer();
   private rivalGhostPlayer = new GhostPlayer();
@@ -176,6 +186,15 @@ class MochiRopeApp {
   private lastRoomRequireCp: boolean | null = null;
   private appliedCraterIds = new Set<string>();
 
+  // Cinematic black-screen stage transition state
+  private stageFadeToken = 0;
+  private stageTransitioning = false;
+  private pendingStageCourseId: string | null = null;
+  private stageFadeTimer: number | null = null;
+  private stageFadeRaf1: number | null = null;
+  private stageFadeRaf2: number | null = null;
+  private pendingRaceGo = false;
+
   // Boot Loading Screen elements
   private elBootLoader = document.getElementById('boot-loader');
   private elBootFill = document.getElementById('boot-progress-fill') as HTMLElement | null;
@@ -209,6 +228,7 @@ class MochiRopeApp {
   private elHudRivalText = document.getElementById('hud-rival-text')!;
   private btnHudClearRival = document.getElementById('btn-hud-clear-rival') as HTMLButtonElement;
   private elHudRoomLadder = document.getElementById('hud-room-ladder')!;
+  private elStageFadeCurtain = document.getElementById('stage-fade-curtain')!;
   private elRaceCountdown = document.getElementById('race-countdown')!;
   private elRaceCountdownNum = document.getElementById('race-countdown-num')!;
   private elRaceCountdownSub = document.getElementById('race-countdown-sub')!;
@@ -344,7 +364,9 @@ class MochiRopeApp {
         this.handleRoomCountdown(raceStartLocalMs, courseId, allowGrenades, room),
       onRaceGo: (room) => this.handleRoomRaceGo(room),
       onRemoteGrenadeThrow: (ev) => {
-        if (!this.isGrenadeAllowed()) return;
+        if (!this.isGrenadeAllowed() || this.stageTransitioning) return;
+        const activeRoom = this.roomClient.room;
+        if (activeRoom && this.course && this.course.id !== activeRoom.courseId) return;
         const g = new Grenade({ x: ev.x, y: ev.y }, { x: ev.vx, y: ev.vy }, ev.fuseSec, {
           id: ev.id,
           isRemote: true,
@@ -365,7 +387,13 @@ class MochiRopeApp {
           this.grenades.push(g);
         }
       },
-      onTerrainCrater: (ev) => this.applySharedCrater(ev, true),
+      onTerrainCrater: (ev) => {
+        if (this.stageTransitioning) return;
+        const activeRoom = this.roomClient.room;
+        if (activeRoom && this.course && this.course.id !== activeRoom.courseId) return;
+        this.applySharedCrater(ev, true);
+      },
+      onRoomNudge: (ev) => this.handleRoomNudge(ev),
       onPlayerFinished: (ev) => {
         this.sound.playChime(true, ev.place === 1);
         this.showToast(
@@ -424,7 +452,7 @@ class MochiRopeApp {
       },
       () => {
         this.sound.playUiClick();
-        this.roomClient.startRace();
+        this.tryStartMultiplayerRace();
       },
       () => {
         this.sound.playUiClick();
@@ -686,7 +714,7 @@ class MochiRopeApp {
       this.closePause();
       if (this.roomClient.isHost && (this.finished || this.roomClient.room?.phase !== 'racing')) {
         this.finishModal.hide();
-        this.roomClient.startRace();
+        this.tryStartMultiplayerRace();
         return;
       }
       this.worm.respawn(this.course.spawn, this.course.spawnFacing);
@@ -747,14 +775,18 @@ class MochiRopeApp {
     );
     loop.start();
 
-    // Stage 2: Pre-bake all official + sandbox panoramic thumbnails 1 per frame for butter-smooth 60fps
+    // Stage 2: Pre-bake all official + sandbox panoramic thumbnails in compact 5-per-frame batches
+    // so all 47 stage previews finish in ~10 frames (~165ms) while keeping 60fps silky-smooth!
     const totalStages = COURSE_CATALOG.length;
-    for (let i = 0; i < totalStages; i++) {
-      const done = i + 1;
-      const pct = 34 + Math.round((done / totalStages) * 52);
-      this.setBootProgress(pct, t('loadStagePreviews', { done, total: totalStages }));
+    const PREBAKE_BATCH = 5;
+    for (let i = 0; i < totalStages; i += PREBAKE_BATCH) {
+      const end = Math.min(totalStages, i + PREBAKE_BATCH);
+      const pct = 34 + Math.round((end / totalStages) * 52);
+      this.setBootProgress(pct, t('loadStagePreviews', { done: end, total: totalStages }));
       await this.nextFrame();
-      this.courseModal.prebakeThumbnail(COURSE_CATALOG[i]);
+      for (let k = i; k < end; k++) {
+        this.courseModal.prebakeThumbnail(COURSE_CATALOG[k]);
+      }
     }
 
     // Stage 3: Finalize audio/HUD sync & optional ?room=XXXX deep-link
@@ -1104,39 +1136,59 @@ class MochiRopeApp {
 
     const readyCount = room.players.filter((p) => p.isHost || p.ready).length;
     const allReady = readyCount === room.players.length && room.players.length > 0;
-    const squadSeatsHtml = Array.from({ length: room.maxPlayers }, (_, i) => {
-      const p = sorted[i];
-      if (!p) {
-        return `<span class="hud-mochi-pip is-empty" title="${t('roomEmptySlot')}">${renderEmptyMochiSlotSvg(22)}</span>`;
-      }
-      const isMe = p.playerId === this.roomClient.sessionPlayerId;
-      const isReady = p.isHost || p.ready;
-      const safeTitleNick = p.nickname.replace(/"/g, '&quot;');
-      const mood = p.finished
-        ? 'done'
-        : room.phase === 'racing'
-          ? 'normal'
-          : isReady
-            ? 'ready'
-            : 'waiting';
-      const stateCls = p.finished
-        ? 'is-done'
-        : room.phase === 'racing'
-          ? 'is-racing'
-          : isReady
-            ? 'is-ready'
-            : 'is-waiting';
-      const miniBadge = p.finished && p.place !== null
-        ? `<span class="hud-mochi-pip-badge badge-done mono">#${p.place}</span>`
-        : room.phase === 'racing'
-          ? ''
-          : isReady
-            ? `<span class="hud-mochi-pip-badge badge-ready">${renderUiIcon('check', 7)}</span>`
-            : `<span class="hud-mochi-pip-badge badge-wait">…</span>`;
-      return `<span class="hud-mochi-pip ${stateCls}${isMe ? ' is-me' : ''}" title="${safeTitleNick} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}">${renderMochiAvatarSvg(p.colorHex, 24, mood)}${miniBadge}</span>`;
-    }).join('');
+    const isInRace = room.phase === 'countdown' || room.phase === 'racing';
+    const canNudgeInPhase = room.phase === 'lobby' || room.phase === 'finished';
+    const nowMs = Date.now();
+    this.pruneExpiredNudges(nowMs);
+    const amINudged = this.nudgedTargets.has(this.roomClient.sessionPlayerId);
 
-    const squadStripHtml = `
+    const squadSeatsHtml = isInRace
+      ? ''
+      : Array.from({ length: room.maxPlayers }, (_, i) => {
+          const p = sorted[i];
+          if (!p) {
+            return `<span class="hud-mochi-pip is-empty" title="${t('roomEmptySlot')}">${renderEmptyMochiSlotSvg(22)}</span>`;
+          }
+          const isMe = p.playerId === this.roomClient.sessionPlayerId;
+          const isReady = p.isHost || p.ready;
+          const safeTitleNick = p.nickname.replace(/"/g, '&quot;');
+          const safePid = p.playerId.replace(/"/g, '&quot;');
+          const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
+          const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
+          const mood = p.finished
+            ? 'done'
+            : isReady
+              ? 'ready'
+              : 'waiting';
+          const stateCls = p.finished
+            ? 'is-done'
+            : isReady
+              ? 'is-ready'
+              : 'is-waiting';
+          const miniBadge =
+            p.finished && p.place !== null
+              ? `<span class="hud-mochi-pip-badge badge-done mono">#${p.place}</span>`
+              : isReady
+                ? `<span class="hud-mochi-pip-badge badge-ready">${renderUiIcon('check', 7)}</span>`
+                : `<span class="hud-mochi-pip-badge badge-wait">…</span>`;
+          const pipCls = `hud-mochi-pip ${stateCls}${isMe ? ' is-me' : ''}${canHostPoke || canGuestUrge ? ' is-nudgeable' : ''}${this.nudgedTargets.has(p.playerId) ? ' is-nudged-pulse' : ''}`;
+          const pipTip = canHostPoke
+            ? `${safeTitleNick} · ${t('roomNudgePokeTip')}`
+            : canGuestUrge
+              ? `${safeTitleNick} · ${t('roomNudgeUrgeHostTip')}`
+              : `${safeTitleNick} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}`;
+          if (canHostPoke) {
+            return `<button type="button" data-ladder-action="nudge-ready" data-target-id="${safePid}" class="${pipCls}" title="${pipTip}">${renderMochiAvatarSvg(p.colorHex, 24, mood)}${miniBadge}</button>`;
+          }
+          if (canGuestUrge) {
+            return `<button type="button" data-ladder-action="nudge-start" data-target-id="${safePid}" class="${pipCls}" title="${pipTip}">${renderMochiAvatarSvg(p.colorHex, 24, mood)}${miniBadge}</button>`;
+          }
+          return `<span class="${pipCls}" title="${pipTip}">${renderMochiAvatarSvg(p.colorHex, 24, mood)}${miniBadge}</span>`;
+        }).join('');
+
+    const squadStripHtml = isInRace
+      ? ''
+      : `
       <div class="hud-mochi-squad">
         <div class="hud-mochi-squad-head">
           <span class="hud-mochi-count mono">${t('roomSquadCount', { cur: room.players.length, max: room.maxPlayers })}</span>
@@ -1153,7 +1205,7 @@ class MochiRopeApp {
     const rowsHtml = this.mpLadderCollapsed
       ? ''
       : `<div class="hud-ladder-list">${sorted
-          .slice(0, 6)
+          .slice(0, isInRace ? 8 : 6)
           .map((p, idx) => {
             const isMe = p.playerId === this.roomClient.sessionPlayerId;
             const isReady = p.isHost || p.ready;
@@ -1161,6 +1213,7 @@ class MochiRopeApp {
               .replace(/&/g, '&amp;')
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;');
+            const safePid = p.playerId.replace(/"/g, '&quot;');
             const pct = Math.max(
               0,
               Math.min(100, Math.round((p.finished ? 1 : p.progress) * 100))
@@ -1172,11 +1225,23 @@ class MochiRopeApp {
                 : isReady
                   ? 'ready'
                   : 'waiting';
+            const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
+            const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
+            const bubble = this.mochiBubbles.get(p.playerId);
+            const bubbleChip =
+              !isInRace && bubble && nowMs - bubble.startedAtMs < bubble.durationMs
+                ? `<span class="hud-ladder-bubble">💬 ${bubble.text}</span>`
+                : '';
+
             let statHtml: string;
             if (p.finished && p.finishTimeSec !== null) {
               statHtml = `<span class="hud-ladder-stat is-done mono">${formatRaceTime(p.finishTimeSec)}</span>`;
-            } else if (room.phase === 'racing') {
+            } else if (isInRace) {
               statHtml = `<span class="hud-ladder-stat mono">${pct}%</span>`;
+            } else if (canHostPoke) {
+              statHtml = `<button type="button" data-ladder-action="nudge-ready" data-target-id="${safePid}" class="hud-ladder-nudge-chip" title="${t('roomNudgePokeTip')}">${t('roomNudgeReadyShort')}</button>`;
+            } else if (canGuestUrge) {
+              statHtml = `<button type="button" data-ladder-action="nudge-start" data-target-id="${safePid}" class="hud-ladder-nudge-chip is-start" title="${t('roomNudgeUrgeHostTip')}">${t('roomNudgeStartShort')}</button>`;
             } else if (isReady) {
               statHtml = `<span class="hud-ladder-chip is-ready">${renderUiIcon('check', 9)} ${t('hudMpReadyTag')}</span>`;
             } else {
@@ -1184,13 +1249,15 @@ class MochiRopeApp {
             }
             const posClass =
               idx === 0 ? ' pos-1' : idx === 1 ? ' pos-2' : idx === 2 ? ' pos-3' : '';
-            const showBar = room.phase === 'racing' || room.phase === 'finished';
-            return `<div class="hud-ladder-row${posClass}${isMe ? ' is-me' : ''}${!showBar && isReady ? ' is-ready' : ''}">
+            const showBar = isInRace || room.phase === 'finished';
+            const avatarSize = isInRace ? 17 : 20;
+            return `<div class="hud-ladder-row${posClass}${isMe ? ' is-me' : ''}${!showBar && isReady ? ' is-ready' : ''}${this.nudgedTargets.has(p.playerId) ? ' is-nudged-pulse' : ''}">
               <div class="hud-ladder-top">
                 <span class="hud-ladder-pos mono">#${idx + 1}</span>
-                <span class="hud-ladder-avatar">${renderMochiAvatarSvg(p.colorHex, 20, avatarMood)}</span>
+                <span class="hud-ladder-avatar">${renderMochiAvatarSvg(p.colorHex, avatarSize, avatarMood)}</span>
                 <span class="hud-ladder-name">${safeNick}</span>
-                ${p.isHost ? `<span class="hud-ladder-crown">${renderUiIcon('crown', 10)}</span>` : ''}
+                ${!isInRace && p.isHost ? `<span class="hud-ladder-crown">${renderUiIcon('crown', 10)}</span>` : ''}
+                ${bubbleChip}
                 ${statHtml}
               </div>
               ${
@@ -1202,25 +1269,26 @@ class MochiRopeApp {
           })
           .join('')}</div>`;
 
+    // Hide bulky start/config/rule buttons during active countdown & racing so top-left view stays wide open!
     let actionsHtml = '';
-    if (!this.mpLadderCollapsed) {
+    if (!this.mpLadderCollapsed && !isInRace) {
       if (isHost) {
-        const startLabel =
-          room.phase === 'lobby' ? t('hudMpStartBtn') : t('hudLadderRematch');
+        const waitingReady = !allReady;
+        const startLabel = waitingReady
+          ? t('roomBtnHostWaitReady', { ready: readyCount, total: room.players.length })
+          : room.phase === 'lobby'
+            ? t('hudMpStartBtn')
+            : t('hudLadderRematch');
         actionsHtml = `<div class="hud-ladder-actions">
-            <button type="button" data-ladder-action="rematch" class="hud-ladder-btn primary" ${room.phase === 'countdown' ? 'disabled' : ''}>${renderUiIcon('play', 10)} <span>${startLabel}</span></button>
-            <button type="button" data-ladder-action="room" class="hud-ladder-btn">${renderUiIcon('sliders', 11)} <span>${t('hudMpOpenDeck')}</span><em class="key-glyph">${pKey}</em></button>
-          </div>`;
-      } else if (room.phase === 'lobby') {
-        const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
-        const isReady = Boolean(me?.ready);
-        actionsHtml = `<div class="hud-ladder-actions">
-            <button type="button" data-ladder-action="toggle-ready" class="hud-ladder-btn ${isReady ? 'is-ready' : 'primary'}">${renderUiIcon(isReady ? 'pause' : 'check', 10)} <span>${isReady ? t('roomBtnGuestUnready') : t('roomBtnGuestReady')}</span></button>
+            <button type="button" data-ladder-action="rematch" class="hud-ladder-btn primary${waitingReady ? ' is-waiting-ready' : ''}${amINudged && allReady ? ' is-nudged-pulse' : ''}">${renderUiIcon(waitingReady ? 'lock' : 'play', 10)} <span>${startLabel}</span></button>
             <button type="button" data-ladder-action="room" class="hud-ladder-btn">${renderUiIcon('sliders', 11)} <span>${t('hudMpOpenDeck')}</span><em class="key-glyph">${pKey}</em></button>
           </div>`;
       } else {
+        const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
+        const isReady = Boolean(me?.ready);
         actionsHtml = `<div class="hud-ladder-actions">
-            <button type="button" data-ladder-action="room" class="hud-ladder-btn full">${renderUiIcon('sliders', 11)} <span>${t('hudLadderLobbyBtn', { key: pKey })}</span></button>
+            <button type="button" data-ladder-action="toggle-ready" class="hud-ladder-btn ${isReady ? 'is-ready' : 'primary'}${amINudged && !isReady ? ' is-nudged-pulse' : ''}">${renderUiIcon(isReady ? 'pause' : 'check', 10)} <span>${isReady ? t('roomBtnGuestUnready') : t('roomBtnGuestReady')}</span></button>
+            <button type="button" data-ladder-action="nudge-start" class="hud-ladder-btn is-nudge-start" title="${t('roomNudgeUrgeHostTip')}">${renderUiIcon('play', 10)} <span>${t('roomNudgeStartShort')}</span></button>
           </div>`;
       }
     }
@@ -1262,15 +1330,15 @@ class MochiRopeApp {
       <div class="hud-ladder-head">
         <div class="hud-ladder-room-id">
           <span class="hud-live-pulse" aria-hidden="true"></span>
-          <span class="mono">ROOM ${room.code}</span>
-          <span class="hud-ladder-phase phase-${room.phase}">${phaseText}</span>
+          <span class="mono">${isInRace ? room.code : `ROOM ${room.code}`}</span>
+          ${isInRace ? '' : `<span class="hud-ladder-phase phase-${room.phase}">${phaseText}</span>`}
         </div>
         <div class="hud-ladder-head-right">
           ${netPillHtml}
           <button type="button" data-ladder-action="toggle-collapse" class="hud-ladder-collapse" title="${t('hudMpCollapseTip')}">${renderUiIcon(this.mpLadderCollapsed ? 'chevronDown' : 'chevronUp', 12)}</button>
         </div>
       </div>
-      ${ruleStripHtml}
+      ${isInRace ? '' : ruleStripHtml}
       ${squadStripHtml}
       ${rowsHtml}
       ${actionsHtml}
@@ -1279,6 +1347,7 @@ class MochiRopeApp {
       this.lastLadderHtml = nextHtml;
       this.elHudRoomLadder.innerHTML = nextHtml;
     }
+    this.elHudRoomLadder.classList.toggle('is-racing-compact', isInRace);
     this.elHudRoomLadder.classList.toggle('is-collapsed', this.mpLadderCollapsed);
     this.elHudRoomLadder.classList.remove('hidden');
 
@@ -1340,6 +1409,177 @@ class MochiRopeApp {
     this.elHudMpTrackBar.classList.remove('hidden');
   }
 
+  private tryStartMultiplayerRace(): boolean {
+    if (!this.roomClient.inRoom || !this.roomClient.isHost) return false;
+    const unready = this.roomClient.getUnreadyPlayers();
+    if (unready.length > 0) {
+      this.showToast(t('toastRoomNeedAllReady', { count: unready.length }), 2400);
+      return false;
+    }
+    this.roomClient.startRace();
+    return true;
+  }
+
+  private handleRoomNudge(ev: RoomNudgeEvent): void {
+    const now = Date.now();
+    const durationMs = 3400;
+    const bubbleText =
+      ev.kind === 'ready_up' ? t('roomNudgeReadyShort') : t('roomNudgeStartShort');
+    this.mochiBubbles.set(ev.fromPlayerId, {
+      text: bubbleText,
+      accentHex: ev.fromColorHex,
+      startedAtMs: now,
+      durationMs,
+    });
+    if (ev.targetPlayerId) {
+      this.nudgedTargets.set(ev.targetPlayerId, now + durationMs);
+    }
+
+    const isTargetedAtMe = ev.targetPlayerId === this.roomClient.sessionPlayerId;
+    this.sound.playNudgePop(isTargetedAtMe);
+
+    if (ev.kind === 'ready_up') {
+      this.showToast(
+        isTargetedAtMe
+          ? t('toastRoomNudgeReadyTarget', { from: ev.fromNickname })
+          : t('toastRoomNudgeReadyOther', { from: ev.fromNickname, target: ev.targetNickname }),
+        2400
+      );
+    } else {
+      this.showToast(
+        isTargetedAtMe
+          ? t('toastRoomNudgeStartHost', { from: ev.fromNickname })
+          : t('toastRoomNudgeStartOther', { from: ev.fromNickname }),
+        2400
+      );
+    }
+
+    this.roomModal.showNudge(ev);
+    this.renderRoomLadder();
+  }
+
+  private pruneExpiredNudges(nowMs: number): void {
+    for (const [pid, b] of this.mochiBubbles.entries()) {
+      if (nowMs - b.startedAtMs >= b.durationMs) {
+        this.mochiBubbles.delete(pid);
+      }
+    }
+    for (const [pid, exp] of this.nudgedTargets.entries()) {
+      if (exp <= nowMs) {
+        this.nudgedTargets.delete(pid);
+      }
+    }
+  }
+
+  private sampleSpeechBubble(playerId: string, nowMs: number): MochiSpeechBubble | null {
+    const b = this.mochiBubbles.get(playerId);
+    if (!b) return null;
+    const age = nowMs - b.startedAtMs;
+    if (age < 0 || age >= b.durationMs) return null;
+    const popT = Math.min(1, age / 180);
+    const popScale = popT < 1 ? 0.65 + Math.sin(popT * Math.PI * 0.72) * 0.45 : 1.0;
+    const rem = b.durationMs - age;
+    const alpha = rem < 450 ? Math.max(0, rem / 450) : 1.0;
+    return { text: b.text, accentHex: b.accentHex, alpha, popScale };
+  }
+
+  private sampleNudgedPulse(playerId: string, nowMs: number): number {
+    const exp = this.nudgedTargets.get(playerId);
+    if (!exp || exp <= nowMs) return 0;
+    const rem = exp - nowMs;
+    // Repeating playful pulse wave while targeted
+    return ((rem % 750) / 750) * Math.min(1, rem / 500);
+  }
+
+  private clearStageFadeTimers(): void {
+    if (this.stageFadeTimer !== null) {
+      window.clearTimeout(this.stageFadeTimer);
+      this.stageFadeTimer = null;
+    }
+    if (this.stageFadeRaf1 !== null) {
+      window.cancelAnimationFrame(this.stageFadeRaf1);
+      this.stageFadeRaf1 = null;
+    }
+    if (this.stageFadeRaf2 !== null) {
+      window.cancelAnimationFrame(this.stageFadeRaf2);
+      this.stageFadeRaf2 = null;
+    }
+  }
+
+  private cancelStageTransition(): void {
+    this.stageFadeToken++;
+    this.clearStageFadeTimers();
+    this.stageTransitioning = false;
+    this.pendingStageCourseId = null;
+    this.pendingRaceGo = false;
+    this.elStageFadeCurtain.classList.remove('is-instant', 'is-blackout');
+  }
+
+  private transitionStageWithFade(opts: {
+    targetCourseId: string;
+    instantBlackout?: boolean;
+    onSwap: () => void;
+    onReveal?: () => void;
+  }): void {
+    const token = ++this.stageFadeToken;
+    this.clearStageFadeTimers();
+    this.stageTransitioning = true;
+    this.pendingStageCourseId = opts.targetCourseId;
+
+    const curtain = this.elStageFadeCurtain;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const blackoutMs = opts.instantBlackout ? 0 : reducedMotion ? 60 : 170;
+
+    if (opts.instantBlackout) {
+      curtain.classList.add('is-instant', 'is-blackout');
+      void curtain.offsetWidth;
+    } else {
+      curtain.classList.remove('is-instant');
+      void curtain.offsetWidth;
+      curtain.classList.add('is-blackout');
+    }
+
+    const performSwapAndReveal = () => {
+      if (token !== this.stageFadeToken) return;
+      this.stageFadeTimer = null;
+
+      // Wait 1 painted black frame before running heavy synchronous terrain generation
+      this.stageFadeRaf1 = window.requestAnimationFrame(() => {
+        if (token !== this.stageFadeToken) return;
+        this.stageFadeRaf1 = null;
+
+        try {
+          opts.onSwap();
+        } catch (err) {
+          this.cancelStageTransition();
+          throw err;
+        }
+
+        // Wait 1 rendered frame so the brand-new course is already drawn behind the solid black curtain,
+        // then lift the curtain smoothly (black-screen fade-in!)
+        this.stageFadeRaf2 = window.requestAnimationFrame(() => {
+          if (token !== this.stageFadeToken) return;
+          this.stageFadeRaf2 = null;
+          this.stageTransitioning = false;
+          this.pendingStageCourseId = null;
+
+          curtain.classList.remove('is-instant');
+          void curtain.offsetWidth;
+          curtain.classList.remove('is-blackout');
+          opts.onReveal?.();
+        });
+      });
+    };
+
+    if (blackoutMs <= 0) {
+      performSwapAndReveal();
+    } else {
+      this.stageFadeTimer = window.setTimeout(performSwapAndReveal, blackoutMs);
+    }
+  }
+
   private handleRoomStateUpdate(room: RoomSnapshot): void {
     const prevGrenades = this.lastRoomAllowGrenades;
     const prevStars = this.lastRoomRequireStars;
@@ -1371,17 +1611,51 @@ class MochiRopeApp {
     }
 
     this.roomModal.syncRoomState();
-    // Auto-sync room's chosen course if we are not currently on it
-    if (this.course && this.course.id !== room.courseId) {
+
+    // During lobby/finished, clicking maps in RoomModal only updates the modal's preview image
+    // (zero background terrain rebuild stutter). Actual course switching happens on race start
+    // behind a smooth black-screen fade-in, or immediately with fade-in when joining an active race!
+    const isActiveRacePhase = room.phase === 'racing' || room.phase === 'countdown';
+    if (
+      isActiveRacePhase &&
+      this.course &&
+      this.course.id !== room.courseId &&
+      this.pendingStageCourseId !== room.courseId
+    ) {
       const meta = getCourseMetaById(room.courseId);
       if (meta) {
-        this.loadOfficialCourse(meta);
+        this.transitionStageWithFade({
+          targetCourseId: meta.id,
+          onSwap: () => {
+            this.roomModal.hide();
+            this.finishModal.hide();
+            this.leaderboardModal.hide();
+            this.courseModal.hide();
+            this.closePause();
+            this.exitTitleScreen(true);
+            this.loadOfficialCourse(meta);
+            this.roomClient.resetRemotePositions(this.course.spawn);
+            const latestRoom = this.roomClient.room;
+            if (latestRoom && latestRoom.courseId === this.course.id) {
+              for (const c of latestRoom.craters) {
+                if (!this.appliedCraterIds.has(c.id)) {
+                  this.applySharedCrater(c, false);
+                }
+              }
+            }
+            this.syncRoomHud();
+            this.roomModal.syncRoomState();
+          },
+        });
       }
     }
-    // Replay any existing shared craters onto terrain (e.g. joining mid-race!)
-    for (const c of room.craters) {
-      if (!this.appliedCraterIds.has(c.id)) {
-        this.applySharedCrater(c, false);
+
+    // Replay any existing shared craters onto terrain only when matching the loaded course
+    if (!this.stageTransitioning && this.course && this.course.id === room.courseId) {
+      for (const c of room.craters) {
+        if (!this.appliedCraterIds.has(c.id)) {
+          this.applySharedCrater(c, false);
+        }
       }
     }
     this.syncRoomHud();
@@ -1403,6 +1677,7 @@ class MochiRopeApp {
   }
 
   private handleLeftRoom(): void {
+    this.cancelStageTransition();
     this.countdownTargetMs = null;
     this.goBannerTimer = 0;
     this.elRaceCountdown.classList.add('hidden');
@@ -1416,26 +1691,13 @@ class MochiRopeApp {
     allowGrenades: boolean,
     room: RoomSnapshot
   ): void {
-    this.roomModal.hide();
-    this.finishModal.hide();
-    this.leaderboardModal.hide();
-    this.courseModal.hide();
-    this.closePause();
-    this.exitTitleScreen(true);
-
-    const meta = getCourseMetaById(courseId);
-    if (meta && this.course.id !== courseId) {
-      this.activeSource = { kind: 'official', meta };
-      this.loadActiveSource(false, false);
-      this.sound.onCourseChanged(this.course.biome);
-    } else {
-      this.loadActiveSource(false, false);
-    }
-    this.roomClient.resetRemotePositions(this.course.spawn);
-
+    // Freeze gameplay & anchor the synchronized countdown immediately while blacking out
     this.countdownTargetMs = raceStartLocalMs;
     this.lastCountdownDigit = -1;
     this.goBannerTimer = 0;
+    this.pendingRaceGo = false;
+    this.elRaceCountdown.classList.add('hidden');
+
     const baseCountdownSub = allowGrenades
       ? t('countdownSubChaos', {
           code: room.code,
@@ -1445,16 +1707,72 @@ class MochiRopeApp {
     const extraRules: string[] = [];
     if (room.requireAllStars) extraRules.push(t('roomRuleStarsTitle'));
     if (room.requireAllCheckpoints) extraRules.push(t('roomRuleCheckpointsTitle'));
-    this.elRaceCountdownSub.textContent =
+    const countdownSubText =
       extraRules.length > 0
         ? `${baseCountdownSub} · ${extraRules.join(' · ')}`
         : baseCountdownSub;
-    this.elRaceCountdown.classList.remove('hidden');
-    this.syncRoomHud();
-    this.roomModal.syncRoomState();
+
+    const remMs = raceStartLocalMs - Date.now();
+    const instantBlackout = remMs <= 420;
+
+    this.transitionStageWithFade({
+      targetCourseId: courseId,
+      instantBlackout,
+      onSwap: () => {
+        this.roomModal.hide();
+        this.finishModal.hide();
+        this.leaderboardModal.hide();
+        this.courseModal.hide();
+        this.closePause();
+        this.exitTitleScreen(true);
+
+        const meta = getCourseMetaById(courseId);
+        if (meta && this.course.id !== courseId) {
+          this.activeSource = { kind: 'official', meta };
+          try {
+            localStorage.setItem(ACTIVE_COURSE_STORAGE_KEY, meta.id);
+          } catch {
+            // ignore
+          }
+          this.loadActiveSource(false, false);
+          this.sound.onCourseChanged(this.course.biome);
+        } else {
+          this.loadActiveSource(false, false);
+        }
+        this.roomClient.resetRemotePositions(this.course.spawn);
+
+        const latestRoom = this.roomClient.room;
+        if (latestRoom && latestRoom.courseId === this.course.id) {
+          for (const c of latestRoom.craters) {
+            if (!this.appliedCraterIds.has(c.id)) {
+              this.applySharedCrater(c, false);
+            }
+          }
+        }
+
+        this.syncRoomHud();
+        this.roomModal.syncRoomState();
+      },
+      onReveal: () => {
+        this.elRaceCountdownSub.textContent = countdownSubText;
+        if (
+          this.pendingRaceGo ||
+          (this.countdownTargetMs !== null && Date.now() >= this.countdownTargetMs)
+        ) {
+          this.pendingRaceGo = false;
+          this.triggerCountdownGo();
+        } else if (this.countdownTargetMs !== null) {
+          this.elRaceCountdown.classList.remove('hidden');
+        }
+      },
+    });
   }
 
   private handleRoomRaceGo(room: RoomSnapshot): void {
+    if (this.stageTransitioning) {
+      this.pendingRaceGo = true;
+      return;
+    }
     if (this.countdownTargetMs !== null) {
       this.triggerCountdownGo();
     }
@@ -1537,15 +1855,40 @@ class MochiRopeApp {
   }
 
   private computeLocalProgress(): number {
-    const startX = this.course.spawn.x;
-    const endX = this.course.finishPos.x;
-    const span = endX - startX;
-    if (Math.abs(span) > 80) {
-      return Math.max(0, Math.min(0.99, (this.worm.pos.x - startX) / span));
+    // Waypoint polyline progress across [spawn -> CP1 -> CP2 -> ... -> finish]
+    // so U-turn switchbacks, 3-deck spirals, and vertical towers all track 0% -> 100% accurately!
+    const waypoints = [
+      this.course.spawn,
+      ...this.course.checkpoints.map((cp) => cp.pos),
+      this.course.finishPos,
+    ];
+    if (waypoints.length < 2) return 0;
+
+    const segLengths: number[] = [];
+    let totalLen = 0;
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const len = Math.max(1, dist(waypoints[i], waypoints[i + 1]));
+      segLengths.push(len);
+      totalLen += len;
     }
-    const total = Math.max(1, dist(this.course.spawn, this.course.finishPos));
-    const rem = dist(this.worm.pos, this.course.finishPos);
-    return Math.max(0, Math.min(0.99, 1 - rem / total));
+    if (totalLen <= 1) return 0;
+
+    const segIdx = Math.max(0, Math.min(waypoints.length - 2, this.activeCheckpointId));
+    let covered = 0;
+    for (let i = 0; i < segIdx; i++) {
+      covered += segLengths[i];
+    }
+
+    const a = waypoints[segIdx];
+    const b = waypoints[segIdx + 1];
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const abLenSq = Math.max(1, abx * abx + aby * aby);
+    const apx = this.worm.pos.x - a.x;
+    const apy = this.worm.pos.y - a.y;
+    const tSeg = Math.max(0, Math.min(1, (apx * abx + apy * aby) / abLenSq));
+
+    return Math.max(0, Math.min(0.99, (covered + tSeg * segLengths[segIdx]) / totalLen));
   }
 
   private syncProfileUi(): void {
@@ -1616,6 +1959,7 @@ class MochiRopeApp {
   private isGameplayBlocked(): boolean {
     return (
       this.bootLoading ||
+      this.stageTransitioning ||
       this.inTitleScreen ||
       this.pauseOpen ||
       this.courseModal.visible ||
@@ -1898,7 +2242,7 @@ class MochiRopeApp {
       if (action === 'rematch' && this.roomClient.inRoom && this.roomClient.isHost) {
         this.finishModal.hide();
         this.closePause();
-        this.roomClient.startRace();
+        this.tryStartMultiplayerRace();
       } else if (action === 'room') {
         this.finishModal.hide();
         this.closePause();
@@ -1916,15 +2260,57 @@ class MochiRopeApp {
         }
       } else if (action === 'toggle-ready' && this.roomClient.inRoom && !this.roomClient.isHost) {
         const room = this.roomClient.room;
-        if (room && room.phase === 'lobby') {
+        if (room && (room.phase === 'lobby' || room.phase === 'finished')) {
           const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
           this.roomClient.setReady(!(me?.ready ?? false));
+        }
+      } else if (action === 'nudge-ready' && this.roomClient.inRoom && this.roomClient.isHost) {
+        const targetId = target.dataset.targetId;
+        if (targetId && !this.roomClient.sendNudge('ready_up', targetId)) {
+          this.showToast(t('toastRoomNudgeCooldown'), 1400);
+        }
+      } else if (action === 'nudge-start' && this.roomClient.inRoom && !this.roomClient.isHost) {
+        if (!this.roomClient.sendNudge('start_now')) {
+          this.showToast(t('toastRoomNudgeCooldown'), 1400);
         }
       } else if (action === 'toggle-collapse') {
         this.mpLadderCollapsed = !this.mpLadderCollapsed;
         this.renderRoomLadder();
       }
       target.blur();
+    });
+
+    // Direct in-world click-to-poke on Mochi avatars during lobby warm-up!
+    this.canvas.addEventListener('click', (e) => {
+      if (this.inTitleScreen || this.pauseOpen || this.roomModal.visible || this.finishModal.visible) {
+        return;
+      }
+      const room = this.roomClient.room;
+      if (!room || (room.phase !== 'lobby' && room.phase !== 'finished')) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const worldX = this.camera.x + (sx - rect.width * 0.5) / this.camera.zoom;
+      const worldY = this.camera.y + (sy - rect.height * 0.5) / this.camera.zoom;
+
+      for (const p of room.players) {
+        if (p.playerId === this.roomClient.sessionPlayerId) continue;
+        const r = this.roomClient.remoteRacers.get(p.playerId);
+        const pos = r ? r.pos : this.course.spawn;
+        if (Math.hypot(worldX - pos.x, worldY - pos.y) <= 36) {
+          this.sound.unlock();
+          if (this.roomClient.isHost && !p.isHost && !p.ready) {
+            if (!this.roomClient.sendNudge('ready_up', p.playerId)) {
+              this.showToast(t('toastRoomNudgeCooldown'), 1400);
+            }
+          } else if (!this.roomClient.isHost && p.isHost) {
+            if (!this.roomClient.sendNudge('start_now')) {
+              this.showToast(t('toastRoomNudgeCooldown'), 1400);
+            }
+          }
+          break;
+        }
+      }
     });
 
     // Subtle corner key links
@@ -1963,7 +2349,7 @@ class MochiRopeApp {
       if (this.roomClient.inRoom) {
         if (this.roomClient.isHost && (this.finished || this.roomClient.room?.phase !== 'racing')) {
           this.finishModal.hide();
-          this.roomClient.startRace();
+          this.tryStartMultiplayerRace();
         } else {
           this.worm.respawn(this.course.spawn, this.course.spawnFacing);
           this.splashRespawnDelay = 0;
@@ -2007,7 +2393,7 @@ class MochiRopeApp {
       this.sound.playUiClick();
       this.closePause();
       if (this.roomClient.inRoom && this.roomClient.isHost) {
-        this.roomClient.startRace();
+        this.tryStartMultiplayerRace();
       } else if (this.roomClient.inRoom) {
         this.worm.respawn(this.course.spawn, this.course.spawnFacing);
         this.splashRespawnDelay = 0;
@@ -2520,7 +2906,7 @@ class MochiRopeApp {
     this.simTime += dt;
 
     // Tick synchronized 3-2-1-GO multiplayer countdown banner
-    if (this.countdownTargetMs !== null) {
+    if (this.countdownTargetMs !== null && !this.stageTransitioning) {
       const remMs = this.countdownTargetMs - Date.now();
       if (remMs <= 0) {
         this.triggerCountdownGo();
@@ -3159,6 +3545,9 @@ class MochiRopeApp {
       }
     }
 
+    const nowWallMs = Date.now();
+    this.pruneExpiredNudges(nowWallMs);
+
     const remoteRacers: RemoteRacerRenderItem[] = [];
     if (!this.inTitleScreen && this.roomClient.inRoom && this.roomClient.room) {
       for (const p of this.roomClient.room.players) {
@@ -3176,9 +3565,16 @@ class MochiRopeApp {
           colorHex: p.colorHex,
           place: p.place,
           finished: p.finished,
+          speechBubble: this.sampleSpeechBubble(p.playerId, nowWallMs),
+          nudgedPulse: this.sampleNudgedPulse(p.playerId, nowWallMs),
         });
       }
     }
+
+    const heroSpeechBubble =
+      !this.inTitleScreen && this.roomClient.inRoom
+        ? this.sampleSpeechBubble(this.roomClient.sessionPlayerId, nowWallMs)
+        : null;
 
     // In a multiplayer room, use our server-assigned unique headband color so every Mochi is distinct!
     let heroHeadbandHex = this.profile.colorHex;
@@ -3203,6 +3599,7 @@ class MochiRopeApp {
       remoteRacers,
       heroHeadbandHex,
       heroHeadbandDarkHex,
+      heroSpeechBubble,
       interactive: this.interactive,
       grenades: this.grenades,
       particles: this.particles,

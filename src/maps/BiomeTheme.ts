@@ -1,4 +1,14 @@
-export type BiomeId = 'emerald' | 'crystal' | 'glacier' | 'volcano' | 'sakura' | 'abyss';
+export type BiomeId =
+  | 'emerald'
+  | 'crystal'
+  | 'glacier'
+  | 'volcano'
+  | 'sakura'
+  | 'abyss'
+  | 'desert'
+  | 'bamboo'
+  | 'neon'
+  | 'reef';
 
 export interface Rgb {
   r: number;
@@ -21,11 +31,21 @@ export interface BiomeTheme {
   godRayAlpha: number;
 
   // Weather / floating ambient motes
-  weatherKind: 'firefly' | 'spore' | 'snow' | 'ember' | 'petal' | 'void';
+  weatherKind: 'firefly' | 'spore' | 'snow' | 'ember' | 'petal' | 'void' | 'sand' | 'leaf' | 'rain' | 'bubble';
   weatherColors: string[];
 
   // PixelTerrain baked rock, top cap & mineral palette
-  topCapKind: 'grass' | 'moss' | 'snow' | 'ember_crust' | 'temple_moss' | 'rune_crust';
+  topCapKind:
+    | 'grass'
+    | 'moss'
+    | 'snow'
+    | 'ember_crust'
+    | 'temple_moss'
+    | 'rune_crust'
+    | 'sandstone'
+    | 'jade_moss'
+    | 'cyber_grid'
+    | 'coral';
   capOutline: Rgb;
   capHighlight: Rgb;
   capMid: Rgb;
@@ -37,7 +57,7 @@ export interface BiomeTheme {
   mineralRgb: Rgb;
 
   // Interactive liquid (WaterSystem) + background liquid falls
-  liquidKind: 'water' | 'lava' | 'ice_water' | 'astral';
+  liquidKind: 'water' | 'lava' | 'ice_water' | 'astral' | 'neon_pool';
   liquidBackColor: string;
   liquidBackRim: string;
   liquidStops: [string, string, string, string];
@@ -388,5 +408,237 @@ export const BIOME_THEMES: Record<BiomeId, BiomeTheme> = {
     floraBushColors: ['#5e1d4a', '#3d1338', '#cf4886'],
     lanternDefaultColor: '#ff70a6',
     beamTint: 'rgba(30, 14, 42, 0.78)',
+  },
+
+  desert: {
+    id: 'desert',
+    label: '琥珀沙殿',
+    accentHex: '#f59e0b',
+    skyStops: ['#1c1124', '#4d2428', '#a14c26', '#dc8b36'],
+    stalactiteColor: 'rgba(38, 16, 14, 0.42)',
+    mistCloudColor: 'rgba(255, 204, 128, 0.12)',
+    ridgeFarColor: 'rgba(72, 30, 22, 0.42)',
+    ridgeNearColor: 'rgba(54, 22, 16, 0.54)',
+    godRayColor: [255, 214, 118],
+    godRayAlpha: 0.06,
+    weatherKind: 'sand',
+    weatherColors: [
+      'rgba(255, 224, 140, 0.78)',
+      'rgba(245, 178, 86, 0.68)',
+      'rgba(255, 242, 194, 0.72)',
+    ],
+    topCapKind: 'sandstone',
+    capOutline: { r: 78, g: 46, b: 18 },
+    capHighlight: { r: 248, g: 214, b: 122 },
+    capMid: { r: 216, g: 162, b: 78 },
+    capShadow: { r: 162, g: 108, b: 48 },
+    rockBase: { r: 152, g: 94, b: 56 },
+    rockStrataDelta: { r: 42, g: 26, b: 14 },
+    rockOutline: { r: 42, g: 20, b: 14 },
+    underBounceRgb: { r: 238, g: 156, b: 68 },
+    mineralRgb: { r: 56, g: 224, b: 216 }, // Turquoise lapis-lazuli temple veins!
+    liquidKind: 'water',
+    liquidBackColor: 'rgba(14, 134, 148, 0.62)',
+    liquidBackRim: 'rgba(130, 246, 232, 0.36)',
+    liquidStops: [
+      'rgba(66, 232, 214, 0.74)',
+      'rgba(24, 168, 176, 0.84)',
+      'rgba(12, 98, 124, 0.92)',
+      'rgba(6, 44, 72, 0.98)',
+    ],
+    liquidSubGlow: 'rgba(255, 234, 146, 0.36)',
+    liquidCausticColor: 'rgba(255, 238, 164, 0.28)',
+    liquidFoamUnder: 'rgba(138, 248, 232, 0.68)',
+    liquidFoamTop: 'rgba(255, 250, 228, 0.96)',
+    liquidSplashPrimary: '#62f2e0',
+    liquidSplashSecondary: '#fff6d4',
+    liquidRingColor: 'rgba(255, 236, 176, 0.90)',
+    fallGlowRgb: [86, 226, 214],
+    fallEdgeColor: 'rgba(20, 128, 142, 0.36)',
+    fallMidColor: 'rgba(64, 214, 206, 0.52)',
+    fallCoreColor: 'rgba(182, 252, 240, 0.68)',
+    fallFoamColor: 'rgba(255, 250, 232, 0.84)',
+    floraGrassColors: ['#e0b85c', '#b58438'],
+    floraFlowerColors: ['#ffd85e', '#4ee8dc', '#ff9b54', '#fff2c2'],
+    floraVineColors: ['#b58b4c', '#825c2e'],
+    floraCrystalColors: ['#48e8dc', '#ffd45c', '#ff9c54'],
+    floraMushroomColors: ['#e89c48', '#d4743c'],
+    floraBushColors: ['#8c6a32', '#6b4c24', '#d6aa52'],
+    lanternDefaultColor: '#ffcc54',
+    beamTint: 'rgba(72, 38, 22, 0.76)',
+  },
+
+  bamboo: {
+    id: 'bamboo',
+    label: '竹海云境',
+    accentHex: '#34d399',
+    skyStops: ['#0d2024', '#1a3d3e', '#34665c', '#699c85'],
+    stalactiteColor: 'rgba(14, 34, 34, 0.36)',
+    mistCloudColor: 'rgba(216, 250, 236, 0.14)',
+    ridgeFarColor: 'rgba(20, 52, 48, 0.36)',
+    ridgeNearColor: 'rgba(14, 38, 36, 0.48)',
+    godRayColor: [188, 252, 226],
+    godRayAlpha: 0.056,
+    weatherKind: 'leaf',
+    weatherColors: [
+      'rgba(126, 232, 178, 0.86)',
+      'rgba(182, 248, 208, 0.80)',
+      'rgba(78, 198, 146, 0.82)',
+    ],
+    topCapKind: 'jade_moss',
+    capOutline: { r: 18, g: 56, b: 44 },
+    capHighlight: { r: 146, g: 234, b: 182 },
+    capMid: { r: 78, g: 182, b: 136 },
+    capShadow: { r: 42, g: 118, b: 92 },
+    rockBase: { r: 84, g: 104, b: 102 },
+    rockStrataDelta: { r: 28, g: 34, b: 32 },
+    rockOutline: { r: 20, g: 32, b: 32 },
+    underBounceRgb: { r: 120, g: 218, b: 192 },
+    mineralRgb: { r: 142, g: 248, b: 206 },
+    liquidKind: 'water',
+    liquidBackColor: 'rgba(18, 128, 114, 0.56)',
+    liquidBackRim: 'rgba(168, 252, 226, 0.34)',
+    liquidStops: [
+      'rgba(104, 240, 200, 0.68)',
+      'rgba(40, 178, 152, 0.78)',
+      'rgba(16, 104, 102, 0.88)',
+      'rgba(8, 48, 56, 0.96)',
+    ],
+    liquidSubGlow: 'rgba(196, 255, 236, 0.36)',
+    liquidCausticColor: 'rgba(188, 255, 232, 0.26)',
+    liquidFoamUnder: 'rgba(154, 248, 218, 0.66)',
+    liquidFoamTop: 'rgba(244, 255, 250, 0.96)',
+    liquidSplashPrimary: '#8ef5d4',
+    liquidSplashSecondary: '#f2fffa',
+    liquidRingColor: 'rgba(206, 255, 238, 0.90)',
+    fallGlowRgb: [132, 240, 206],
+    fallEdgeColor: 'rgba(32, 138, 124, 0.34)',
+    fallMidColor: 'rgba(92, 220, 188, 0.50)',
+    fallCoreColor: 'rgba(198, 252, 236, 0.66)',
+    fallFoamColor: 'rgba(245, 255, 250, 0.86)',
+    floraGrassColors: ['#7ce3a8', '#42b27c'],
+    floraFlowerColors: ['#ffffff', '#fff2a6', '#a8f5d2', '#d4f8ff'],
+    floraVineColors: ['#54c48e', '#34946e'],
+    floraCrystalColors: ['#8cf5d0', '#b8fff0', '#7ee0c8'],
+    floraMushroomColors: ['#6be3b0', '#f5d47a'],
+    floraBushColors: ['#348f6c', '#266e56', '#7ee0b2'],
+    lanternDefaultColor: '#ffe484',
+    beamTint: 'rgba(28, 56, 48, 0.74)',
+  },
+
+  neon: {
+    id: 'neon',
+    label: '赛博雨城',
+    accentHex: '#22d3ee',
+    skyStops: ['#050612', '#0d102c', '#1a1542', '#2e164c'],
+    stalactiteColor: 'rgba(8, 8, 26, 0.62)',
+    mistCloudColor: 'rgba(56, 216, 255, 0.085)',
+    ridgeFarColor: 'rgba(14, 14, 44, 0.62)',
+    ridgeNearColor: 'rgba(9, 10, 30, 0.74)',
+    godRayColor: [56, 228, 255],
+    godRayAlpha: 0.052,
+    weatherKind: 'rain',
+    weatherColors: [
+      'rgba(56, 238, 255, 0.76)',
+      'rgba(244, 114, 182, 0.66)',
+      'rgba(148, 238, 255, 0.72)',
+    ],
+    topCapKind: 'cyber_grid',
+    capOutline: { r: 10, g: 24, b: 44 },
+    capHighlight: { r: 66, g: 246, b: 255 },
+    capMid: { r: 34, g: 158, b: 212 },
+    capShadow: { r: 22, g: 76, b: 132 },
+    rockBase: { r: 44, g: 50, b: 78 },
+    rockStrataDelta: { r: 20, g: 22, b: 36 },
+    rockOutline: { r: 12, g: 14, b: 28 },
+    underBounceRgb: { r: 56, g: 226, b: 255 },
+    mineralRgb: { r: 56, g: 244, b: 255 }, // Glowing cyan circuit traces!
+    liquidKind: 'neon_pool',
+    liquidBackColor: 'rgba(58, 34, 138, 0.68)',
+    liquidBackRim: 'rgba(56, 242, 255, 0.48)',
+    liquidStops: [
+      'rgba(56, 242, 255, 0.76)',
+      'rgba(99, 102, 241, 0.86)',
+      'rgba(109, 40, 217, 0.94)',
+      'rgba(24, 12, 58, 0.99)',
+    ],
+    liquidSubGlow: 'rgba(244, 114, 182, 0.44)',
+    liquidCausticColor: 'rgba(104, 246, 255, 0.34)',
+    liquidFoamUnder: 'rgba(232, 121, 249, 0.76)',
+    liquidFoamTop: 'rgba(224, 252, 255, 0.98)',
+    liquidSplashPrimary: '#38f2ff',
+    liquidSplashSecondary: '#f472b6',
+    liquidRingColor: 'rgba(104, 246, 255, 0.94)',
+    fallGlowRgb: [56, 232, 255],
+    fallEdgeColor: 'rgba(79, 70, 229, 0.42)',
+    fallMidColor: 'rgba(56, 216, 255, 0.58)',
+    fallCoreColor: 'rgba(196, 248, 255, 0.74)',
+    fallFoamColor: 'rgba(244, 214, 255, 0.88)',
+    floraGrassColors: ['#38e8ff', '#818cf8'],
+    floraFlowerColors: ['#38f2ff', '#f472b6', '#facc15', '#a78bfa'],
+    floraVineColors: ['#38bdf8', '#c084fc'],
+    floraCrystalColors: ['#38f6ff', '#f472b6', '#a78bfa'],
+    floraMushroomColors: ['#38f2ff', '#f472b6'],
+    floraBushColors: ['#1e3a5f', '#312e81', '#38bdf8'],
+    lanternDefaultColor: '#38f2ff',
+    beamTint: 'rgba(24, 28, 52, 0.82)',
+  },
+
+  reef: {
+    id: 'reef',
+    label: '珊瑚深海',
+    accentHex: '#fb7185',
+    skyStops: ['#041b33', '#0a3a5e', '#126180', '#1c8694'],
+    stalactiteColor: 'rgba(8, 32, 54, 0.36)',
+    mistCloudColor: 'rgba(128, 242, 236, 0.11)',
+    ridgeFarColor: 'rgba(10, 48, 74, 0.40)',
+    ridgeNearColor: 'rgba(8, 36, 58, 0.52)',
+    godRayColor: [148, 252, 242],
+    godRayAlpha: 0.062,
+    weatherKind: 'bubble',
+    weatherColors: [
+      'rgba(196, 252, 255, 0.82)',
+      'rgba(148, 242, 246, 0.72)',
+      'rgba(255, 226, 236, 0.74)',
+    ],
+    topCapKind: 'coral',
+    capOutline: { r: 64, g: 24, b: 42 },
+    capHighlight: { r: 255, g: 152, b: 168 },
+    capMid: { r: 226, g: 92, b: 122 },
+    capShadow: { r: 146, g: 52, b: 84 },
+    rockBase: { r: 86, g: 108, b: 122 },
+    rockStrataDelta: { r: 28, g: 36, b: 40 },
+    rockOutline: { r: 16, g: 30, b: 44 },
+    underBounceRgb: { r: 74, g: 224, b: 228 },
+    mineralRgb: { r: 102, g: 248, b: 236 }, // Luminous pearl-aqua shell flecks!
+    liquidKind: 'water',
+    liquidBackColor: 'rgba(10, 108, 148, 0.60)',
+    liquidBackRim: 'rgba(124, 248, 240, 0.36)',
+    liquidStops: [
+      'rgba(76, 242, 224, 0.70)',
+      'rgba(20, 152, 186, 0.82)',
+      'rgba(10, 78, 128, 0.92)',
+      'rgba(4, 30, 68, 0.98)',
+    ],
+    liquidSubGlow: 'rgba(164, 255, 246, 0.38)',
+    liquidCausticColor: 'rgba(164, 252, 244, 0.30)',
+    liquidFoamUnder: 'rgba(128, 248, 238, 0.68)',
+    liquidFoamTop: 'rgba(238, 255, 254, 0.96)',
+    liquidSplashPrimary: '#6cf5e6',
+    liquidSplashSecondary: '#ffdae4',
+    liquidRingColor: 'rgba(176, 252, 246, 0.92)',
+    fallGlowRgb: [96, 242, 232],
+    fallEdgeColor: 'rgba(16, 124, 164, 0.34)',
+    fallMidColor: 'rgba(64, 218, 222, 0.52)',
+    fallCoreColor: 'rgba(176, 252, 248, 0.68)',
+    fallFoamColor: 'rgba(236, 255, 254, 0.86)',
+    floraGrassColors: ['#48e0c8', '#22a69c'],
+    floraFlowerColors: ['#ff8fa3', '#ffd166', '#6cf5e6', '#ffb4a2'],
+    floraVineColors: ['#36c4b2', '#1d8a84'],
+    floraCrystalColors: ['#ff8fa3', '#6cf5e6', '#ffd166'],
+    floraMushroomColors: ['#ff7a96', '#ffb86c'],
+    floraBushColors: ['#c94c6c', '#9c3658', '#ff9eb2'], // Living rose coral colonies!
+    lanternDefaultColor: '#78fff2',
+    beamTint: 'rgba(22, 52, 74, 0.74)',
   },
 };

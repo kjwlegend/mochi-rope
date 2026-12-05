@@ -717,4 +717,24 @@ export class SoundEngine {
       osc.stop(t + (isGo ? 0.36 : 0.18));
     });
   }
+
+  /** Playful bubble-chime alert for zero-chat multiplayer nudges ("快准备！" / "快发车！"). */
+  playNudgePop(targetedAtMe: boolean): void {
+    const ctx = this.ensureInit();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = targetedAtMe ? [659.25, 880, 1174.66] : [523.25, 739.99];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = targetedAtMe ? 'triangle' : 'sine';
+      const t = now + i * 0.06;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(targetedAtMe ? 0.14 : 0.08, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain).connect(this.out);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
 }

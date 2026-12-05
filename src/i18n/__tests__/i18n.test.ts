@@ -68,7 +68,7 @@ describe('i18n 4-language completeness & integrity', () => {
   });
 
   it('translates every official course, biome, difficulty, BGM song, volume preset, keybind action, headband color & checkpoint', () => {
-    const difficulties = ['训练', '入门', '进阶', '技巧', '爆破', '大师', '地狱', '自定义'];
+    const difficulties = ['训练', '简单', '容易', '中级', '高级', '地狱', '自定义'];
     const allHeadbands = [
       ...HEADBAND_COLORS.map((c) => c.hex),
       '#3B82F6',
@@ -155,7 +155,11 @@ describe('i18n 4-language completeness & integrity', () => {
     expect(tCourseDisplayTitle('track_01_valley', '01', 'fallback')).toBe('01 · Green Archway');
     expect(tCourseDesc('track_01_valley', 'fallback')).toContain('Sunlit');
     expect(tBiomeLabel('sakura')).toBe('Sakura Shrine');
-    expect(tDifficulty('大师')).toBe('MASTER');
+    expect(tDifficulty('简单')).toBe('SIMPLE');
+    expect(tDifficulty('容易')).toBe('EASY');
+    expect(tDifficulty('中级')).toBe('MEDIUM');
+    expect(tDifficulty('高级')).toBe('HARD');
+    expect(tDifficulty('地狱')).toBe('HELL');
     expect(tBgmTitle('flowpiano')).toBe('Ethereal Felt Piano');
     expect(tBgmVolLabel(0, 'fallback')).toBe('Default 24%');
     expect(tKeyAction('fireRope', 'fallback')).toBe('Fire / Release Rope');

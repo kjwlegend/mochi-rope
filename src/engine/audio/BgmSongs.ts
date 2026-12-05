@@ -1722,14 +1722,18 @@ export function getBiomeDefaultTrack(biome: BiomeId): BgmTrackId {
     case 'emerald':
       return 'flowpiano';
     case 'crystal':
+    case 'reef':
       return 'candy';
     case 'glacier':
       return 'frost';
     case 'sakura':
+    case 'bamboo':
       return 'sakura';
     case 'volcano':
+    case 'desert':
       return 'dash';
     case 'abyss':
+    case 'neon':
       return 'starlight';
   }
 }

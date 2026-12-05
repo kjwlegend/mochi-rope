@@ -20,6 +20,13 @@ export interface GhostRenderItem {
   isChampion?: boolean;
 }
 
+export interface MochiSpeechBubble {
+  text: string;
+  accentHex: string;
+  alpha: number;
+  popScale: number;
+}
+
 export interface RemoteRacerRenderItem {
   pos: Vec2;
   facing: -1 | 1;
@@ -32,6 +39,8 @@ export interface RemoteRacerRenderItem {
   colorHex: string;
   place: number | null;
   finished: boolean;
+  speechBubble?: MochiSpeechBubble | null;
+  nudgedPulse?: number; // 0..1 glow pulse when poked by Host/Guest
 }
 
 export interface RenderState {
@@ -41,6 +50,7 @@ export interface RenderState {
   remoteRacers?: RemoteRacerRenderItem[];
   heroHeadbandHex?: string;
   heroHeadbandDarkHex?: string;
+  heroSpeechBubble?: MochiSpeechBubble | null;
   interactive: InteractiveWorld;
   grenades: Grenade[];
   particles: ParticleSystem;
@@ -227,6 +237,14 @@ export class Renderer {
       state.heroHeadbandHex ?? '#f2294b',
       state.heroHeadbandDarkHex ?? '#6e0e1e'
     );
+    if (state.heroSpeechBubble) {
+      this.drawMochiSpeechBubble(
+        ctx,
+        state.worm.pos.x,
+        state.worm.pos.y - 24,
+        state.heroSpeechBubble
+      );
+    }
 
     // 15. Front interactive spring-wave liquid layer (water / lava / glacier / astral)
     state.water.renderFrontLayer(ctx, minVisX, maxVisX, state.timeSec, theme);
@@ -520,6 +538,173 @@ export class Renderer {
         ctx.ellipse(ox, oy - 12, 46, 14, -0.22, 0, Math.PI * 2);
         ctx.stroke();
       }
+    } else if (theme.id === 'desert') {
+      // Towering distant golden-amber pyramids & carved temple obelisks
+      for (let i = 0; i < 4; i++) {
+        const px = ((((i * 440 - parallax) % span) + span) % span) - 180;
+        const pH = 200 + (i % 2) * 70;
+        const pW = pH * 1.18;
+        const pyTop = baseY - pH + 35;
+        // Shadowed left pyramid face
+        ctx.fillStyle = 'rgba(58, 22, 16, 0.56)';
+        ctx.beginPath();
+        ctx.moveTo(px, pyTop);
+        ctx.lineTo(px - pW * 0.62, h);
+        ctx.lineTo(px + pW * 0.08, h);
+        ctx.closePath();
+        ctx.fill();
+        // Sun-kissed amber right pyramid face
+        const sunFace = ctx.createLinearGradient(px, pyTop, px + pW * 0.5, baseY + 80);
+        sunFace.addColorStop(0, 'rgba(218, 124, 48, 0.34)');
+        sunFace.addColorStop(0.7, 'rgba(104, 42, 22, 0.44)');
+        sunFace.addColorStop(1, 'rgba(58, 22, 16, 0.14)');
+        ctx.fillStyle = sunFace;
+        ctx.beginPath();
+        ctx.moveTo(px, pyTop);
+        ctx.lineTo(px + pW * 0.6, h);
+        ctx.lineTo(px + pW * 0.08, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Companion carved sandstone obelisk with faint turquoise temple band
+        const ox = px + pW * 0.42;
+        const oTop = baseY - 195 + (i % 2) * 28;
+        ctx.fillStyle = 'rgba(48, 18, 14, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(ox, oTop - 22);
+        ctx.lineTo(ox + 13, oTop);
+        ctx.lineTo(ox + 18, h);
+        ctx.lineTo(ox - 18, h);
+        ctx.lineTo(ox - 13, oTop);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(72, 234, 222, 0.22)';
+        ctx.fillRect(ox - 9, oTop + 34, 18, 4);
+        ctx.fillRect(ox - 7, oTop + 44, 14, 3);
+      }
+    } else if (theme.id === 'bamboo') {
+      // Misty Guilin layered bamboo stalks & tiered ink-wash mountain pavilions (飞檐亭阁)
+      for (let i = 0; i < 8; i++) {
+        const bx = ((((i * 220 - parallax * 0.92) % span) + span) % span) - 120;
+        const sway = Math.sin(time * 0.75 + i * 1.4) * 7;
+        const bw = 7 + (i % 3) * 3;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(16, 46, 42, 0.46)' : 'rgba(24, 68, 60, 0.34)';
+        ctx.beginPath();
+        ctx.moveTo(bx - bw * 0.5, h);
+        ctx.quadraticCurveTo(bx + sway * 0.5 - bw * 0.4, h * 0.48, bx + sway - bw * 0.3, 18);
+        ctx.lineTo(bx + sway + bw * 0.3, 18);
+        ctx.quadraticCurveTo(bx + sway * 0.5 + bw * 0.4, h * 0.48, bx + bw * 0.5, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp bamboo segment nodes + delicate ink-wash leaf fans
+        ctx.fillStyle = 'rgba(162, 242, 206, 0.14)';
+        for (let seg = 1; seg <= 5; seg++) {
+          const sy = h - seg * 112;
+          if (sy < 30) break;
+          const sx = bx + sway * (1 - sy / h);
+          ctx.fillRect(sx - bw * 0.65, sy, bw * 1.3, 2);
+        }
+      }
+      // Distant silhouetted tiered mountain pavilions emerging from mist
+      ctx.fillStyle = 'rgba(12, 34, 34, 0.54)';
+      for (let i = 0; i < 3; i++) {
+        const px = ((((i * 560 + 180 - parallax * 0.85) % span) + span) % span) - 180;
+        const py = baseY - 155 - (i % 2) * 38;
+        ctx.fillRect(px - 22, py + 30, 44, 150);
+        // Upper & lower sweeping upturned pagoda eaves
+        for (let tier = 0; tier < 2; tier++) {
+          const ty = py + tier * 36;
+          const ew = 44 + tier * 18;
+          ctx.beginPath();
+          ctx.moveTo(px - ew, ty + 16);
+          ctx.quadraticCurveTo(px, ty - 8, px + ew, ty + 16);
+          ctx.lineTo(px + ew * 0.72, ty + 24);
+          ctx.lineTo(px - ew * 0.72, ty + 24);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Subtle warm paper-lantern window gleam inside pavilion
+        ctx.fillStyle = 'rgba(255, 228, 138, 0.26)';
+        ctx.fillRect(px - 6, py + 62, 12, 16);
+        ctx.fillStyle = 'rgba(12, 34, 34, 0.54)';
+      }
+    } else if (theme.id === 'neon') {
+      // Towering distant cyberpunk skyscrapers with glowing window grids & vertical neon sign strips
+      for (let i = 0; i < 7; i++) {
+        const sx = ((((i * 255 - parallax) % span) + span) % span) - 140;
+        const sw = 72 + (i % 3) * 28;
+        const sh = 240 + ((i * 53) % 150);
+        const topY = baseY - sh + 90;
+        ctx.fillStyle = 'rgba(10, 12, 34, 0.78)';
+        ctx.fillRect(sx - sw * 0.5, topY, sw, h - topY);
+
+        // Glowing top cyber edge + rooftop antenna beacon
+        const isCyan = i % 2 === 0;
+        ctx.fillStyle = isCyan ? 'rgba(56, 238, 255, 0.34)' : 'rgba(244, 114, 182, 0.34)';
+        ctx.fillRect(sx - sw * 0.5, topY, sw, 2.5);
+        ctx.fillStyle = 'rgba(16, 20, 48, 0.8)';
+        ctx.fillRect(sx - 2, topY - 38, 4, 38);
+        const blink = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(time * 3.4 + i * 1.7));
+        ctx.fillStyle = `rgba(251, 113, 133, ${blink})`;
+        ctx.beginPath();
+        ctx.arc(sx, topY - 40, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Lit skyscraper window grids
+        for (let wy = topY + 14; wy < baseY + 50; wy += 16) {
+          for (let wx = sx - sw * 0.38; wx < sx + sw * 0.34; wx += 14) {
+            if ((((Math.floor(wx) * 13) ^ (Math.floor(wy) * 7) ^ i) & 3) === 0) {
+              ctx.fillStyle =
+                ((wy + i) & 1) === 0
+                  ? 'rgba(56, 232, 255, 0.24)'
+                  : 'rgba(244, 114, 182, 0.22)';
+              ctx.fillRect(wx, wy, 7, 5);
+            }
+          }
+        }
+
+        // Vertical holographic neon billboard strip on alternating towers
+        if (i % 2 === 1) {
+          const pulse = 0.28 + 0.14 * Math.sin(time * 2.8 + i);
+          ctx.fillStyle = `rgba(56, 242, 255, ${pulse})`;
+          ctx.fillRect(sx + sw * 0.5 - 8, topY + 26, 5, 76);
+        }
+      }
+    } else if (theme.id === 'reef') {
+      // Sunken Atlantean fluted marble columns, broken underwater arches & swaying silhouette giant kelp
+      for (let i = 0; i < 5; i++) {
+        const rx = ((((i * 370 - parallax) % span) + span) % span) - 160;
+        const colH = 210 + (i % 3) * 48;
+        const topY = baseY - colH + 45;
+        const colGrad = ctx.createLinearGradient(0, topY, 0, h);
+        colGrad.addColorStop(0, 'rgba(18, 78, 108, 0.52)');
+        colGrad.addColorStop(0.65, 'rgba(10, 48, 76, 0.44)');
+        colGrad.addColorStop(1, 'rgba(6, 28, 52, 0.14)');
+        ctx.fillStyle = colGrad;
+
+        // Twin fluted Atlantean pillars + broken pediment beam
+        ctx.fillRect(rx - 44, topY + 14, 18, h - topY);
+        ctx.fillRect(rx + 26, topY + 14, 18, h - topY);
+        ctx.fillRect(rx - 50, topY + 8, 30, 8);
+        ctx.fillRect(rx + 20, topY + 8, 30, 8);
+        if (i % 2 === 0) {
+          ctx.fillRect(rx - 56, topY - 4, 112, 13);
+          ctx.fillStyle = 'rgba(134, 248, 242, 0.16)';
+          ctx.fillRect(rx - 54, topY - 4, 108, 2.5);
+        }
+
+        // Swaying giant underwater kelp frond silhouette beside ruin
+        const kx = rx + 76;
+        const sway = Math.sin(time * 1.15 + i * 1.6) * 18;
+        ctx.strokeStyle = 'rgba(16, 108, 118, 0.38)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(kx, h);
+        ctx.quadraticCurveTo(kx + sway, h * 0.62, kx - sway * 0.6, topY + 35);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
@@ -538,8 +723,8 @@ export class Renderer {
     theme: BiomeTheme
   ): void {
     ctx.save();
-    // Subtle twinkling stars in high skies for crystal / glacier / sakura / abyss
-    if (theme.id !== 'volcano') {
+    // Subtle twinkling stars in high skies for crystal / glacier / sakura / abyss / neon
+    if (theme.id !== 'volcano' && theme.id !== 'desert' && theme.id !== 'reef' && theme.id !== 'bamboo') {
       const starCount = theme.id === 'emerald' ? 18 : 34;
       for (let i = 0; i < starCount; i++) {
         const sx = ((((i * 197.3 - cam.x * 0.03) % w) + w) % w);
@@ -612,6 +797,84 @@ export class Renderer {
       vGlow.addColorStop(1, 'rgba(255, 86, 20, 0.24)');
       ctx.fillStyle = vGlow;
       ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    } else if (theme.id === 'desert') {
+      // Blazing golden desert sun & warm dust-haze halo + sunset horizon glow
+      const sx = w * 0.72 - cam.x * 0.015;
+      const sy = h * 0.30;
+      const halo = ctx.createRadialGradient(sx, sy, 18, sx, sy, 205);
+      halo.addColorStop(0, 'rgba(255, 240, 172, 0.52)');
+      halo.addColorStop(0.32, 'rgba(255, 178, 72, 0.24)');
+      halo.addColorStop(0.7, 'rgba(220, 108, 42, 0.08)');
+      halo.addColorStop(1, 'rgba(220, 108, 42, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 205, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 246, 198, 0.90)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 42, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (theme.id === 'bamboo') {
+      // Pale ink-wash jade mountain moon softly veiled by drifting cloud ribbons
+      const mx = w * 0.68 - cam.x * 0.014;
+      const my = h * 0.26;
+      const halo = ctx.createRadialGradient(mx, my, 16, mx, my, 155);
+      halo.addColorStop(0, 'rgba(224, 255, 240, 0.34)');
+      halo.addColorStop(0.55, 'rgba(144, 224, 196, 0.11)');
+      halo.addColorStop(1, 'rgba(144, 224, 196, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(mx, my, 155, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(242, 255, 248, 0.82)';
+      ctx.beginPath();
+      ctx.arc(mx, my, 34, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (theme.id === 'neon') {
+      // Sweeping twin cyber searchlights & magenta-cyan midnight skyline horizon glow
+      const hGlow = ctx.createLinearGradient(0, h * 0.52, 0, h);
+      hGlow.addColorStop(0, 'rgba(244, 114, 182, 0)');
+      hGlow.addColorStop(0.7, 'rgba(139, 92, 246, 0.14)');
+      hGlow.addColorStop(1, 'rgba(56, 232, 255, 0.22)');
+      ctx.fillStyle = hGlow;
+      ctx.fillRect(0, h * 0.52, w, h * 0.48);
+
+      for (let i = 0; i < 2; i++) {
+        const baseX = w * (i === 0 ? 0.28 : 0.76);
+        const angle = Math.sin(time * (0.42 + i * 0.18) + i * 2.2) * 0.36;
+        const tipX = baseX + Math.sin(angle) * h * 1.1;
+        const beamGrad = ctx.createLinearGradient(baseX, h, tipX, 0);
+        beamGrad.addColorStop(0, i === 0 ? 'rgba(56, 238, 255, 0.14)' : 'rgba(244, 114, 182, 0.13)');
+        beamGrad.addColorStop(1, 'rgba(56, 238, 255, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 18, h);
+        ctx.lineTo(baseX + 18, h);
+        ctx.lineTo(tipX + 75, 0);
+        ctx.lineTo(tipX - 75, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (theme.id === 'reef') {
+      // Rippling sunlit ocean-surface caustic shimmer canopy along the top of the deep sea!
+      const surf = ctx.createLinearGradient(0, 0, 0, h * 0.36);
+      surf.addColorStop(0, 'rgba(164, 255, 248, 0.34)');
+      surf.addColorStop(0.45, 'rgba(64, 222, 232, 0.12)');
+      surf.addColorStop(1, 'rgba(16, 132, 164, 0)');
+      ctx.fillStyle = surf;
+      ctx.fillRect(0, 0, w, h * 0.36);
+
+      ctx.strokeStyle = 'rgba(198, 255, 252, 0.24)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const wy = 24 + Math.sin(x * 0.022 + time * 1.8) * 7 + Math.cos(x * 0.048 - time * 1.3) * 4;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -747,8 +1010,8 @@ export class Renderer {
     const fFlick = 0.92 + Math.sin(timeSec * 12) * 0.08;
     drawBloom(course.finishPos.x, course.finishPos.y - 46, 108 * fFlick, '255, 198, 72', 0.26);
 
-    // 6. Subtle lava/astral floor bounce bloom along waterline for dark volcanic/abyss biomes
-    if (theme.liquidKind === 'lava' || theme.liquidKind === 'astral') {
+    // 6. Subtle lava/astral/neon floor bounce bloom along waterline for dark glowing biomes
+    if (theme.liquidKind === 'lava' || theme.liquidKind === 'astral' || theme.liquidKind === 'neon_pool') {
       const [fr, fg, fb] = theme.fallGlowRgb;
       const waterY = course.terrain.waterLevel;
       const g = ctx.createLinearGradient(0, waterY - 85, 0, waterY + 12);
@@ -787,9 +1050,18 @@ export class Renderer {
       } else if (theme.weatherKind === 'ember' || theme.weatherKind === 'void') {
         x = (x + Math.sin(time * 1.6 + m.phase) * 28 + worldW * 4) % worldW;
         y = ((y - time * (m.speed * 1.8)) % worldH + worldH) % worldH;
-      } else if (theme.weatherKind === 'petal') {
-        x = (x + time * 26 + Math.sin(time * 1.4 + m.phase) * 24) % worldW;
+      } else if (theme.weatherKind === 'bubble') {
+        x = (x + Math.sin(time * 1.3 + m.phase) * 20 + worldW * 4) % worldW;
+        y = ((y - time * (m.speed * 1.45)) % worldH + worldH) % worldH;
+      } else if (theme.weatherKind === 'petal' || theme.weatherKind === 'leaf') {
+        x = (x + time * 28 + Math.sin(time * 1.4 + m.phase) * 24) % worldW;
         y = (y + time * (m.speed * 1.25)) % worldH;
+      } else if (theme.weatherKind === 'sand') {
+        x = (x + time * (m.speed * 3.8)) % worldW;
+        y = (y + time * (m.speed * 0.55) + Math.sin(time * 1.8 + m.phase) * 14) % worldH;
+      } else if (theme.weatherKind === 'rain') {
+        x = ((x - time * (m.speed * 2.2)) % worldW + worldW) % worldW;
+        y = (y + time * (m.speed * 7.5)) % worldH;
       } else {
         // Firefly / bioluminescent spore gentle float
         x = x + Math.sin(time * 0.45 + m.phase) * 26;
@@ -811,6 +1083,47 @@ export class Renderer {
         ctx.ellipse(0, 0, m.r * 1.7, m.r * 0.85, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      } else if (theme.weatherKind === 'leaf') {
+        // Slender spinning celadon bamboo leaf blade!
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(time * 1.7 + m.phase);
+        ctx.globalAlpha = 0.84;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, m.r * 2.5, m.r * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (theme.weatherKind === 'rain') {
+        // Crisp diagonal electric cyberpunk neon rain streak!
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.25;
+        ctx.globalAlpha = 0.68;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 4.5, y + 15 + m.r * 3.5);
+        ctx.stroke();
+      } else if (theme.weatherKind === 'sand') {
+        // Shimmering desert sand-spark wind streak
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.3;
+        ctx.globalAlpha = 0.52 + 0.35 * Math.sin(time * 4 + m.phase);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 7 + m.r * 2.2, y + 1.4);
+        ctx.stroke();
+      } else if (theme.weatherKind === 'bubble') {
+        // Rising translucent iridescent pearl ocean bubble!
+        const br = Math.max(1.8, m.r * 1.25);
+        ctx.globalAlpha = 0.68;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(x, y, br, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.beginPath();
+        ctx.arc(x - br * 0.32, y - br * 0.32, Math.max(0.6, br * 0.28), 0, Math.PI * 2);
+        ctx.fill();
       } else if (theme.weatherKind === 'ember' || theme.weatherKind === 'void') {
         const twinkle = 0.55 + 0.45 * Math.sin(time * 5 + m.phase);
         ctx.globalAlpha = twinkle;
@@ -1996,7 +2309,11 @@ export class Renderer {
       ctx.rotate(rot);
       ctx.scale(1 + spring, 1 - spring);
 
-      const isTech = theme.id === 'volcano' || theme.id === 'abyss' || theme.id === 'crystal';
+      const isTech =
+        theme.id === 'volcano' ||
+        theme.id === 'abyss' ||
+        theme.id === 'crystal' ||
+        theme.id === 'neon';
 
       // Soft bioluminescent aura around pad
       const padAura = ctx.createRadialGradient(0, -6, 2, 0, -6, p.radius * 1.45);
@@ -2042,6 +2359,22 @@ export class Renderer {
         capGrad.addColorStop(0, '#ffc2e2');
         capGrad.addColorStop(0.55, '#ec4899');
         capGrad.addColorStop(1, '#831843');
+      } else if (theme.id === 'neon') {
+        capGrad.addColorStop(0, '#d8ffff');
+        capGrad.addColorStop(0.55, '#06b6d4');
+        capGrad.addColorStop(1, '#6d28d9');
+      } else if (theme.id === 'desert') {
+        capGrad.addColorStop(0, '#fef3c7');
+        capGrad.addColorStop(0.55, '#f59e0b');
+        capGrad.addColorStop(1, '#b45309');
+      } else if (theme.id === 'bamboo') {
+        capGrad.addColorStop(0, '#d1fae5');
+        capGrad.addColorStop(0.55, '#34d399');
+        capGrad.addColorStop(1, '#047857');
+      } else if (theme.id === 'reef') {
+        capGrad.addColorStop(0, '#ffe4e6');
+        capGrad.addColorStop(0.55, '#fb7185');
+        capGrad.addColorStop(1, '#be123c');
       } else if (theme.id === 'crystal' || theme.id === 'glacier') {
         capGrad.addColorStop(0, '#e0ffff');
         capGrad.addColorStop(0.55, '#22d3ee');
@@ -2536,6 +2869,78 @@ export class Renderer {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(label, 0, -15);
 
+    // Subtle attention pulse ring when poked by Host ("快准备！") or Guest ("快发车！")
+    if (racer.nudgedPulse && racer.nudgedPulse > 0.02) {
+      ctx.save();
+      ctx.strokeStyle = '#ffe066';
+      ctx.globalAlpha = racer.nudgedPulse * 0.9;
+      ctx.lineWidth = 2.4;
+      const ringR = 14 + (1 - racer.nudgedPulse) * 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (racer.speechBubble) {
+      this.drawMochiSpeechBubble(ctx, 0, -34, racer.speechBubble);
+    }
+
+    ctx.restore();
+  }
+
+  private drawMochiSpeechBubble(
+    ctx: CanvasRenderingContext2D,
+    anchorX: number,
+    anchorY: number,
+    bubble: MochiSpeechBubble
+  ): void {
+    if (bubble.alpha <= 0.02 || !bubble.text) return;
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    const s = Math.max(0.5, Math.min(1.25, bubble.popScale));
+    ctx.scale(s, s);
+    ctx.globalAlpha = Math.max(0, Math.min(1, bubble.alpha));
+
+    ctx.font = '900 11.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const textW = ctx.measureText(bubble.text).width;
+    const padX = 9;
+    const boxW = textW + padX * 2;
+    const boxH = 22;
+    const topY = -boxH - 6;
+
+    // Soft drop shadow + crisp cream-white comic bubble with colored rim
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = '#fffdf4';
+    ctx.strokeStyle = bubble.accentHex || '#f59e0b';
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    ctx.roundRect(-boxW * 0.5, topY, boxW, boxH, 9);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
+
+    // Pointer tail
+    ctx.fillStyle = '#fffdf4';
+    ctx.beginPath();
+    ctx.moveTo(-4.5, topY + boxH - 1);
+    ctx.lineTo(0, topY + boxH + 5.5);
+    ctx.lineTo(4.5, topY + boxH - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-4.5, topY + boxH);
+    ctx.lineTo(0, topY + boxH + 5.5);
+    ctx.lineTo(4.5, topY + boxH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1b1424';
+    ctx.fillText(bubble.text, 0, topY + boxH * 0.5 + 0.5);
     ctx.restore();
   }
 
@@ -3353,7 +3758,12 @@ export class Renderer {
       Math.max(w, h) * 0.74
     );
     grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, theme.id === 'abyss' || theme.id === 'volcano' ? 'rgba(6, 5, 14, 0.46)' : 'rgba(5, 10, 22, 0.38)');
+    grad.addColorStop(
+      1,
+      theme.id === 'abyss' || theme.id === 'volcano' || theme.id === 'neon'
+        ? 'rgba(6, 5, 14, 0.46)'
+        : 'rgba(5, 10, 22, 0.38)'
+    );
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
   }

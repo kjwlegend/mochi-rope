@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { OFFICIAL_COURSE_RULES } from '../shared/courseRules.ts';
 
 export type MedalTier = 'gold' | 'silver' | 'bronze' | 'none';
 export type MasteryRank = 'S' | 'A' | 'B' | 'C';
@@ -69,27 +70,6 @@ const VALID_MEDALS = new Set<MedalTier>(['gold', 'silver', 'bronze', 'none']);
 const VALID_RANKS = new Set<MasteryRank>(['S', 'A', 'B', 'C']);
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-
-interface OfficialCourseRule {
-  minTimeSec: number;
-  medals: { gold: number; silver: number; bronze: number };
-  totalStars: number;
-}
-
-/**
- * Authoritative server-side anti-cheat floors & medal thresholds per official course:
- * - Blocks impossible script-spoofed times (e.g. 0.5s runs) while leaving generous room for WR TAS runs
- * - Recomputes official Medal & Mastery Rank on the server so forged S-Rank / Gold payloads cannot pollute boards
- */
-const OFFICIAL_COURSE_RULES: Record<string, OfficialCourseRule> = {
-  track_01_valley: { minTimeSec: 4.0, medals: { gold: 13, silver: 20, bronze: 32 }, totalStars: 3 },
-  track_02_serpent: { minTimeSec: 5.0, medals: { gold: 16, silver: 24, bronze: 38 }, totalStars: 3 },
-  track_03_shaft: { minTimeSec: 5.5, medals: { gold: 18, silver: 28, bronze: 44 }, totalStars: 3 },
-  track_04_blast: { minTimeSec: 5.0, medals: { gold: 17, silver: 26, bronze: 40 }, totalStars: 3 },
-  track_05_grand: { minTimeSec: 8.0, medals: { gold: 24, silver: 35, bronze: 52 }, totalStars: 3 },
-  track_06_abyss: { minTimeSec: 10.0, medals: { gold: 32, silver: 46, bronze: 68 }, totalStars: 3 },
-  sandbox: { minTimeSec: 3.5, medals: { gold: 24, silver: 36, bronze: 54 }, totalStars: 3 },
-};
 
 function computeOfficialMedal(
   timeSec: number,

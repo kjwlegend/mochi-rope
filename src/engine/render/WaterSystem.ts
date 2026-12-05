@@ -388,7 +388,7 @@ export class WaterSystem {
     timeSec: number,
     theme: BiomeTheme
   ): void {
-    const step = theme.id === 'sakura' ? 95 : 145;
+    const step = theme.id === 'sakura' || theme.id === 'bamboo' ? 95 : 145;
     const first = Math.floor(xStart / step) * step;
 
     ctx.save();
@@ -443,6 +443,42 @@ export class WaterSystem {
         ctx.beginPath();
         ctx.ellipse(0, 1, 12, 2.5, 0, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (theme.id === 'neon') {
+        // Cyberpunk holographic scanline shimmer on neon rain pool
+        const p = 0.45 + 0.42 * Math.sin(timeSec * 5.2 + x * 0.06);
+        ctx.strokeStyle =
+          Math.floor(x / step) % 2 === 0
+            ? `rgba(34, 211, 238, ${p})`
+            : `rgba(244, 114, 182, ${p})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-11, 0.5);
+        ctx.lineTo(11, 0.5);
+        ctx.stroke();
+      } else if (theme.id === 'bamboo') {
+        // Delicate floating celadon bamboo leaves riding the jade stream
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(-4, -0.5, 6.2, 1.5, 0.14, 0, Math.PI * 2);
+        ctx.ellipse(5, 0.6, 5.0, 1.3, -0.22, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme.id === 'desert') {
+        // Sunlit golden oasis water sparkle & floating sandstone reed glint
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.86)';
+        ctx.beginPath();
+        ctx.ellipse(0, -0.4, 8.2, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme.id === 'reef') {
+        // Luminous coral-pearl seafoam rings drifting along the reef surface
+        ctx.strokeStyle = 'rgba(255, 228, 238, 0.85)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.ellipse(0, 0.5, 7.5, 2.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.72)';
+        ctx.beginPath();
+        ctx.arc(4.5, -0.4, 1.6, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Sunlit emerald/crystal shimmering surface sparkle & tiny floating leaf
         ctx.fillStyle = theme.id === 'crystal' ? 'rgba(130, 255, 232, 0.72)' : 'rgba(116, 224, 108, 0.85)';

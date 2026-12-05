@@ -80,6 +80,18 @@ export interface RemoteGrenadeThrowEvent {
   fireServerMs?: number;
 }
 
+export type RoomNudgeKind = 'ready_up' | 'start_now';
+
+export interface RoomNudgeEvent {
+  kind: RoomNudgeKind;
+  fromPlayerId: string;
+  fromNickname: string;
+  fromColorHex: string;
+  targetPlayerId: string;
+  targetNickname: string;
+  sentAtMs: number;
+}
+
 export interface RoomNetworkStats {
   connected: boolean;
   wsRttMs: number | null;
@@ -100,6 +112,7 @@ export interface RoomClientCallbacks {
   onRaceGo: (room: RoomSnapshot) => void;
   onRemoteGrenadeThrow: (ev: RemoteGrenadeThrowEvent) => void;
   onTerrainCrater: (ev: RoomCraterEvent) => void;
+  onRoomNudge?: (ev: RoomNudgeEvent) => void;
   onPlayerFinished: (ev: {
     playerId: string;
     nickname: string;
@@ -168,6 +181,7 @@ export class RoomClient {
 
   private lastStateSentMs = 0;
   private lastWsStateSentMs = 0;
+  private lastNudgeSentMs = 0;
 
   constructor(private readonly callbacks: RoomClientCallbacks) {
     this.p2p = new P2PTransport(
@@ -521,12 +535,41 @@ export class RoomClient {
     this.sendRaw({ type: 'update_profile', nickname, colorHex });
   }
 
+  getUnreadyPlayers(): RoomPlayerSnapshot[] {
+    if (!this.room) return [];
+    return this.room.players.filter((p) => !p.isHost && !p.ready);
+  }
+
+  areAllPlayersReady(): boolean {
+    if (!this.room || this.room.players.length === 0) return false;
+    return this.getUnreadyPlayers().length === 0;
+  }
+
   startRace(): void {
     this.sendRaw({ type: 'start_race' });
   }
 
   returnLobby(): void {
     this.sendRaw({ type: 'return_lobby' });
+  }
+
+  /**
+   * Sends a zero-chat quick nudge emote:
+   * - Host -> unready guest: 'ready_up' ("快准备！")
+   * - Guest -> host: 'start_now' ("快发车！")
+   * Returns false if still inside the 2s anti-spam cooldown.
+   */
+  sendNudge(kind: RoomNudgeKind, targetPlayerId?: string): boolean {
+    if (!this.inRoom || !this.connected) return false;
+    const now = Date.now();
+    if (now - this.lastNudgeSentMs < 2000) return false;
+    this.lastNudgeSentMs = now;
+    this.sendRaw({
+      type: 'room_nudge',
+      kind,
+      ...(targetPlayerId ? { targetPlayerId } : {}),
+    });
+    return true;
   }
 
   /**
@@ -982,6 +1025,21 @@ export class RoomClient {
           timeSec: Number(msg.timeSec) || 0,
         });
         return;
+
+      case 'room_nudge': {
+        const kind = msg.kind === 'ready_up' ? 'ready_up' : msg.kind === 'start_now' ? 'start_now' : null;
+        if (!kind) return;
+        this.callbacks.onRoomNudge?.({
+          kind,
+          fromPlayerId: String(msg.fromPlayerId || ''),
+          fromNickname: String(msg.fromNickname || '团子'),
+          fromColorHex: String(msg.fromColorHex || '#FFE066'),
+          targetPlayerId: String(msg.targetPlayerId || ''),
+          targetNickname: String(msg.targetNickname || '团子'),
+          sentAtMs: Number(msg.sentAtMs) || Date.now(),
+        });
+        return;
+      }
 
       case 'player_left':
         this.callbacks.onPlayerLeft(String(msg.nickname || '一名选手'));

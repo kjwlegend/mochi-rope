@@ -184,13 +184,36 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
     expect(joinedPlayers.length).toBe(2);
     expect(new Set(joinedPlayers.map((p) => p.colorHex)).size).toBe(2);
 
-    // 3. Host updates course settings & launches countdown
+    // 3. Host updates course settings
     host.send({ type: 'update_settings', courseId: 'track_04_blast', allowGrenades: true });
     const updatedState = await guest.nextMsg(
       (m) => m.type === 'room_state' && (m.room as { courseId: string }).courseId === 'track_04_blast'
     );
     expect((updatedState.room as { courseId: string }).courseId).toBe('track_04_blast');
 
+    // 3.1 Authoritative all-ready check: Host CANNOT start while Guest is unready!
+    host.send({ type: 'start_race' });
+    const blockedErr = await host.nextMsg((m) => m.type === 'room_error');
+    expect(blockedErr.code).toBe('players_not_ready');
+
+    // 3.2 Host nudges unready Guest ("快准备！") -> broadcast to room
+    host.send({ type: 'room_nudge', kind: 'ready_up', targetPlayerId: joined.assignedPlayerId });
+    const readyNudgeOnGuest = await guest.nextMsg((m) => m.type === 'room_nudge');
+    expect(readyNudgeOnGuest.kind).toBe('ready_up');
+    expect(readyNudgeOnGuest.fromPlayerId).toBe('p_host');
+    expect(readyNudgeOnGuest.targetPlayerId).toBe(joined.assignedPlayerId);
+
+    // 3.3 Guest marks Ready and nudges Host ("快发车！") -> broadcast to room
+    guest.send({ type: 'set_ready', ready: true });
+    await host.nextMsg((m) => m.type === 'room_state');
+    guest.send({ type: 'room_nudge', kind: 'start_now' });
+    const startNudgeOnHost = await host.nextMsg(
+      (m) => m.type === 'room_nudge' && m.kind === 'start_now'
+    );
+    expect(startNudgeOnHost.fromPlayerId).toBe(joined.assignedPlayerId);
+    expect(startNudgeOnHost.targetPlayerId).toBe('p_host');
+
+    // 3.4 Now that all guests are Ready -> Host successfully launches countdown!
     host.send({ type: 'start_race' });
     const cdHost = await host.nextMsg((m) => m.type === 'race_countdown');
     const cdGuest = await guest.nextMsg((m) => m.type === 'race_countdown');

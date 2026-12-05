@@ -281,7 +281,7 @@
               <span class="title-sub-en" data-i18n="brandSubEn">MOCHI ROPE</span>
               <span class="title-rule short"></span>
             </div>
-            <p class="title-tagline" data-i18n="brandTagline">经典飞索物理手感 · 六大奇境赛道 · 零延迟极限竞速</p>
+            <p class="title-tagline" data-i18n="brandTagline">经典飞索物理手感 · 十大奇境赛道 · 零延迟极限竞速</p>
           </div>
 
           <div class="title-nav-col">
@@ -408,6 +408,9 @@
           <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
         </div>
       </div>
+
+      <!-- Cinematic Black-Screen Stage Transition Curtain -->
+      <div id="stage-fade-curtain" class="stage-fade-curtain" aria-hidden="true"></div>
 
       <!-- Synchronized Multiplayer 3-2-1-GO Countdown Banner -->
       <div id="race-countdown" class="race-countdown hidden">
@@ -649,6 +652,8 @@
             <button id="btn-course-close" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
           </header>
 
+          <div id="course-tier-tabs" class="course-tier-tabs" role="tablist"></div>
+
           <div id="course-grid" class="gallery-grid"></div>
 
           <div class="gallery-utility-row">
@@ -697,7 +702,8 @@
             </div>
           </div>
 
-          <!-- Official Course Tabs -->
+          <!-- Difficulty Tier Filter + Official Course Tabs -->
+          <div id="lb-tier-tabs" class="lb-tier-tabs" role="tablist"></div>
           <div id="lb-course-tabs" class="lb-course-tabs"></div>
 
           <!-- Active Rival Challenge Indicator -->
@@ -794,7 +800,8 @@
                 <!-- Selected Map Panoramic Hero Card -->
                 <div id="room-stage-hero" class="room-stage-hero"></div>
 
-                <!-- Visual Mini-Map Thumbnail Selector Grid -->
+                <!-- Difficulty Tier Switcher + Visual Mini-Map Thumbnail Selector Grid -->
+                <div id="room-tier-tabs" class="room-tier-tabs" role="tablist"></div>
                 <div id="room-course-pills" class="room-map-grid"></div>
 
                 <!-- Tactile 3-Rule Enable / Pause Switchboard -->
@@ -860,6 +867,7 @@
 
                 <div class="room-active-footer">
                   <button id="btn-room-primary" type="button" class="steam-btn-primary">开始 3-2-1 同步竞速</button>
+                  <button id="btn-room-nudge-start" type="button" class="steam-btn-nudge hidden">快发车！</button>
                   <button id="btn-room-secondary" type="button" class="steam-btn-ghost">先去赛道自由热身</button>
                 </div>
               </div>

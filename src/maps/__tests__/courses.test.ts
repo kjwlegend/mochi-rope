@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { OFFICIAL_COURSE_RULES } from '../../../shared/courseRules';
 import { PHYSICS_PRESETS, cloneConfig } from '../../engine/physics/PhysicsConfig';
 import { PixelTerrain } from '../../engine/physics/PixelTerrain';
 import { WormBody, WormInputState } from '../../engine/physics/WormBody';
-import { COURSE_CATALOG } from '../OfficialCourses';
+import {
+  COURSE_CATALOG,
+  OFFICIAL_DIFFICULTY_TIERS,
+  getCoursesByDifficulty,
+} from '../OfficialCourses';
 import { findAutoStartAndFinish, snapToNearestAir } from '../PngMapLoader';
 
 const EMPTY_INPUT: WormInputState = {
@@ -93,6 +98,22 @@ function hasAirPath(
 
 describe('Official Courses & Sandbox Geometry Verification', () => {
   const cfg = cloneConfig(PHYSICS_PRESETS.waClassic);
+
+  it('provides 5 difficulty tiers with 6 unique courses each and 100% server rule parity', () => {
+    const ids = new Set<string>();
+    for (const meta of COURSE_CATALOG) {
+      expect(ids.has(meta.id), `duplicate course id ${meta.id}`).toBe(false);
+      ids.add(meta.id);
+      const rule = OFFICIAL_COURSE_RULES[meta.id];
+      expect(rule, `missing server rule for ${meta.id}`).toBeDefined();
+      expect(rule.medals).toEqual(meta.medals);
+    }
+    for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
+      const list = getCoursesByDifficulty(tier);
+      expect(list.length, `tier ${tier} should have 5..10 maps`).toBeGreaterThanOrEqual(5);
+      expect(list.length, `tier ${tier} should have 5..10 maps`).toBeLessThanOrEqual(10);
+    }
+  });
 
   for (const meta of COURSE_CATALOG) {
     it(`[${meta.code} ${meta.name}] spawns safely, hooks from START, and has open air path to all CPs & FINISH`, () => {

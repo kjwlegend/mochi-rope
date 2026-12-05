@@ -9,7 +9,15 @@ import {
 } from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
 import { getCourseThumbnail } from '../maps/CourseThumbnail';
-import { COURSE_CATALOG, CourseMeta, DifficultyTag } from '../maps/OfficialCourses';
+import {
+  COURSE_CATALOG,
+  CourseMeta,
+  DifficultyTag,
+  OFFICIAL_DIFFICULTY_TIERS,
+  OfficialDifficultyTier,
+  getCourseMetaById,
+  getCoursesByDifficulty,
+} from '../maps/OfficialCourses';
 import { CustomPngBlueprint } from '../maps/PngMapLoader';
 import {
   renderMedalSvg,
@@ -21,17 +29,29 @@ import {
 
 const DIFF_CLASS: Record<DifficultyTag, string> = {
   训练: 'diff-train',
-  入门: 'diff-easy',
-  进阶: 'diff-med',
-  技巧: 'diff-skill',
-  爆破: 'diff-blast',
-  大师: 'diff-master',
+  简单: 'diff-simple',
+  容易: 'diff-easy',
+  中级: 'diff-medium',
+  高级: 'diff-hard',
   地狱: 'diff-hell',
   自定义: 'diff-custom',
 };
 
+const TIER_ACCENT: Record<OfficialDifficultyTier | 'all' | 'custom', string> = {
+  简单: '#4ade80',
+  容易: '#38bdf8',
+  中级: '#fbbf24',
+  高级: '#fb7185',
+  地狱: '#c084fc',
+  all: '#ffe066',
+  custom: '#facc15',
+};
+
+type CourseFilterTier = OfficialDifficultyTier | 'all' | 'custom';
+
 export class CourseModal {
   private root: HTMLElement;
+  private tierTabsEl: HTMLElement;
   private gridEl: HTMLElement;
   private sandboxSlotEl: HTMLElement;
   private summaryEl: HTMLElement;
@@ -40,6 +60,7 @@ export class CourseModal {
   private btnClose: HTMLButtonElement;
   private lastActiveCourseId = '';
   private lastCustomBlueprints: CustomPngBlueprint[] = [];
+  private selectedTier: CourseFilterTier = '简单';
 
   visible = false;
 
@@ -50,6 +71,7 @@ export class CourseModal {
     private readonly onPickPngFile: (file: File) => void
   ) {
     this.root = document.getElementById('course-modal')!;
+    this.tierTabsEl = document.getElementById('course-tier-tabs')!;
     this.gridEl = document.getElementById('course-grid')!;
     this.sandboxSlotEl = document.getElementById('course-sandbox-slot')!;
     this.summaryEl = document.getElementById('course-medal-summary')!;
@@ -111,6 +133,14 @@ export class CourseModal {
 
   open(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
     this.visible = true;
+    const activeMeta = getCourseMetaById(activeCourseId);
+    if (activeMeta && activeMeta.order > 0) {
+      this.selectedTier = activeMeta.difficulty as OfficialDifficultyTier;
+    } else if (customBlueprints.some((bp) => bp.id === activeCourseId)) {
+      this.selectedTier = 'custom';
+    } else if (this.selectedTier === 'custom' && customBlueprints.length === 0) {
+      this.selectedTier = '简单';
+    }
     this.renderCards(activeCourseId, customBlueprints);
     this.root.classList.remove('hidden');
   }
@@ -137,12 +167,53 @@ export class CourseModal {
     this.getThumb(meta);
   }
 
+  private renderTierTabs(customBlueprints: CustomPngBlueprint[]): void {
+    this.tierTabsEl.innerHTML = '';
+
+    const makeTab = (
+      tier: CourseFilterTier,
+      label: string,
+      badge: string
+    ) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'tab';
+      btn.setAttribute('aria-selected', String(this.selectedTier === tier));
+      btn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
+      btn.style.setProperty('--tier-accent', TIER_ACCENT[tier]);
+      btn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${label}</span><span class="tier-tab-count mono">${badge}</span>`;
+      btn.addEventListener('click', () => {
+        if (this.selectedTier === tier) return;
+        this.selectedTier = tier;
+        this.renderCards(this.lastActiveCourseId, this.lastCustomBlueprints);
+        btn.blur();
+      });
+      this.tierTabsEl.appendChild(btn);
+    };
+
+    for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
+      const list = getCoursesByDifficulty(tier);
+      const cleared = list.filter((m) => this.storage.getRecord(m.id).bestMedal !== 'none').length;
+      makeTab(tier, tDifficulty(tier), `${cleared}/${list.length}`);
+    }
+
+    const totalOfficial = COURSE_CATALOG.filter((c) => c.order > 0).length;
+    makeTab('all', t('courseTierAll'), String(totalOfficial));
+
+    if (customBlueprints.length > 0) {
+      makeTab('custom', t('courseTierCustom'), String(customBlueprints.length));
+    }
+  }
+
   private renderCards(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
     this.lastActiveCourseId = activeCourseId;
     this.lastCustomBlueprints = customBlueprints;
+    if (this.selectedTier === 'custom' && customBlueprints.length === 0) {
+      this.selectedTier = '简单';
+    }
     this.gridEl.innerHTML = '';
 
-    // Medal & star tally across official stages (01..06)
+    // Medal & star tally across all 30 official stages
     let officialCount = 0;
     let golds = 0;
     let totalMedals = 0;
@@ -162,9 +233,53 @@ export class CourseModal {
       <span class="tally-item">${renderStarSvg(true, 18)}<span>${t('tallyStars')} <b class="tally-num">${totalStarsEarned}/${officialCount * 3}</b></span></span>
     `;
 
-    // Render Official Stages (01..06) in the 3x2 showcase grid
+    this.renderTierTabs(customBlueprints);
+
+    // Put Training Sandbox (00) into the sleek compact bottom utility bar beside PNG Import!
     this.sandboxSlotEl.innerHTML = '';
-    for (const meta of COURSE_CATALOG) {
+    const sandboxMeta = COURSE_CATALOG.find((c) => c.order === 0);
+    if (sandboxMeta) {
+      const rec = this.storage.getRecord(sandboxMeta.id);
+      const thumbUrl = this.getThumb(sandboxMeta);
+      const localizedName = tCourseName(sandboxMeta.id, sandboxMeta.name);
+      const localizedDiff = tDifficulty(sandboxMeta.difficulty);
+      const sb = document.createElement('button');
+      sb.className = `sandbox-bar-btn ${sandboxMeta.id === activeCourseId ? 'active' : ''}`;
+      const pbStr =
+        rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
+      const starCount = Math.min(3, rec.bestStars || 0);
+      sb.innerHTML = `
+        <img class="sandbox-mini-thumb" src="${thumbUrl}" alt="${localizedName}" />
+        <div class="sandbox-bar-info">
+          <div class="sandbox-bar-top">
+            <span class="stage-code-tag mono">STAGE 00</span>
+            <b>${localizedName}</b>
+            <span class="diff-tag diff-train">${localizedDiff}</span>
+          </div>
+          <div class="sandbox-bar-meta">
+            <span class="mono">PB ${pbStr}</span>
+            <span class="stage-stars-group">${renderStarRowSvg(starCount, 3, 14)}</span>
+          </div>
+        </div>
+        <span class="sandbox-bar-medal">${renderMedalSvg(rec.bestMedal, 28)}</span>
+      `;
+      sb.addEventListener('click', () => {
+        this.hide();
+        this.onSelectOfficial(sandboxMeta);
+        sb.blur();
+      });
+      this.sandboxSlotEl.appendChild(sb);
+    }
+
+    // Render Official Stages matching selected difficulty tier (6 cards = crisp 3x2 grid!)
+    const visibleOfficial =
+      this.selectedTier === 'custom'
+        ? []
+        : this.selectedTier === 'all'
+          ? COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order)
+          : getCoursesByDifficulty(this.selectedTier);
+
+    for (const meta of visibleOfficial) {
       const rec = this.storage.getRecord(meta.id);
       const theme = BIOME_THEMES[meta.biome];
       const thumbUrl = this.getThumb(meta);
@@ -172,37 +287,6 @@ export class CourseModal {
       const localizedDesc = tCourseDesc(meta.id, meta.description);
       const localizedBiome = tBiomeLabel(meta.biome, theme.label);
       const localizedDiff = tDifficulty(meta.difficulty);
-
-      // Put Training Sandbox (00) into the sleek compact bottom utility bar beside PNG Import!
-      if (meta.order === 0) {
-        const sb = document.createElement('button');
-        sb.className = `sandbox-bar-btn ${meta.id === activeCourseId ? 'active' : ''}`;
-        const pbStr =
-          rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
-        const starCount = Math.min(3, rec.bestStars || 0);
-        sb.innerHTML = `
-          <img class="sandbox-mini-thumb" src="${thumbUrl}" alt="${localizedName}" />
-          <div class="sandbox-bar-info">
-            <div class="sandbox-bar-top">
-              <span class="stage-code-tag mono">STAGE 00</span>
-              <b>${localizedName}</b>
-              <span class="diff-tag diff-train">${localizedDiff}</span>
-            </div>
-            <div class="sandbox-bar-meta">
-              <span class="mono">PB ${pbStr}</span>
-              <span class="stage-stars-group">${renderStarRowSvg(starCount, 3, 14)}</span>
-            </div>
-          </div>
-          <span class="sandbox-bar-medal">${renderMedalSvg(rec.bestMedal, 28)}</span>
-        `;
-        sb.addEventListener('click', () => {
-          this.hide();
-          this.onSelectOfficial(meta);
-          sb.blur();
-        });
-        this.sandboxSlotEl.appendChild(sb);
-        continue;
-      }
 
       const card = document.createElement('button');
       card.className = `stage-card ${meta.id === activeCourseId ? 'active' : ''}`;
@@ -257,8 +341,10 @@ export class CourseModal {
       this.gridEl.appendChild(card);
     }
 
-    // Custom imported PNG stages
-    for (const bp of customBlueprints) {
+    // Custom imported PNG stages (shown in 'all' or 'custom' tabs)
+    const visibleCustom =
+      this.selectedTier === 'all' || this.selectedTier === 'custom' ? customBlueprints : [];
+    for (const bp of visibleCustom) {
       const rec = this.storage.getRecord(bp.id);
       const card = document.createElement('button');
       card.className = `stage-card ${bp.id === activeCourseId ? 'active' : ''}`;

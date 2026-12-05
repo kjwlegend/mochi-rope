@@ -620,6 +620,9 @@ export class PixelTerrain {
     const isSnow = theme.topCapKind === 'snow';
     const isVolcano = theme.topCapKind === 'ember_crust';
     const isAbyss = theme.topCapKind === 'rune_crust';
+    const isNeon = theme.topCapKind === 'cyber_grid';
+    const isCoral = theme.topCapKind === 'coral';
+    const isDesert = theme.topCapKind === 'sandstone';
 
     for (let y = 0; y < h; y++) {
       const row = y * w;
@@ -652,8 +655,8 @@ export class PixelTerrain {
           const nMed = smoothNoise(x * 0.11, y * 0.11);
           const nFine = smoothNoise(x * 0.28, y * 0.28);
 
-          // Biome-specific Top Surface Cap (Grass / Neon Moss / Deep Fluffy Snow / Basalt / Rune Rim)
-          const baseCap = isSnow ? 11 : isVolcano ? 6 : 8;
+          // Biome-specific Top Surface Cap (Grass / Neon Moss / Snow / Basalt / Rune / Sandstone / Cyber / Coral)
+          const baseCap = isSnow ? 11 : isCoral ? 10 : isVolcano || isNeon ? 6 : 8;
           const capThickness = baseCap + Math.round(Math.sin(x * 0.13) * 2.2 + (nMed - 0.5) * 3.5);
           if (airAbove <= capThickness) {
             let r: number, g: number, b: number;
@@ -725,7 +728,7 @@ export class PixelTerrain {
             b *= 0.75;
           }
 
-          // Glowing magma/rune cracks inside volcanic & abyssal stone!
+          // Glowing magma/rune cracks inside volcanic & abyssal stone, or crisp cyber circuit traces in neon stone!
           if ((isVolcano || isAbyss) && dAir > 4) {
             const vein = Math.abs(Math.sin(x * 0.045 + Math.cos(y * 0.04) * 3.1));
             if (vein < 0.045 && nLarge > 0.45) {
@@ -733,6 +736,19 @@ export class PixelTerrain {
               g = theme.mineralRgb.g;
               b = theme.mineralRgb.b;
             }
+          } else if (isNeon && dAir > 4) {
+            const gx = ((x % 36) + 36) % 36;
+            const gy = ((y % 36) + 36) % 36;
+            if ((gx === 0 || gy === 0) && nLarge > 0.48) {
+              r = theme.mineralRgb.r * 0.72;
+              g = theme.mineralRgb.g * 0.78;
+              b = theme.mineralRgb.b * 0.92;
+            }
+          } else if (isDesert && dAir > 6 && nLarge > 0.68 && Math.abs((y % 18) - 9) <= 0.6) {
+            // Subtle warm golden sandstone sedimentary accent bands
+            r += 22;
+            g += 14;
+            b += 4;
           }
 
           // Buried glowing mineral flecks deep inside rock
@@ -763,7 +779,7 @@ export class PixelTerrain {
           // Biome ambient bounce-light on undersides (makes hookable ceilings read clearly!)
           if (airBelow <= 10 && dAir > 1) {
             const underT = 1 - (airBelow - 1) / 9;
-            const blend = isVolcano || isAbyss ? 0.50 : 0.40;
+            const blend = isVolcano || isAbyss || isNeon ? 0.50 : 0.40;
             r = r * (1 - underT * blend) + theme.underBounceRgb.r * underT * blend;
             g = g * (1 - underT * blend) + theme.underBounceRgb.g * underT * blend;
             b = b * (1 - underT * blend) + theme.underBounceRgb.b * underT * blend;
@@ -803,9 +819,9 @@ export class PixelTerrain {
 
           if (dAir <= 5) {
             const stripe = (((x + y) >> 3) & 1) === 0;
-            data[idx] = stripe ? (isAbyss ? 242 : 236) : 42;
-            data[idx + 1] = stripe ? (isAbyss ? 68 : 186) : 44;
-            data[idx + 2] = stripe ? (isAbyss ? 124 : 42) : 54;
+            data[idx] = stripe ? (isAbyss ? 242 : isNeon ? 48 : 236) : 42;
+            data[idx + 1] = stripe ? (isAbyss ? 68 : isNeon ? 236 : 186) : 44;
+            data[idx + 2] = stripe ? (isAbyss ? 124 : isNeon ? 255 : 42) : 54;
             data[idx + 3] = 255;
             continue;
           }
@@ -882,6 +898,9 @@ export class PixelTerrain {
     const isCrystal = theme.id === 'crystal';
     const isVolcano = theme.id === 'volcano';
     const isAbyss = theme.id === 'abyss';
+    const isNeon = theme.id === 'neon';
+    const isDesert = theme.id === 'desert';
+    const isReef = theme.id === 'reef';
 
     for (let x = 68; x < w - 68; x += 10) {
       for (let y = 95; y < this.waterLevel - 20; y++) {
@@ -892,7 +911,7 @@ export class PixelTerrain {
         if (cur === TerrainMat.Dirt && above === TerrainMat.Air) {
           if (y > 22 && mask[(y - 18) * w + x] === TerrainMat.Air) {
             const roll = rand();
-            if (isCrystal && roll < 0.22) {
+            if ((isCrystal || isNeon) && roll < 0.24) {
               this.decor.push({
                 kind: 'crystal',
                 x,
@@ -903,7 +922,7 @@ export class PixelTerrain {
                 phase: rand() * Math.PI * 2,
                 color: theme.floraCrystalColors[Math.floor(rand() * theme.floraCrystalColors.length)],
               });
-            } else if ((isVolcano || isAbyss) && roll < 0.20) {
+            } else if ((isVolcano || isAbyss || isReef) && roll < 0.20) {
               this.decor.push({
                 kind: 'crystal',
                 x,
@@ -914,7 +933,7 @@ export class PixelTerrain {
                 phase: rand() * Math.PI * 2,
                 color: theme.floraCrystalColors[Math.floor(rand() * theme.floraCrystalColors.length)],
               });
-            } else if (!isGlacier && !isVolcano && roll < 0.48) {
+            } else if (!isGlacier && !isVolcano && !isNeon && roll < (isDesert ? 0.30 : 0.48)) {
               this.decor.push({
                 kind: 'grass',
                 x: x + (rand() - 0.5) * 5,
@@ -926,7 +945,7 @@ export class PixelTerrain {
                 color: theme.floraGrassColors[0],
                 secondaryColor: theme.floraGrassColors[1],
               });
-            } else if (!isGlacier && !isVolcano && roll < 0.60) {
+            } else if (!isGlacier && !isVolcano && !isNeon && !isDesert && roll < 0.60) {
               this.decor.push({
                 kind: 'fern',
                 x: x + (rand() - 0.5) * 4,
@@ -938,7 +957,7 @@ export class PixelTerrain {
                 color: theme.floraGrassColors[1],
                 secondaryColor: theme.floraBushColors[0],
               });
-            } else if (!isVolcano && roll < 0.70) {
+            } else if (!isVolcano && !isNeon && roll < (isDesert ? 0.42 : 0.70)) {
               this.decor.push({
                 kind: 'flower',
                 x: x + (rand() - 0.5) * 5,
@@ -950,7 +969,7 @@ export class PixelTerrain {
                 color: theme.floraFlowerColors[Math.floor(rand() * theme.floraFlowerColors.length)],
                 secondaryColor: theme.floraGrassColors[1],
               });
-            } else if (!isGlacier && roll < 0.76) {
+            } else if (!isGlacier && !isNeon && !isDesert && roll < 0.76) {
               this.decor.push({
                 kind: 'mushroom',
                 x: x + (rand() - 0.5) * 4,
@@ -963,6 +982,8 @@ export class PixelTerrain {
                 secondaryColor: '#fff1d6',
               });
             } else if (
+              !isNeon &&
+              !isDesert &&
               roll < 0.84 &&
               x > 120 &&
               mask[y * w + (x + 12)] === TerrainMat.Dirt &&
@@ -1002,7 +1023,7 @@ export class PixelTerrain {
                   color: '#bdf2ff',
                 });
               }
-            } else if (isCrystal || isAbyss) {
+            } else if (isCrystal || isAbyss || isNeon) {
               if (roll < 0.20) {
                 this.decor.push({
                   kind: 'crystal',
@@ -1023,10 +1044,10 @@ export class PixelTerrain {
                   anchorY: y - 2,
                   size: 16 + rand() * 24,
                   phase: rand() * Math.PI * 2,
-                  color: isAbyss ? '#2c1738' : '#2e2b54',
+                  color: isNeon ? '#1e2948' : isAbyss ? '#2c1738' : '#2e2b54',
                 });
               }
-            } else if (isVolcano) {
+            } else if (isVolcano || isDesert) {
               if (roll < 0.14) {
                 this.decor.push({
                   kind: 'crystal',
