@@ -291,8 +291,10 @@ class MochiRopeApp {
   private valPauseTouchOpacity = document.getElementById('val-pause-touch-opacity');
   private valPauseFullscreen = document.getElementById('val-pause-fullscreen');
 
+  private btnPauseRopeMode = document.getElementById('btn-pause-rope-mode') as HTMLButtonElement | null;
   private btnPauseLang = document.getElementById('btn-pause-lang') as HTMLButtonElement;
   private btnPauseDebug = document.getElementById('btn-pause-debug') as HTMLButtonElement;
+  private icoPauseRopeMode = document.getElementById('ico-pause-rope-mode');
   private icoPauseGhost = document.getElementById('ico-pause-ghost')!;
   private icoPauseMute = document.getElementById('ico-pause-mute')!;
   private icoPauseMusic = document.getElementById('ico-pause-music')!;
@@ -300,6 +302,7 @@ class MochiRopeApp {
   private icoPauseBgmVol = document.getElementById('ico-pause-bgm-vol')!;
   private icoPauseLang = document.getElementById('ico-pause-lang')!;
   private icoPauseDebug = document.getElementById('ico-pause-debug')!;
+  private valPauseRopeMode = document.getElementById('val-pause-rope-mode');
   private valPauseGhost = document.getElementById('val-pause-ghost')!;
   private valPauseMute = document.getElementById('val-pause-mute')!;
   private valPauseMusic = document.getElementById('val-pause-music')!;
@@ -431,7 +434,14 @@ class MochiRopeApp {
     });
     this.keyBindings.onChange(() => {
       this.syncKeycapHints();
+      this.syncPauseToggles();
       this.renderRoomLadder();
+      this.touchControls?.syncContext(
+        this.worm?.rope.state === 'attached',
+        this.course ? this.isGrenadeAllowed() : false,
+        true,
+        this.keyBindings.getRopeControlMode()
+      );
     });
     this.finishModal = new FinishModal(
       () => {
@@ -839,6 +849,7 @@ class MochiRopeApp {
 
   private initStaticIcons(): void {
     if (this.icoTitleLang) this.icoTitleLang.innerHTML = renderUiIcon('globe', 14);
+    if (this.icoPauseRopeMode) this.icoPauseRopeMode.innerHTML = renderUiIcon('spark', 15);
     this.icoPauseGhost.innerHTML = renderUiIcon('ghost', 15);
     this.icoPauseMusic.innerHTML = renderUiIcon('music', 15);
     this.icoPauseBgmTrack.innerHTML = renderUiIcon('disc', 15);
@@ -870,7 +881,8 @@ class MochiRopeApp {
     this.touchControls?.syncContext(
       this.worm?.rope.state === 'attached',
       this.course ? this.isGrenadeAllowed() : false,
-      true
+      true,
+      this.keyBindings.getRopeControlMode()
     );
     this.updateTitleStats();
     this.lastPaceTier = null;
@@ -916,9 +928,11 @@ class MochiRopeApp {
       const rope = kb.getPrimaryLabel('fireRope');
       const jump = kb.getPrimaryLabel('forwardJump');
       const bgm = kb.getPrimaryLabel('cycleBgm');
+      const ropeLegend =
+        kb.getRopeControlMode() === 'hold' ? t('legendRopeHold') : t('legendRope');
       legend.innerHTML = `
         <div><em class="key-glyph">${mv}</em> ${t('legendMove')} · <em class="key-glyph">${aim}</em> ${t('legendAim')}</div>
-        <div><em class="key-glyph">${rope}</em> ${t('legendRope')} · <em class="key-glyph">${jump}</em> ${t('legendJump')}</div>
+        <div><em class="key-glyph">${rope}</em> ${ropeLegend} · <em class="key-glyph">${jump}</em> ${t('legendJump')}</div>
         <div><em class="key-glyph">${gKey}</em> ${t('legendGrenade')} · <em class="key-glyph">${bgm}</em> ${t('legendBgm')} · <em class="key-glyph">${t('legendZoom')}</em> ${t('legendZoomAction')}</div>
       `;
     }
@@ -2113,6 +2127,13 @@ class MochiRopeApp {
   }
 
   private syncPauseToggles(): void {
+    const ropeMode = this.keyBindings.getRopeControlMode();
+    if (this.valPauseRopeMode) {
+      this.valPauseRopeMode.textContent =
+        ropeMode === 'hold' ? t('ropeModeHoldShort') : t('ropeModeToggleShort');
+    }
+    this.btnPauseRopeMode?.classList.toggle('active', true);
+
     const hasGhost = this.ghostPlayer.hasGhost() || this.rivalGhostPlayer.hasGhost();
     this.btnPauseGhost.classList.toggle('active', this.showGhost);
     this.valPauseGhost.textContent = this.showGhost
@@ -2461,6 +2482,14 @@ class MochiRopeApp {
       this.cycleBgmVolume();
       this.btnPauseBgmVol.blur();
     });
+    this.btnPauseRopeMode?.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      const mode = this.keyBindings.toggleRopeControlMode();
+      const label = mode === 'hold' ? t('ropeModeHoldShort') : t('ropeModeToggleShort');
+      this.showToast(t('toastRopeModeChanged', { mode: label }), 1800);
+      this.btnPauseRopeMode?.blur();
+    });
     this.btnPauseLang.addEventListener('click', () => {
       this.sound.unlock();
       this.sound.playUiClick();
@@ -2643,7 +2672,12 @@ class MochiRopeApp {
     this.syncCourseHudMeta();
     this.syncRivalHud();
     this.syncPauseToggles();
-    this.touchControls?.syncContext(false, this.isGrenadeAllowed(), true);
+    this.touchControls?.syncContext(
+      false,
+      this.isGrenadeAllowed(),
+      true,
+      this.keyBindings.getRopeControlMode()
+    );
 
     if (!isSilentBoot && !this.inTitleScreen && playStageIntro) {
       this.showStageIntro();
@@ -2991,6 +3025,8 @@ class MochiRopeApp {
       up: kbIn.up || tcIn.up,
       down: kbIn.down || tcIn.down,
       firePressed: kbIn.firePressed || tcIn.firePressed,
+      fireHeld: Boolean(kbIn.fireHeld || tcIn.fireHeld),
+      ropeMode: this.keyBindings.getRopeControlMode(),
       forwardJumpPressed: kbIn.forwardJumpPressed || tcIn.forwardJumpPressed,
       highJumpPressed: kbIn.highJumpPressed || tcIn.highJumpPressed,
       backflipPressed: kbIn.backflipPressed || tcIn.backflipPressed,
@@ -3415,7 +3451,9 @@ class MochiRopeApp {
     if (this.isTouchDevice) {
       this.touchControls.syncContext(
         this.worm.rope.state === 'attached',
-        this.isGrenadeAllowed()
+        this.isGrenadeAllowed(),
+        false,
+        this.keyBindings.getRopeControlMode()
       );
     }
 

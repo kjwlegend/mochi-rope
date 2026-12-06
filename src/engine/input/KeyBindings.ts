@@ -53,6 +53,8 @@ export const KEY_ACTIONS: KeyActionMeta[] = [
 
 export type KeyPresetId = 'classic' | 'wasd';
 
+export type RopeControlMode = 'toggle' | 'hold';
+
 export const DEFAULT_KEY_BINDINGS: KeyBindingMap = {
   moveLeft: { primary: 'ArrowLeft', alt: 'KeyA' },
   moveRight: { primary: 'ArrowRight', alt: 'KeyD' },
@@ -97,6 +99,7 @@ export const KEY_PRESETS: Record<KeyPresetId, KeyBindingMap> = {
 };
 
 const STORAGE_KEY = 'mochi_rope_keybindings_v1';
+const ROPE_MODE_STORAGE_KEY = 'mochi_rope_control_mode_v1';
 
 const RESERVED_CODES = new Set(['Escape', 'F1', 'F5', 'F11', 'F12']);
 
@@ -187,10 +190,32 @@ export function isBindableKeyCode(code: string): boolean {
  */
 export class KeyBindings {
   private map: KeyBindingMap;
+  private ropeControlMode: RopeControlMode;
   private listeners = new Set<() => void>();
 
   constructor() {
     this.map = this.load();
+    this.ropeControlMode = this.loadRopeControlMode();
+  }
+
+  private loadRopeControlMode(): RopeControlMode {
+    if (typeof localStorage === 'undefined') return 'toggle';
+    try {
+      const raw = localStorage.getItem(ROPE_MODE_STORAGE_KEY);
+      if (raw === 'hold' || raw === 'toggle') return raw;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'toggle';
+  }
+
+  private persistRopeControlMode(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(ROPE_MODE_STORAGE_KEY, this.ropeControlMode);
+    } catch {
+      // Ignore quota / private browsing errors
+    }
   }
 
   private load(): KeyBindingMap {
@@ -324,6 +349,23 @@ export class KeyBindings {
     return { ok: true, swappedWith };
   }
 
+  getRopeControlMode(): RopeControlMode {
+    return this.ropeControlMode;
+  }
+
+  setRopeControlMode(mode: RopeControlMode): void {
+    if (this.ropeControlMode === mode) return;
+    this.ropeControlMode = mode;
+    this.persistRopeControlMode();
+    this.notify();
+  }
+
+  toggleRopeControlMode(): RopeControlMode {
+    const next: RopeControlMode = this.ropeControlMode === 'toggle' ? 'hold' : 'toggle';
+    this.setRopeControlMode(next);
+    return next;
+  }
+
   applyPreset(preset: KeyPresetId): void {
     this.map = cloneBindings(KEY_PRESETS[preset]);
     this.persist();
@@ -331,7 +373,11 @@ export class KeyBindings {
   }
 
   resetDefaults(): void {
-    this.applyPreset('classic');
+    this.map = cloneBindings(KEY_PRESETS.classic);
+    this.ropeControlMode = 'toggle';
+    this.persist();
+    this.persistRopeControlMode();
+    this.notify();
   }
 
   detectActivePreset(): KeyPresetId | null {

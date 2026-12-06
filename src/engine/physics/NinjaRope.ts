@@ -110,6 +110,45 @@ export class NinjaRope {
   }
 
   /**
+   * Forcefully cancels an active shot or unhooks an attached rope and zips it back toward the mochi.
+   * Used by Hold-to-Rope mode on key release so releasing Space always retracts the rope — even if
+   * already hooked on a wall — while still allowing 0ms re-fire during visual retraction.
+   */
+  forceRetract(wormPos: Vec2, cfg: PhysicsConfig, events?: RopeEvents): void {
+    if (this.state === 'idle' || this.state === 'retracting') return;
+    if (this.state === 'shooting') {
+      if (this.shotLength <= 6) {
+        this.state = 'idle';
+        this.shotLength = 0;
+      } else {
+        this.state = 'retracting';
+      }
+      return;
+    }
+    if (this.state === 'attached') {
+      const pivot = this.activePivot;
+      this.anchors = [];
+      this.isTaut = false;
+      events?.onDetach?.();
+      if (pivot) {
+        const dx = pivot.x - wormPos.x;
+        const dy = pivot.y - wormPos.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 8) {
+          this.shootDir = { x: dx / d, y: dy / d };
+          this.shotLength = Math.min(cfg.maxRopeLength, d);
+          this.tipPos = clone(pivot);
+          this.prevTipPos = clone(pivot);
+          this.state = 'retracting';
+          return;
+        }
+      }
+      this.state = 'idle';
+      this.shotLength = 0;
+    }
+  }
+
+  /**
    * Checks whether the rock/brick pixel holding the root grappling hook was destroyed
    * (e.g. by another player's shared grenade blast in multiplayer!) and snaps free.
    */

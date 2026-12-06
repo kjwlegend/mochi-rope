@@ -3,6 +3,7 @@ import {
   KeyActionId,
   KeyBindings,
   KeyPresetId,
+  RopeControlMode,
   formatKeyCode,
   isBindableKeyCode,
 } from '../engine/input/KeyBindings';
@@ -25,6 +26,9 @@ export class KeybindModal {
   private elRaceList: HTMLElement;
   private btnPresetClassic: HTMLButtonElement;
   private btnPresetWasd: HTMLButtonElement;
+  private btnRopeToggle: HTMLButtonElement;
+  private btnRopeHold: HTMLButtonElement;
+  private elRopeModeDesc: HTMLElement;
   private btnReset: HTMLButtonElement;
   private btnClose: HTMLButtonElement;
 
@@ -40,6 +44,9 @@ export class KeybindModal {
     this.elRaceList = document.getElementById('kb-race-list')!;
     this.btnPresetClassic = document.getElementById('btn-kb-preset-classic') as HTMLButtonElement;
     this.btnPresetWasd = document.getElementById('btn-kb-preset-wasd') as HTMLButtonElement;
+    this.btnRopeToggle = document.getElementById('btn-kb-rope-toggle') as HTMLButtonElement;
+    this.btnRopeHold = document.getElementById('btn-kb-rope-hold') as HTMLButtonElement;
+    this.elRopeModeDesc = document.getElementById('kb-rope-mode-desc')!;
     this.btnReset = document.getElementById('btn-kb-reset') as HTMLButtonElement;
     this.btnClose = document.getElementById('btn-kb-close') as HTMLButtonElement;
 
@@ -80,6 +87,23 @@ export class KeybindModal {
     this.btnPresetWasd.addEventListener('click', () => {
       pickPreset('wasd', t('kbPresetWasdShort'));
       this.btnPresetWasd.blur();
+    });
+
+    const pickRopeMode = (mode: RopeControlMode) => {
+      this.stopCapture();
+      this.bindings.setRopeControlMode(mode);
+      const label = mode === 'hold' ? t('ropeModeHoldShort') : t('ropeModeToggleShort');
+      this.callbacks.onNotify(t('toastRopeModeChanged', { mode: label }), 1800);
+    };
+
+    this.btnRopeToggle.addEventListener('click', () => {
+      pickRopeMode('toggle');
+      this.btnRopeToggle.blur();
+    });
+
+    this.btnRopeHold.addEventListener('click', () => {
+      pickRopeMode('hold');
+      this.btnRopeHold.blur();
     });
 
     this.btnReset.addEventListener('click', () => {
@@ -165,6 +189,12 @@ export class KeybindModal {
     this.btnPresetClassic.classList.toggle('active', activePreset === 'classic');
     this.btnPresetWasd.classList.toggle('active', activePreset === 'wasd');
 
+    const ropeMode = this.bindings.getRopeControlMode();
+    this.btnRopeToggle.classList.toggle('active', ropeMode === 'toggle');
+    this.btnRopeHold.classList.toggle('active', ropeMode === 'hold');
+    this.elRopeModeDesc.textContent =
+      ropeMode === 'hold' ? t('kbRopeModeDescHold') : t('kbRopeModeDescToggle');
+
     this.elCoreList.innerHTML = '';
     this.elRaceList.innerHTML = '';
 
@@ -184,8 +214,13 @@ export class KeybindModal {
             ${slot.alt ? `<span class="kb-alt-cap">${formatKeyCode(slot.alt)}</span>` : ''}
           </span>`;
 
+      const actionText =
+        meta.id === 'fireRope' && ropeMode === 'hold'
+          ? t('kbActionFireRopeHold')
+          : tKeyAction(meta.id, meta.label);
+
       row.innerHTML = `
-        <span class="kb-action-label">${tKeyAction(meta.id, meta.label)}</span>
+        <span class="kb-action-label">${actionText}</span>
         ${keyHtml}
       `;
 

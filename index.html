@@ -585,6 +585,10 @@
             <div class="pause-section-label" data-i18n="pauseSectionAudio">音频与辅助</div>
 
             <div class="pause-toggles-list">
+              <button id="btn-pause-rope-mode" class="curtain-toggle active">
+                <span class="toggle-left"><span id="ico-pause-rope-mode"></span><span data-i18n="pauseRopeMode">飞索按键模式</span></span>
+                <span class="toggle-right"><span id="val-pause-rope-mode" class="toggle-val toggle-val-gold">默认 · 点按</span></span>
+              </button>
               <button id="btn-pause-ghost" class="curtain-toggle active">
                 <span class="toggle-left"><span id="ico-pause-ghost"></span><span data-i18n="pauseGhost">PB 幽灵同屏</span></span>
                 <span class="toggle-right"><span id="val-pause-ghost" class="toggle-val">开启</span><em id="cap-pause-ghost" class="key-glyph">TAB</em></span>
@@ -998,6 +1002,15 @@
               <button id="btn-kb-preset-wasd" type="button" class="room-stage-pill" data-i18n="kbPresetWasd">左手 WASD（WASD + Space / J / U / E）</button>
             </div>
             <span class="kb-tip-text" data-i18n="kbTip">点击任意条目后按下新键即可改绑，冲突自动互换</span>
+          </div>
+
+          <div class="kb-mode-bar">
+            <span class="lb-profile-label" data-i18n="kbRopeModeLabel">飞索触发模式</span>
+            <div class="kb-preset-btns">
+              <button id="btn-kb-rope-toggle" type="button" class="room-stage-pill active" data-i18n="kbRopeModeToggle">默认 · 点按切换</button>
+              <button id="btn-kb-rope-hold" type="button" class="room-stage-pill" data-i18n="kbRopeModeHold">按住 · 松手收绳</button>
+            </div>
+            <span id="kb-rope-mode-desc" class="kb-tip-text" data-i18n="kbRopeModeDescToggle">按一次发射并保持挂墙，再按一次松开飞索</span>
           </div>
 
           <div class="kb-columns">

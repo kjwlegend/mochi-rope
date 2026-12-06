@@ -1,5 +1,6 @@
 import { t } from '../../i18n/i18n';
 import { WormInputState } from '../physics/WormBody';
+import type { RopeControlMode } from './KeyBindings';
 
 export type TouchJoyMode = 'floating' | 'fixed';
 
@@ -103,12 +104,15 @@ export class TouchControls {
   private joyNormY = 0;
 
   private fireQueued = false;
+  private ropeHeld = false;
+  private ropePointerId: number | null = null;
   private forwardJumpQueued = false;
   private backflipQueued = false;
   private lastJumpTapMs = -9999;
 
   private onRope = false;
   private grenadesAllowed = false;
+  private ropeMode: RopeControlMode = 'toggle';
   private active = false;
 
   joyMode: TouchJoyMode = 'floating';
@@ -256,11 +260,34 @@ export class TouchControls {
       this.joyZone.addEventListener('lostpointercapture', endJoy);
     }
 
-    // 2. Right Primary Action Button: ROPE (Fire / Release)
-    this.bindActionBtn(this.btnRope, () => {
-      this.fireQueued = true;
-      this.vibrate(10);
-    });
+    // 2. Right Primary Action Button: ROPE (Tap-to-Toggle OR Hold-to-Swing with pointer capture)
+    if (this.btnRope) {
+      this.btnRope.addEventListener('pointerdown', (e) => {
+        if (!this.active) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.callbacks.onFirstTouch?.();
+        this.ropePointerId = e.pointerId;
+        this.ropeHeld = true;
+        this.fireQueued = true;
+        this.btnRope?.classList.add('pressed');
+        try {
+          this.btnRope?.setPointerCapture(e.pointerId);
+        } catch {
+          // synthetic test events may not have active pointer capture
+        }
+        this.vibrate(10);
+      });
+      const releaseRope = (e: PointerEvent) => {
+        if (this.ropePointerId !== null && e.pointerId !== this.ropePointerId) return;
+        this.ropePointerId = null;
+        this.ropeHeld = false;
+        this.btnRope?.classList.remove('pressed');
+      };
+      this.btnRope.addEventListener('pointerup', releaseRope);
+      this.btnRope.addEventListener('pointercancel', releaseRope);
+      this.btnRope.addEventListener('lostpointercapture', releaseRope);
+    }
 
     // 3. Right Secondary Action Button: JUMP (Single-tap Jump · Double-tap Backflip!)
     this.bindActionBtn(this.btnJump, () => {
@@ -382,16 +409,27 @@ export class TouchControls {
    * - Joystick hint updates between Swing/Reel vs Move/Aim
    * - BOMB button hides cleanly on Pure Rope stages so right-hand screen stays uncluttered
    */
-  syncContext(onRope: boolean, grenadesAllowed: boolean, forceLabels = false): void {
+  syncContext(
+    onRope: boolean,
+    grenadesAllowed: boolean,
+    forceLabels = false,
+    ropeMode: RopeControlMode = this.ropeMode
+  ): void {
     const ropeChanged = onRope !== this.onRope;
     const bombChanged = grenadesAllowed !== this.grenadesAllowed;
+    const modeChanged = ropeMode !== this.ropeMode;
     this.onRope = onRope;
     this.grenadesAllowed = grenadesAllowed;
+    this.ropeMode = ropeMode;
 
-    if (ropeChanged || forceLabels) {
+    if (ropeChanged || modeChanged || forceLabels) {
       this.btnRope?.classList.toggle('rope-attached', onRope);
       if (this.elRopeLabel) {
-        this.elRopeLabel.textContent = onRope ? t('touchBtnRelease') : t('touchBtnRope');
+        if (ropeMode === 'hold') {
+          this.elRopeLabel.textContent = onRope ? t('touchBtnHoldRelease') : t('touchBtnHoldRope');
+        } else {
+          this.elRopeLabel.textContent = onRope ? t('touchBtnRelease') : t('touchBtnRope');
+        }
       }
       if (this.joyHint) {
         this.joyHint.textContent = onRope ? t('touchJoySwingHint') : t('touchJoyAimHint');
@@ -409,6 +447,8 @@ export class TouchControls {
   clearAll(): void {
     this.releaseJoystick();
     this.fireQueued = false;
+    this.ropeHeld = false;
+    this.ropePointerId = null;
     this.forwardJumpQueued = false;
     this.backflipQueued = false;
     this.btnRope?.classList.remove('pressed');
@@ -430,6 +470,7 @@ export class TouchControls {
       up: axes.up,
       down: axes.down,
       firePressed: this.fireQueued,
+      fireHeld: this.ropeHeld,
       forwardJumpPressed: this.forwardJumpQueued,
       highJumpPressed: false,
       backflipPressed: this.backflipQueued,

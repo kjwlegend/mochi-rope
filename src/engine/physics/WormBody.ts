@@ -1,4 +1,5 @@
 import { Vec2, clone, dot } from '../math/Vec2';
+import type { RopeControlMode } from '../input/KeyBindings';
 import { PhysicsConfig } from './PhysicsConfig';
 import { NinjaRope, RopeEvents } from './NinjaRope';
 import { PixelTerrain } from './PixelTerrain';
@@ -10,7 +11,9 @@ export interface WormInputState {
   right: boolean;
   up: boolean;
   down: boolean;
-  firePressed: boolean;         // Space edge-trigger
+  firePressed: boolean;         // Space press edge-trigger
+  fireHeld?: boolean;           // Space currently held down (used in 'hold' rope control mode)
+  ropeMode?: RopeControlMode;   // 'toggle' (default) | 'hold'
   forwardJumpPressed: boolean;  // Enter single-tap
   highJumpPressed: boolean;     // Backspace single-tap
   backflipPressed: boolean;     // Enter or Backspace double-tap
@@ -153,6 +156,38 @@ export class WormBody {
     };
   }
 
+  private releaseAttachedRope(
+    input: WormInputState,
+    cfg: PhysicsConfig,
+    events: WormEvents | undefined,
+    retractVisual: boolean
+  ): void {
+    // Carry over active inward reel-in momentum so Up + release launches cleanly upward!
+    const reelBoost = this.rope.consumeReelLaunchVel();
+    if (retractVisual) {
+      this.rope.forceRetract(this.pos, cfg, events);
+    } else {
+      this.rope.detach(events);
+    }
+    this.locomotion = 'rope_roll';
+    this.vel.x += reelBoost.x;
+    this.vel.y += reelBoost.y;
+    if (cfg.detachUpBoost > 0) {
+      this.vel.y -= cfg.detachUpBoost;
+    }
+    // Set rolling spin direction based on horizontal momentum
+    const speed = Math.hypot(this.vel.x, this.vel.y);
+    const dirSign = Math.abs(this.vel.x) > 15 ? Math.sign(this.vel.x) : this.facing;
+    this.spinSpeed = dirSign * Math.max(8, Math.min(24, speed * 0.032));
+    if (cfg.midAirAimMode === 'snap45') {
+      this.aimElevDeg = 45;
+      // If player was holding Up/Down while reeling, require a fresh press to shift away from 45°!
+      if (input.up || input.down) {
+        this.aimHeldLockUntilRelease = true;
+      }
+    }
+  }
+
   step(
     dt: number,
     input: WormInputState,
@@ -162,30 +197,28 @@ export class WormBody {
   ): void {
     const prevPos = clone(this.pos);
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const ropeMode: RopeControlMode = input.ropeMode ?? 'toggle';
 
-    // 1. Handle Space (Fire / Release / Re-fire mid-air)
-    if (input.firePressed) {
-      if (this.rope.state === 'attached') {
-        // Carry over active inward reel-in momentum so Up + Space launches cleanly upward!
-        const reelBoost = this.rope.consumeReelLaunchVel();
-        this.rope.detach(events);
-        this.locomotion = 'rope_roll';
-        this.vel.x += reelBoost.x;
-        this.vel.y += reelBoost.y;
-        if (cfg.detachUpBoost > 0) {
-          this.vel.y -= cfg.detachUpBoost;
-        }
-        // Set rolling spin direction based on horizontal momentum
-        const speed = Math.hypot(this.vel.x, this.vel.y);
-        const dirSign = Math.abs(this.vel.x) > 15 ? Math.sign(this.vel.x) : this.facing;
-        this.spinSpeed = dirSign * Math.max(8, Math.min(24, speed * 0.032));
-        if (cfg.midAirAimMode === 'snap45') {
-          this.aimElevDeg = 45;
-          // If player was holding Up/Down while reeling, require a fresh press to shift away from 45°!
-          if (input.up || input.down) {
-            this.aimHeldLockUntilRelease = true;
+    // 1. Handle Rope Key (Default Toggle Mode vs Hold-to-Rope Mode)
+    if (ropeMode === 'hold') {
+      const fireHeld = input.fireHeld ?? false;
+      if (input.firePressed && fireHeld) {
+        if (this.rope.state === 'idle' || this.rope.state === 'retracting') {
+          if (moveDir !== 0) {
+            this.facing = moveDir > 0 ? 1 : -1;
           }
+          this.rope.shoot(this.pos, this.getAimDir(), events);
         }
+      } else if (!fireHeld) {
+        if (this.rope.state === 'attached') {
+          this.releaseAttachedRope(input, cfg, events, true);
+        } else if (this.rope.state === 'shooting') {
+          this.rope.forceRetract(this.pos, cfg, events);
+        }
+      }
+    } else if (input.firePressed) {
+      if (this.rope.state === 'attached') {
+        this.releaseAttachedRope(input, cfg, events, false);
       } else if (this.rope.state === 'idle' || this.rope.state === 'retracting') {
         // Allow facing override right on the firing frame
         if (moveDir !== 0) {

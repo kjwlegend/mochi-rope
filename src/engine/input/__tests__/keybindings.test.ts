@@ -55,4 +55,30 @@ describe('Customizable Keyboard Bindings', () => {
     expect(kb.get('moveLeft').primary).toBe('ArrowLeft');
     expect(kb.get('throwGrenade').primary).toBe('KeyG');
   });
+
+  it('persists and toggles rope control mode independently of keyboard presets, and resets on resetDefaults', () => {
+    const kb = new KeyBindings();
+    kb.resetDefaults();
+
+    expect(kb.getRopeControlMode()).toBe('toggle');
+
+    let changes = 0;
+    const unsub = kb.onChange(() => {
+      changes++;
+    });
+
+    expect(kb.toggleRopeControlMode()).toBe('hold');
+    expect(kb.getRopeControlMode()).toBe('hold');
+    expect(changes).toBe(1);
+
+    // Switching key preset must NOT overwrite the player's rope control mode
+    kb.applyPreset('wasd');
+    expect(kb.getRopeControlMode()).toBe('hold');
+
+    // Resetting all defaults restores rope control mode back to 'toggle'
+    kb.resetDefaults();
+    expect(kb.getRopeControlMode()).toBe('toggle');
+
+    unsub();
+  });
 });

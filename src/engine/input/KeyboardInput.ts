@@ -204,6 +204,8 @@ export class KeyboardInput {
       up: this.bindings.isHeld('aimUp', this.held),
       down: this.bindings.isHeld('aimDown', this.held),
       firePressed: this.fireQueued,
+      fireHeld: this.bindings.isHeld('fireRope', this.held),
+      ropeMode: this.bindings.getRopeControlMode(),
       forwardJumpPressed: this.forwardJumpQueued,
       highJumpPressed: this.highJumpQueued,
       backflipPressed: this.backflipQueued,

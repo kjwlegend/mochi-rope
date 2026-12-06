@@ -234,4 +234,108 @@ describe('NinjaRope & WormBody kinematics', () => {
     expect(wormFree.vel.x).toBeLessThan(0);
     expect(Math.abs(wormFree.vel.x)).toBeLessThan(125); // Calm, not superball!
   });
+
+  it('supports Hold-to-Rope mode: holding shoots & stays latched, releasing forces retraction even mid-flight or when latched on wall', () => {
+    const cfg = cloneConfig(PHYSICS_PRESETS.waClassic);
+    const terrain = new PixelTerrain(600, 500, 495, true);
+    terrain.fillRect(0, 0, 600, 40, TerrainMat.Dirt); // Solid ceiling
+
+    const worm = new WormBody({ x: 300, y: 260 });
+    worm.aimElevDeg = 90;
+
+    // 1. Press & hold Space -> rope shoots upward
+    worm.step(
+      1 / 120,
+      { ...EMPTY_INPUT, ropeMode: 'hold', firePressed: true, fireHeld: true },
+      terrain,
+      cfg
+    );
+    expect(worm.rope.state).toBe('shooting');
+
+    // Keep holding for 3 substeps (still mid-flight, hasn't reached y=40 yet)
+    for (let i = 0; i < 3; i++) {
+      worm.step(1 / 120, { ...EMPTY_INPUT, ropeMode: 'hold', fireHeld: true }, terrain, cfg);
+    }
+    expect(worm.rope.state).toBe('shooting');
+
+    // Release Space mid-flight -> must IMMEDIATELY start retracting and never latch!
+    worm.step(1 / 120, { ...EMPTY_INPUT, ropeMode: 'hold', fireHeld: false }, terrain, cfg);
+    expect(worm.rope.state).toBe('retracting');
+    for (let i = 0; i < 30; i++) {
+      worm.step(1 / 120, { ...EMPTY_INPUT, ropeMode: 'hold', fireHeld: false }, terrain, cfg);
+      expect(worm.rope.state).not.toBe('attached');
+    }
+    expect(worm.rope.state).toBe('idle');
+
+    // 2. Press & hold Space until hooked onto ceiling
+    worm.pos = { x: 300, y: 240 };
+    worm.vel = { x: 0, y: 0 };
+    worm.aimElevDeg = 90;
+    let detachCount = 0;
+    const events = { onDetach: () => detachCount++ };
+
+    worm.step(
+      1 / 120,
+      { ...EMPTY_INPUT, ropeMode: 'hold', firePressed: true, fireHeld: true },
+      terrain,
+      cfg,
+      events
+    );
+    for (let i = 0; i < 35; i++) {
+      worm.step(1 / 120, { ...EMPTY_INPUT, ropeMode: 'hold', fireHeld: true }, terrain, cfg, events);
+      if (worm.rope.state === 'attached') break;
+    }
+    expect(worm.rope.state).toBe('attached');
+
+    // Reel in while still holding Space -> stays attached
+    for (let i = 0; i < 20; i++) {
+      worm.step(
+        1 / 120,
+        { ...EMPTY_INPUT, up: true, ropeMode: 'hold', fireHeld: true },
+        terrain,
+        cfg,
+        events
+      );
+    }
+    expect(worm.rope.state).toBe('attached');
+
+    // Release Space while latched on wall -> forces immediate detach + visual retraction + reel launch boost!
+    worm.step(
+      1 / 120,
+      { ...EMPTY_INPUT, up: true, ropeMode: 'hold', fireHeld: false },
+      terrain,
+      cfg,
+      events
+    );
+    expect(detachCount).toBe(1);
+    expect(worm.locomotion).toBe('rope_roll');
+    expect(worm.rope.state).toBe('retracting');
+    expect(worm.vel.y).toBeLessThan(-100);
+    expect(worm.aimElevDeg).toBe(45);
+
+    // 3. Pressing & holding Space immediately during visual retraction fires a fresh rope with 0ms delay!
+    worm.step(
+      1 / 120,
+      { ...EMPTY_INPUT, ropeMode: 'hold', firePressed: true, fireHeld: true },
+      terrain,
+      cfg,
+      events
+    );
+    expect(worm.rope.state).toBe('shooting');
+
+    // 4. Missing into open sky while keeping Space held does NOT auto-spam re-fire
+    const emptySky = new PixelTerrain(600, 500, 495, true);
+    const skyWorm = new WormBody({ x: 300, y: 260 });
+    skyWorm.aimElevDeg = 90;
+    skyWorm.step(
+      1 / 120,
+      { ...EMPTY_INPUT, ropeMode: 'hold', firePressed: true, fireHeld: true },
+      emptySky,
+      cfg
+    );
+    for (let i = 0; i < 80; i++) {
+      skyWorm.step(1 / 120, { ...EMPTY_INPUT, ropeMode: 'hold', fireHeld: true }, emptySky, cfg);
+    }
+    expect(skyWorm.rope.state).toBe('idle');
+  });
 });
