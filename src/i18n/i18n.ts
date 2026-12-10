@@ -17,29 +17,109 @@ import {
 export { LOCALE_LIST };
 export type { I18nKey, LocaleId, LocaleMeta };
 
-const LOCALE_STORAGE_KEY = 'mochi_rope_locale_v1';
+export const LOCALE_STORAGE_KEY = 'mochi_rope_locale_v1';
 
-function detectInitialLocale(): LocaleId {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const saved = localStorage.getItem(LOCALE_STORAGE_KEY) as LocaleId | null;
-      if (saved && saved in DICTIONARIES) return saved;
-    } catch {
-      // ignore
+/**
+ * Matches a BCP-47 / POSIX language tag (e.g. 'zh-TW', 'zh_CN', 'ja-JP', 'es-MX', 'en-GB')
+ * to one of the 4 supported game locales, or returns null if unsupported.
+ */
+export function matchSupportedLocale(tag: string | null | undefined): LocaleId | null {
+  if (!tag || typeof tag !== 'string') return null;
+  const normalized = tag.trim().toLowerCase().replace(/_/g, '-');
+  if (!normalized) return null;
+  if (normalized === 'zh' || normalized.startsWith('zh-')) return 'zh-CN';
+  if (normalized === 'ja' || normalized.startsWith('ja-')) return 'ja';
+  if (normalized === 'es' || normalized.startsWith('es-')) return 'es';
+  if (normalized === 'en' || normalized.startsWith('en-')) return 'en';
+  return null;
+}
+
+/**
+ * Resolves the best game locale from the browser's ordered language preferences
+ * (`navigator.languages` + `navigator.language`):
+ * - Returns the first supported language in the user's preference list
+ * - Falls back to 'en' when the browser reports only unsupported non-Chinese languages
+ * - Falls back to 'zh-CN' when no browser language information is available
+ */
+export function resolveBrowserLocale(
+  languages?: readonly string[] | null,
+  primaryLanguage?: string | null
+): LocaleId {
+  const candidates: string[] = [];
+  if (languages && languages.length > 0) {
+    for (const lang of languages) {
+      if (typeof lang === 'string' && lang.trim()) candidates.push(lang);
     }
   }
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    const lang = navigator.language.toLowerCase();
-    if (lang.startsWith('zh')) return 'zh-CN';
-    if (lang.startsWith('ja')) return 'ja';
-    if (lang.startsWith('es')) return 'es';
-    if (lang.startsWith('en')) return 'en';
+  if (typeof primaryLanguage === 'string' && primaryLanguage.trim()) {
+    candidates.push(primaryLanguage);
   }
-  return 'zh-CN';
+
+  for (const tag of candidates) {
+    const matched = matchSupportedLocale(tag);
+    if (matched) return matched;
+  }
+
+  return candidates.length > 0 ? 'en' : 'zh-CN';
+}
+
+export interface DetectLocaleOptions {
+  savedLocale?: string | null;
+  languages?: readonly string[] | null;
+  primaryLanguage?: string | null;
+}
+
+export function detectInitialLocale(options?: DetectLocaleOptions): LocaleId {
+  let saved: string | null = options?.savedLocale ?? null;
+  if (options === undefined && typeof localStorage !== 'undefined') {
+    try {
+      saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    } catch {
+      saved = null;
+    }
+  }
+  if (saved && saved in DICTIONARIES) {
+    return saved as LocaleId;
+  }
+
+  const languages =
+    options !== undefined
+      ? options.languages
+      : typeof navigator !== 'undefined'
+        ? navigator.languages
+        : undefined;
+  const primaryLanguage =
+    options !== undefined
+      ? options.primaryLanguage
+      : typeof navigator !== 'undefined'
+        ? navigator.language
+        : undefined;
+
+  return resolveBrowserLocale(languages, primaryLanguage);
+}
+
+function persistLocale(locale: LocaleId): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
 }
 
 let currentLocale: LocaleId = detectInitialLocale();
 const listeners = new Set<(locale: LocaleId) => void>();
+
+// Keep language synced immediately across tabs when changed in another tab
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key !== LOCALE_STORAGE_KEY || !e.newValue) return;
+    if (e.newValue in DICTIONARIES && e.newValue !== currentLocale) {
+      currentLocale = e.newValue as LocaleId;
+      for (const fn of listeners) fn(currentLocale);
+    }
+  });
+}
 
 export function getLocale(): LocaleId {
   return currentLocale;
@@ -51,15 +131,10 @@ export function getLocaleMeta(id: LocaleId = currentLocale): LocaleMeta {
 
 export function setLocale(next: LocaleId): void {
   if (!(next in DICTIONARIES)) return;
+  // Always persist explicit user selection (even if it matches the auto-detected locale)
+  persistLocale(next);
   if (currentLocale === next) return;
   currentLocale = next;
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, next);
-    } catch {
-      // ignore
-    }
-  }
   for (const fn of listeners) fn(next);
 }
 

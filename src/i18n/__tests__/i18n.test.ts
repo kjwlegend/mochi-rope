@@ -7,9 +7,13 @@ import { HEADBAND_COLORS } from '../../game/PlayerProfile';
 import { BIOME_THEMES } from '../../maps/BiomeTheme';
 import { COURSE_CATALOG } from '../../maps/OfficialCourses';
 import {
+  LOCALE_STORAGE_KEY,
   cycleLocale,
+  detectInitialLocale,
   getLocale,
+  matchSupportedLocale,
   onLocaleChange,
+  resolveBrowserLocale,
   setLocale,
   t,
   tBgmTitle,
@@ -180,5 +184,73 @@ describe('i18n 4-language completeness & integrity', () => {
     expect(seen).toEqual(['en', 'ja', 'es', 'zh-CN']);
 
     unsub();
+  });
+
+  it('auto-detects browser preferred language list and prioritizes persisted user locale on reopen', () => {
+    // 1. BCP-47 / POSIX tag matching
+    expect(matchSupportedLocale('zh-CN')).toBe('zh-CN');
+    expect(matchSupportedLocale('zh_TW')).toBe('zh-CN');
+    expect(matchSupportedLocale('ja-JP')).toBe('ja');
+    expect(matchSupportedLocale('es-MX')).toBe('es');
+    expect(matchSupportedLocale('en-GB')).toBe('en');
+    expect(matchSupportedLocale('fr-FR')).toBeNull();
+
+    // 2. Respects browser navigator.languages fallback order
+    expect(resolveBrowserLocale(['zh-HK', 'en-US'], 'zh-HK')).toBe('zh-CN');
+    expect(resolveBrowserLocale(['fr-FR', 'es-ES', 'en-US'], 'fr-FR')).toBe('es');
+    expect(resolveBrowserLocale(['ko-KR', 'ja-JP'], 'ko-KR')).toBe('ja');
+    expect(resolveBrowserLocale(['de-DE', 'en-US'], 'de-DE')).toBe('en');
+    // Unsupported-only non-Chinese browser defaults to international English
+    expect(resolveBrowserLocale(['de-DE', 'fr-FR'], 'de-DE')).toBe('en');
+    // No browser info falls back cleanly
+    expect(resolveBrowserLocale([], undefined)).toBe('zh-CN');
+
+    // 3. Persisted user selection always overrides browser language on next visit
+    expect(
+      detectInitialLocale({
+        savedLocale: 'ja',
+        languages: ['en-US'],
+        primaryLanguage: 'en-US',
+      })
+    ).toBe('ja');
+
+    // Invalid saved value gracefully falls back to browser detection
+    expect(
+      detectInitialLocale({
+        savedLocale: 'invalid-xx',
+        languages: ['es-419', 'en-US'],
+        primaryLanguage: 'es-419',
+      })
+    ).toBe('es');
+
+    // 4. setLocale always persists to localStorage even when re-selecting the active locale
+    const store = new Map<string, string>();
+    const prevStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    });
+    try {
+      setLocale('en');
+      expect(store.get(LOCALE_STORAGE_KEY)).toBe('en');
+
+      // Simulate storage cleared while currentLocale is already 'en', then user explicitly clicks 'en'
+      store.clear();
+      setLocale('en');
+      expect(store.get(LOCALE_STORAGE_KEY)).toBe('en');
+      expect(detectInitialLocale()).toBe('en');
+
+      setLocale('zh-CN');
+      expect(store.get(LOCALE_STORAGE_KEY)).toBe('zh-CN');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: prevStorage,
+      });
+    }
   });
 });
