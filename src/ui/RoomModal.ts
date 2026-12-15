@@ -228,7 +228,7 @@ export class RoomModal {
         nickname: this.profile.nickname,
         colorHex: this.profile.colorHex,
       });
-      if (!ok) {
+      if (!ok && this.visible) {
         this.showError(t('toastRoomConnectFail'));
       }
     };
@@ -246,7 +246,7 @@ export class RoomModal {
     });
 
     this.btnRefreshRooms.addEventListener('click', () => {
-      void this.client.requestRoomList();
+      this.refreshRooms();
       this.btnRefreshRooms.blur();
     });
 
@@ -404,7 +404,7 @@ export class RoomModal {
       courseId,
       allowGrenades: true,
     });
-    if (!ok) {
+    if (!ok && this.visible) {
       this.showError(t('toastRoomConnectFail'));
     }
   }
@@ -421,8 +421,15 @@ export class RoomModal {
     this.elBrowserView.scrollTop = 0;
     this.btnClose.focus({ preventScroll: true });
     if (!this.client.inRoom) {
-      void this.client.requestRoomList();
+      this.refreshRooms();
     }
+  }
+
+  private refreshRooms(): void {
+    this.elBrowserMessage.textContent = '';
+    void this.client.requestRoomList().then(ok => {
+      if (!ok && this.visible && !this.client.inRoom) this.showError(t('toastRoomConnectFail'));
+    });
   }
 
   showError(message: string): void {
@@ -440,6 +447,7 @@ export class RoomModal {
   }
 
   hide(): void {
+    this.client.cancelPendingEntry();
     this.visible = false;
     this.lastSyncedRoomCourseId = null;
     this.lastHeroCourseId = null;
@@ -448,8 +456,19 @@ export class RoomModal {
   }
 
   setConnectionState(connected: boolean): void {
-    this.elStatusPill.className = connected ? 'lb-status-pill online' : 'lb-status-pill offline';
-    this.elStatusPill.textContent = connected ? t('roomOnline') : t('roomOffline');
+    const connecting = this.client.connecting;
+    this.elStatusPill.className = 'lb-status-pill ' + (connected ? 'online' : connecting ? 'connecting' : 'offline');
+    this.elStatusPill.textContent = t(connected ? 'roomOnline' : connecting ? 'roomConnectingShort' : 'roomOffline');
+    if (connecting) this.elBrowserMessage.textContent = '';
+    if (this.visible && !this.client.inRoom && !connected) this.renderPublicList();
+  }
+
+  setEntryPending(pending: boolean): void {
+    this.elBrowserView.setAttribute('aria-busy', String(pending));
+    this.btnCreateRoom.disabled = pending;
+    this.btnJoinCode.disabled = pending;
+    if (pending) this.elBrowserMessage.textContent = '';
+    if (this.visible && !this.client.inRoom) this.renderPublicList();
   }
 
   setPublicRooms(rooms: PublicRoomSummary[]): void {
@@ -498,7 +517,8 @@ export class RoomModal {
 
   private renderPublicList(): void {
     if (!this.client.connected) {
-      this.elPublicList.innerHTML = `<div class="lb-empty-state">${t('roomConnecting')}</div>`;
+      const status = t(this.client.connecting ? 'roomConnecting' : 'roomOffline');
+      this.elPublicList.innerHTML = `<div class="lb-empty-state">${status}</div>`;
       return;
     }
     if (this.publicRooms.length === 0) {
@@ -559,7 +579,7 @@ export class RoomModal {
           <div class="room-pub-pips" aria-hidden="true">${seatsHtml}</div>
           <div class="room-pub-count mono">${t('roomSquadCount', { cur: r.playerCount, max: r.maxPlayers })}</div>
         </div>
-        <button type="button" class="lb-challenge-btn" ${r.playerCount >= r.maxPlayers ? 'disabled' : ''}>${t('btnJoin')}</button>
+        <button type="button" class="lb-challenge-btn" ${r.playerCount >= r.maxPlayers || this.client.entering ? 'disabled' : ''}>${t('btnJoin')}</button>
       `;
       const btn = row.querySelector<HTMLButtonElement>('button');
       btn?.addEventListener('click', () => {
@@ -568,7 +588,7 @@ export class RoomModal {
           playerId: this.profile.playerId,
           nickname: this.profile.nickname,
           colorHex: this.profile.colorHex,
-        });
+        }).then(ok => { if (!ok && this.visible) this.showError(t('toastRoomConnectFail')); });
       });
       this.elPublicList.appendChild(row);
     }

@@ -366,6 +366,7 @@ class MochiRopeApp {
         this.roomModal?.setConnectionState(connected);
         this.syncRoomHud();
       },
+      onEntryPending: (pending) => this.roomModal.setEntryPending(pending),
       onRoomList: (rooms) => this.roomModal.setPublicRooms(rooms),
       onRoomState: (room, entering) => this.handleRoomStateUpdate(room, entering),
       onLeftRoom: () => this.handleLeftRoom(),
@@ -419,9 +420,12 @@ class MochiRopeApp {
         this.showToast(t('toastRoomPlayerLeft', { nick: nickname }), 1600);
         this.renderRoomLadder();
       },
-      onError: (msg, code) => this.roomModal.showError(
-        code === 'room_full' ? t('roomFull') : code === 'room_not_found' ? t('roomNotFound') : msg
-      ),
+      onError: (msg, code) => {
+        if (code === 'room_full') msg = t('roomFull');
+        if (code === 'room_not_found') msg = t('roomNotFound');
+        if (code === 'room_connect_failed') msg = t('toastRoomConnectFail');
+        this.roomModal.showError(msg);
+      },
     });
 
     // Physics Tuning Panel is strictly DEV-only (completely tree-shaken out of production `vite build`!)
@@ -544,7 +548,7 @@ class MochiRopeApp {
             playerId: this.profile.playerId,
             nickname: this.profile.nickname,
             colorHex: this.profile.colorHex,
-          }).then(ok => { if (!ok) this.roomModal.showError(t('toastRoomConnectFail')); });
+          }).then(ok => { if (!ok && this.roomModal.visible) this.roomModal.showError(t('toastRoomConnectFail')); });
         } else {
           const colorPreset = getHeadbandColorPreset(hex);
           this.showToast(
@@ -841,7 +845,7 @@ class MochiRopeApp {
         playerId: this.profile.playerId,
         nickname: this.profile.nickname,
         colorHex: this.profile.colorHex,
-      }).then(ok => { if (!ok) this.roomModal.showError(t('toastRoomConnectFail')); });
+      }).then(ok => { if (!ok && this.roomModal.visible) this.roomModal.showError(t('toastRoomConnectFail')); });
     } else if (validInvite) {
       this.pendingInviteCode = validInvite;
     }

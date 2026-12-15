@@ -348,6 +348,11 @@
   touch-action: pan-y;
 }
 #room-browser-view > * { flex-shrink: 0; }
+#room-modal .lb-status-pill.connecting { color: #ffe690; background: #ffe06617; }
+#room-browser-view[aria-busy="true"] :is(#btn-room-create, #btn-room-join) {
+  opacity: .65;
+  cursor: progress;
+}
 #room-browser-view .room-entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #room-browser-view .room-code-input { min-width: 0; font-size: 16px; }
 #room-browser-view .room-message {

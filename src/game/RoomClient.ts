@@ -11,6 +11,8 @@ import { P2PTransport } from './P2PTransport';
 import { RemoteRacerInterpolator } from './RemoteInterpolator';
 import type { InterpolatedRemotePose, RemoteSnapshot } from './RemoteInterpolator';
 
+const ROOM_REQUEST_TIMEOUT_MS = 12_000;
+
 export type RoomPhase = 'lobby' | 'countdown' | 'racing' | 'finished';
 
 export interface RoomCraterEvent {
@@ -105,6 +107,7 @@ export interface RoomNetworkStats {
 
 export interface RoomClientCallbacks {
   onConnectionChanged: (connected: boolean) => void;
+  onEntryPending?: (pending: boolean) => void;
   onRoomList: (rooms: PublicRoomSummary[]) => void;
   onRoomState: (room: RoomSnapshot, entering: boolean) => void;
   onLeftRoom: () => void;
@@ -150,7 +153,8 @@ export interface LocalPlayerStatePacket {
 export class RoomClient {
   private ws: WebSocket | null = null;
   private connectPromise: Promise<boolean> | null = null;
-  private pendingQueue: unknown[] = [];
+  private pendingEntry: object | null = null;
+  private entryTimer: number | null = null;
   private heartbeatTimer: number | null = null;
   private burstTimers: number[] = [];
   private reconnectTimer: number | null = null;
@@ -285,100 +289,119 @@ export class RoomClient {
     }, delayMs);
   }
 
-  connect(): Promise<boolean> {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      return Promise.resolve(true);
+  get connecting(): boolean {
+    return this.ws?.readyState === WebSocket.CONNECTING;
+  }
+
+  get entering(): boolean {
+    return this.pendingEntry !== null;
+  }
+
+  private setEntry(entry: object | null): void {
+    if (this.pendingEntry === entry) return;
+    if (this.entryTimer !== null) {
+      window.clearTimeout(this.entryTimer);
+      this.entryTimer = null;
     }
+    this.pendingEntry = entry;
+    this.callbacks.onEntryPending?.(this.entering);
+  }
+
+  cancelPendingEntry(): void {
+    if (!this.entering || this.inRoom) return;
+    const sent = this.entryTimer !== null;
+    this.setEntry(null);
+    this.lastJoinCredentials = null;
+    // The server may already have assigned a seat. Close only the socket
+    // that sent the request so a late response cannot open a hidden room.
+    if (sent) {
+      const ws = this.ws;
+      this.resetConnection();
+      ws?.close();
+      this.callbacks.onConnectionChanged(false);
+    }
+  }
+
+  private resetConnection(): void {
+    this.stopHeartbeat();
+    this.ws = null;
+    this.connectPromise = null;
+    this.connected = false;
+    this.wsRttMs = null;
+    this.clockSamples = [];
+  }
+
+  connect(): Promise<boolean> {
+    if (this.ws?.readyState === WebSocket.OPEN) return Promise.resolve(true);
     if (this.connectPromise) return this.connectPromise;
     this.intentionalDisconnect = false;
-
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(this.getWsUrl());
+    } catch {
+      this.callbacks.onConnectionChanged(false);
+      return Promise.resolve(false);
+    }
+    ws.binaryType = 'arraybuffer';
+    this.ws = ws;
     this.connectPromise = new Promise<boolean>((resolve) => {
-      let settled = false;
-      const done = (ok: boolean) => {
-        if (settled) return;
-        settled = true;
-        this.connectPromise = null;
-        resolve(ok);
-      };
-
-      try {
-        const ws = new WebSocket(this.getWsUrl());
-        ws.binaryType = 'arraybuffer';
-        this.ws = ws;
-
-        const timeout = window.setTimeout(() => {
-          if (!settled) {
-            try {
-              ws.close();
-            } catch {
-              // ignore
-            }
-            this.connected = false;
-            this.callbacks.onConnectionChanged(false);
-            done(false);
-          }
-        }, 4000);
-
-        ws.addEventListener('open', () => {
-          window.clearTimeout(timeout);
-          this.connected = true;
-          this.cancelReconnect();
-          this.startHeartbeat();
-          this.callbacks.onConnectionChanged(true);
-          while (this.pendingQueue.length > 0) {
-            this.sendRaw(this.pendingQueue.shift());
-          }
-          done(true);
-        });
-
-        ws.addEventListener('message', (ev) => {
-          if (typeof ev.data === 'string') {
-            this.handleMessage(ev.data);
-          } else if (ev.data instanceof ArrayBuffer) {
-            this.handleBinaryMessage(new Uint8Array(ev.data));
-          }
-        });
-
-        ws.addEventListener('close', () => {
-          window.clearTimeout(timeout);
-          this.stopHeartbeat();
-          const wasInRoom = this.room !== null;
-          if (this.room && this.lastJoinCredentials) {
-            this.lastJoinCredentials = {
-              ...this.lastJoinCredentials,
-              code: this.room.code,
-            };
-          }
-          this.ws = null;
-          this.connected = false;
-          this.wsRttMs = null;
-          this.clockSamples = [];
-          this.room = null;
-          this.p2p.closeAll();
-          this.clearRemoteRacers();
-          this.callbacks.onConnectionChanged(false);
-          if (wasInRoom) {
-            this.callbacks.onLeftRoom();
-          }
-          if (!this.intentionalDisconnect && this.lastJoinCredentials) {
-            this.scheduleReconnect();
-          }
-          done(false);
-        });
-
-        ws.addEventListener('error', () => {
-          window.clearTimeout(timeout);
-          this.connected = false;
-          this.callbacks.onConnectionChanged(false);
-          done(false);
-        });
-      } catch {
-        this.connected = false;
+      // Audio downloads can compete with the first handshake on a mobile
+      // connection. Keep one attempt shared by the room list and Join/Create.
+      const timeout = window.setTimeout(() => {
+        if (this.ws !== ws || this.connected) return;
+        this.resetConnection();
+        ws.close();
         this.callbacks.onConnectionChanged(false);
-        done(false);
-      }
-    });
+        resolve(false);
+      }, ROOM_REQUEST_TIMEOUT_MS);
 
+      ws.addEventListener('open', () => {
+        if (this.ws !== ws) return;
+        window.clearTimeout(timeout);
+        this.connectPromise = null;
+        this.connected = true;
+        this.cancelReconnect();
+        this.startHeartbeat();
+        this.callbacks.onConnectionChanged(true);
+        resolve(true);
+      });
+
+      ws.addEventListener('message', (ev) => {
+        if (this.ws !== ws) return;
+        if (typeof ev.data === 'string') {
+          this.handleMessage(ev.data);
+        } else if (ev.data instanceof ArrayBuffer) {
+          this.handleBinaryMessage(new Uint8Array(ev.data));
+        }
+      });
+
+      // Browsers dispatch close after a failed handshake as well. A late
+      // close from an expired attempt must not tear down a newer connection.
+      ws.addEventListener('close', () => {
+        if (this.ws !== ws) return;
+        window.clearTimeout(timeout);
+        const wasInRoom = this.room !== null;
+        const waitingForRoom = this.entryTimer !== null;
+        if (this.room && this.lastJoinCredentials) {
+          this.lastJoinCredentials = { ...this.lastJoinCredentials, code: this.room.code };
+        }
+        this.resetConnection();
+        this.room = null;
+        this.p2p.closeAll();
+        this.clearRemoteRacers();
+        if (this.entering && !wasInRoom) this.setEntry(null);
+        this.callbacks.onConnectionChanged(false);
+        if (wasInRoom) {
+          this.callbacks.onLeftRoom();
+          this.scheduleReconnect();
+        } else if (waitingForRoom) {
+          this.lastJoinCredentials = null;
+          this.callbacks.onError('Connection lost', 'room_connect_failed');
+        }
+        resolve(false);
+      });
+    });
+    this.callbacks.onConnectionChanged(false);
     return this.connectPromise;
   }
 
@@ -388,17 +411,26 @@ export class RoomClient {
     }
   }
 
-  private async sendEnsureConnected(payload: unknown): Promise<boolean> {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.sendRaw(payload);
-      return true;
+  private async sendEnsureConnected(payload: object, entry = false): Promise<boolean> {
+    if (entry) this.setEntry(payload);
+    const connected = this.ws?.readyState === WebSocket.OPEN || await this.connect();
+    if (!connected) {
+      if (entry && this.pendingEntry === payload) this.setEntry(null);
+      return false;
     }
-    this.pendingQueue.push(payload);
-    const ok = await this.connect();
-    if (!ok) {
-      this.pendingQueue.length = 0;
+    // Closing the lobby during the handshake cancels the queued action.
+    if (entry && this.pendingEntry !== payload) return true;
+    if (entry) {
+      // A stalled network after a successful handshake must not disable
+      // Join/Create indefinitely. The response or cancellation clears this.
+      this.entryTimer = window.setTimeout(() => {
+        if (this.pendingEntry !== payload) return;
+        this.cancelPendingEntry();
+        this.callbacks.onError('Room request timed out', 'room_connect_failed');
+      }, ROOM_REQUEST_TIMEOUT_MS);
     }
-    return ok;
+    this.sendRaw(payload);
+    return true;
   }
 
   requestRoomList(): Promise<boolean> {
@@ -414,6 +446,7 @@ export class RoomClient {
     requireAllStars?: boolean;
     requireAllCheckpoints?: boolean;
   }): Promise<boolean> {
+    if (this.entering) return Promise.resolve(true);
     this.cancelReconnect();
     this.sessionPlayerId = opts.playerId;
     this.intentionalDisconnect = false;
@@ -431,7 +464,7 @@ export class RoomClient {
       type: 'create_room',
       binary: true,
       ...opts,
-    });
+    }, true);
   }
 
   joinRoom(opts: {
@@ -440,6 +473,7 @@ export class RoomClient {
     nickname: string;
     colorHex: string;
   }): Promise<boolean> {
+    if (this.entering) return Promise.resolve(true);
     this.cancelReconnect();
     const cleanCode = opts.code.trim().toUpperCase();
     this.sessionPlayerId = opts.playerId;
@@ -461,10 +495,11 @@ export class RoomClient {
       nickname: opts.nickname,
       colorHex: opts.colorHex,
       binary: true,
-    });
+    }, true);
   }
 
   leaveRoom(): void {
+    this.setEntry(null);
     this.intentionalDisconnect = true;
     this.lastJoinCredentials = null;
     this.cancelReconnect();
@@ -871,6 +906,7 @@ export class RoomClient {
 
       case 'room_state':
         if (msg.room) {
+          this.setEntry(null);
           const snap = this.normalizeRoomSnapshot(msg.room as RoomSnapshot);
           const entering = this.room?.code !== snap.code;
           this.room = snap;
@@ -1049,6 +1085,7 @@ export class RoomClient {
         return;
 
       case 'room_error':
+        this.setEntry(null);
         if (!this.room) {
           this.lastJoinCredentials = null;
           this.cancelReconnect();
