@@ -2,6 +2,7 @@ node_modules
 dist
 server/data
 exports
+promo
 .git
 .DS_Store
 *.log

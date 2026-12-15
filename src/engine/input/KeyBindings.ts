@@ -47,7 +47,7 @@ export const KEY_ACTIONS: KeyActionMeta[] = [
   { id: 'toggleLeaderboard', label: '打开赛道排行榜', group: 'race' },
   { id: 'toggleRooms', label: '打开实时联机房间', group: 'race' },
   { id: 'cycleBgm', label: '切换 BGM 曲目', group: 'race' },
-  { id: 'toggleMusic', label: '开关 MIDI 配乐', group: 'race' },
+  { id: 'toggleMusic', label: '开关背景音乐', group: 'race' },
   { id: 'toggleMute', label: '全局静音切换', group: 'race' },
 ];
 

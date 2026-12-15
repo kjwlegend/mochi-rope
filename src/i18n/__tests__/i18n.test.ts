@@ -164,7 +164,7 @@ describe('i18n 4-language completeness & integrity', () => {
     expect(tDifficulty('中级')).toBe('MEDIUM');
     expect(tDifficulty('高级')).toBe('HARD');
     expect(tDifficulty('地狱')).toBe('HELL');
-    expect(tBgmTitle('flowpiano')).toBe('Ethereal Felt Piano');
+    expect(tBgmTitle('flowpiano')).toBe('Let Go and Fly');
     expect(tBgmVolLabel(0, 'fallback')).toBe('Default 24%');
     expect(tKeyAction('fireRope', 'fallback')).toBe('Fire / Release Rope');
     expect(tHeadbandColor('#e11d48', 'fallback')).toBe('Crimson');

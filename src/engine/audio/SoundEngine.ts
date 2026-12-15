@@ -20,9 +20,9 @@ export const BGM_VOLUME_PRESETS = [
 ] as const;
 
 /**
- * Studio-mixed procedural Web Audio engine (zero external audio files):
+ * Web Audio engine for rendered music and procedural effects:
  * - Master DynamicsCompressor prevents clipping during rapid combos & explosions
- * - Dedicated 8-track bright cute MIDI BgmSequencer (6 full major-key OST tracks, 100% isolated from dry rope SFX!)
+ * - Per-biome stereo loops on a separate music bus
  * - 3 material-specific grappling hook impacts (Dirt / Steel / Fragile Brick)
  * - Live velocity-modulated rushing wind ambience during high-speed swings
  * - Elastic Mochi Jelly bounce/landing foley, grenade fuse ticks, layered boom & bubbly splash
@@ -62,7 +62,7 @@ export class SoundEngine {
       }
       if (
         parsed.bgmMode === 'auto' ||
-        (typeof parsed.bgmMode === 'string' && parsed.bgmMode in BGM_SONGS)
+        (typeof parsed.bgmMode === 'string' && Object.hasOwn(BGM_SONGS, parsed.bgmMode))
       ) {
         this.bgmMode = parsed.bgmMode;
       }
@@ -165,7 +165,7 @@ export class SoundEngine {
   }
 
   /**
-   * Drives the 8-track lookahead MIDI sequencer with biome-aware track selection
+   * Updates biome-aware track selection
    * and adaptive scene mixing (title / play / pause / flow).
    */
   updateBgm(biome: BiomeId, scene: BgmSceneState): void {
@@ -229,8 +229,8 @@ export class SoundEngine {
         data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.25) * 1.4));
       }
 
-      // Attach isolated 8-track MIDI BGM bus (zero effect on dry rope SFX!)
-      this.bgm.attach(this.ctx, this.masterGain, this.noiseBuffer);
+      // The music bus and generated SFX meet only at the master gain.
+      this.bgm.attach(this.ctx, this.masterGain);
       this.bgm.setEnabled(this.musicEnabled);
       this.bgm.setMuted(this.muted);
       this.bgm.setVolume(BGM_VOLUME_PRESETS[this.bgmVolIdx].value);

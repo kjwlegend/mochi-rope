@@ -25,6 +25,8 @@ async function startTestServer(opts: {
   const distDir = path.join(root, 'dist');
   if (opts.withFakeDist) {
     fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(distDir, 'music'), { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'music', 'neon.mp3'), Buffer.from('ID3testmusic'));
     fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html><body>MOCHI</body></html>');
     fs.writeFileSync(
       path.join(distDir, 'manifest.webmanifest'),
@@ -76,6 +78,21 @@ function rawGet(
 }
 
 describe('Production Server Hardening (MIME, Compression, Anti-Cheat, Rate Limit)', () => {
+  it('reports the exact MP3 size and type for HEAD and serves the original encoded bytes on GET', async () => {
+    const { baseUrl } = await startTestServer({ withFakeDist: true });
+    const url = baseUrl + '/music/neon.mp3?v=rush2';
+    for (const method of ['HEAD', 'GET']) {
+      const res = await fetch(url, { method, headers: { 'Accept-Encoding': 'br, gzip' } });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-length')).toBe('12');
+      expect(res.headers.get('content-type')).toBe('audio/mpeg');
+      expect(res.headers.get('content-encoding')).toBeNull();
+      expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(await res.text()).toBe(method === 'HEAD' ? '' : 'ID3testmusic');
+    }
+    expect((await fetch(baseUrl + '/music/not-present.mp3', { method: 'HEAD' })).status).toBe(404);
+  });
+
   it('serves .webmanifest MIME, immutable asset cache headers, and Brotli/Gzip compression', async () => {
     const { baseUrl } = await startTestServer({ withFakeDist: true });
 

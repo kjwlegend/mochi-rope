@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0d19" />
+    <meta
+      name="description"
+      content="弹板起跳，撞墙折返，三井连摘三星。看团子飞索的三支高难度短片，盲听十首地图原声，下载原片与音乐。"
+    />
+    <link rel="canonical" href="https://mochi.kjwlabs.com/promo/" />
+    <meta property="og:title" content="团子飞索 · 短片与游戏原声" />
+    <meta
+      property="og:description"
+      content="借墙起飞、三井三星、此路不通？三支竞速短片，十首场景原声。"
+    />
+    <meta property="og:image" content="https://mochi.kjwlabs.com/promo/masters/01-wallride.jpg" />
+    <meta property="og:url" content="https://mochi.kjwlabs.com/promo/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="art/mochi.png" />
+    <title>团子飞索 · 短片与游戏原声</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="art/library.js"></script>
+    <script defer src="art/gameplay.js"></script>
+    <script defer src="play.js"></script>
+  </head>
+  <body>
+    <svg aria-hidden="true" focusable="false" width="0" height="0" style="position: absolute">
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M6 3.7a1.5 1.5 0 0 1 2.3-1.25l13 8.3a1.5 1.5 0 0 1 0 2.5l-13 8.3A1.5 1.5 0 0 1 6 20.3Z"
+        />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24">
+        <path d="M5 3h5v18H5zm9 0h5v18h-5z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-skip" viewBox="0 0 24 24">
+        <path d="M4 4v16l12-8zM17 4h3v16h-3z" fill="currentColor" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4" /></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7" /></symbol>
+      <symbol id="i-loop" viewBox="0 0 24 24">
+        <path d="m16 2 3 3-3 3M19 5H8a6 6 0 0 0-6 6v2m6 9-3-3 3-3m-3 3h11a6 6 0 0 0 6-6v-2" />
+      </symbol>
+      <symbol id="i-listen" viewBox="0 0 24 24">
+        <path d="M3 15v-4a9 9 0 0 1 18 0v4M3 12h4v8H5q-2 0-2-2zm18 0h-4v8h2q2 0 2-2z" />
+      </symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M9 4 6 9m10-5-3 5" /></symbol>
+    </svg>
+    <header class="wrap mast">
+      <a class="brand" href="#films" aria-label="团子飞索，回到短片">
+        <img width="66" height="55" src="art/mochi.png" alt="" />
+        <span>团子飞索<small>MOCHI ROPE</small></span>
+      </a>
+      <nav aria-label="放映与试听">
+        <a id="films-tab" href="#films" aria-current="page"
+          ><svg><use href="#i-film" /></svg>宣传短片</a
+        >
+        <a id="music-tab" href="#music"
+          ><svg><use href="#i-listen" /></svg>游戏原声</a
+        >
+      </nav>
+      <a class="play-game" href="https://mochi.kjwlabs.com/"
+        >立即开玩<svg><use href="#i-external" /></svg
+      ></a>
+    </header>
+
+    <main class="wrap">
+      <section id="cinema" aria-label="宣传短片">
+        <div class="theater">
+          <div class="media">
+            <div id="screen">
+              <video id="movie" playsinline preload="none" aria-label="借墙起飞"></video>
+              <button id="start" aria-label="播放短片">
+                <span
+                  ><svg><use href="#i-play" /></svg><b id="play-label">立即播放</b></span
+                >
+              </button>
+            </div>
+            <div class="below">
+              <div id="film-meta">
+                <div class="heading">
+                  <span id="film-idx" class="number">01</span>
+                  <h1 id="film-title">借墙起飞</h1>
+                </div>
+                <div class="actions">
+                  <a id="poster-link" download>封面</a>
+                  <a id="film-link" download
+                    ><svg><use href="#i-download" /></svg>MP4</a
+                  >
+                </div>
+              </div>
+              <p id="film-plot"></p>
+              <div id="beats" aria-label="点击跳至关键动作"></div>
+            </div>
+          </div>
+          <aside class="lineup" aria-label="短片列表">
+            <div class="row-head">
+              <h2><i aria-hidden="true"></i>三支短片</h2>
+              <label class="auto"
+                >连续播放<input id="autonext" type="checkbox" checked /><span></span
+              ></label>
+            </div>
+            <div id="films-list"></div>
+            <button id="try-blind">
+              <img src="art/art-reel.jpg" alt="" width="74" height="74" />
+              <span><strong>50 秒盲听</strong><small>十首原声，每首五秒</small></span>
+              <svg><use href="#i-play" /></svg>
+            </button>
+          </aside>
+        </div>
+        <footer>
+          <span>1080p · 60 帧。游戏内按键回放，经过变速剪辑。路线图和特效为后期制作。</span>
+          <a
+            class="bundle"
+            href="https://mochi.kjwlabs.com/promo/downloads/Mochi-Rope-Rush-Films.zip"
+            download
+            ><svg><use href="#i-download" /></svg>三支原片与封面 · 97 MB</a
+          >
+        </footer>
+      </section>
+
+      <section id="studio" hidden aria-label="游戏原声">
+        <div class="music-grid">
+          <div class="deck">
+            <div class="deck-inner">
+              <div class="album">
+                <img width="184" height="184" id="sleeve" src="art/art-reel.jpg" alt="" />
+                <div class="now">
+                  <div class="eyebrow" id="album-kicker">BLIND TEST</div>
+                  <h1 id="album-title">50 秒盲听</h1>
+                  <p id="about">打乱顺序，每首放五秒。<br />点数字可以跳听。</p>
+                </div>
+              </div>
+              <div id="scrub">
+                <div id="wave-bg"></div>
+                <div id="wave-on"></div>
+                <input
+                  type="range"
+                  id="seek"
+                  aria-label="音频播放进度"
+                  min="0"
+                  max="50"
+                  value="0"
+                  step=".01"
+                />
+              </div>
+              <div class="times"><output id="position">0:00</output><span id="elapsed">0:50</span></div>
+              <audio id="song" preload="none" src="blind-50s.mp3"></audio>
+              <div class="controls">
+                <button id="loop" aria-pressed="false" aria-label="单曲循环" title="单曲循环">
+                  <svg><use href="#i-loop" /></svg>
+                </button>
+                <button id="previous" aria-label="上一段">
+                  <svg><use href="#i-skip" /></svg>
+                </button>
+                <button id="toggle-audio" aria-label="播放">
+                  <svg><use href="#i-play" /></svg>
+                </button>
+                <button id="next" aria-label="下一段">
+                  <svg><use href="#i-skip" /></svg>
+                </button>
+                <a id="save" download aria-label="下载音频" title="下载音频"
+                  ><svg><use href="#i-download" /></svg
+                ></a>
+              </div>
+              <div id="mystery">
+                <div id="slots" aria-label="十段盲听"></div>
+                <div class="solution">
+                  <button id="reveal" aria-pressed="false">揭晓曲名</button>
+                  <div id="which" aria-live="polite"></div>
+                  <button id="open-track">
+                    听整首<svg><use href="#i-arrow" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="versions" id="versions" hidden>
+                <button id="compare">听实机混音</button>
+                <button id="back-blind">
+                  <svg><use href="#i-listen" /></svg>回到盲听
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="trackbox">
+            <div class="row-head full">
+              <h2><i aria-hidden="true"></i>完整原声</h2>
+              <span class="count">10 首 &nbsp; / &nbsp; 12 分 31 秒</span>
+              <button id="listen-live">
+                <svg><use href="#i-play" /></svg>实机连听
+              </button>
+            </div>
+            <div id="tracks"></div>
+          </div>
+        </div>
+        <footer>
+          <span
+            >器乐素材由 ACE-Step 1.5 本地生成，逐曲选段、剪辑、混音。无损单曲为 48 kHz / 24 bit
+            WAV。</span
+          >
+          <a class="bundle" href="gameplay-50s.mp3" download="团子飞索-实机混音.mp3"
+            ><svg><use href="#i-download" /></svg>实机混音 · 50 秒</a
+          >
+          <a
+            class="bundle"
+            href="https://mochi.kjwlabs.com/promo/downloads/Mochi-Rope-Rush-OST.zip"
+            download
+            ><svg><use href="#i-download" /></svg>原声专辑 · 320 kbps MP3</a
+          >
+        </footer>
+      </section>
+      <p id="error" role="alert" hidden></p>
+      <noscript
+        >请启用 JavaScript 播放，或直接观看 <a href="masters/01-wallride.mp4">《借墙起飞》</a>、<a
+          href="masters/02-three-stars.mp4"
+          >《三井三星》</a
+        >、<a href="masters/03-rebound.mp4">《此路不通？》</a>。</noscript
+      >
+    </main>
+  </body>
+</html>

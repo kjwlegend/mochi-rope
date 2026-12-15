@@ -27,6 +27,7 @@ export const MIME_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -126,8 +127,9 @@ function tryServeStatic(
   if (!fs.existsSync(distDir)) return false;
   const clean = reqPath === '/' ? '/index.html' : reqPath;
   const resolved = path.resolve(distDir, `.${clean}`);
-  if (!resolved.startsWith(distDir)) return false;
-  if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) return false;
+  if (!resolved.startsWith(distDir + path.sep)) return false;
+  const stat = fs.statSync(resolved, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return false;
 
   const ext = path.extname(resolved).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
@@ -141,24 +143,23 @@ function tryServeStatic(
     'X-Content-Type-Options': 'nosniff',
   };
 
-  if (canCompress) {
-    headers['Vary'] = 'Accept-Encoding';
-    if (acceptEncoding.includes('br')) {
-      headers['Content-Encoding'] = 'br';
-      res.writeHead(200, headers);
-      fs.createReadStream(resolved).pipe(zlib.createBrotliCompress()).pipe(res);
-      return true;
-    }
-    if (acceptEncoding.includes('gzip')) {
-      headers['Content-Encoding'] = 'gzip';
-      res.writeHead(200, headers);
-      fs.createReadStream(resolved).pipe(zlib.createGzip()).pipe(res);
-      return true;
-    }
-  }
+  if (canCompress) headers['Vary'] = 'Accept-Encoding';
+  const encoding = canCompress && ['br', 'gzip'].find((value) => acceptEncoding.includes(value));
+  if (encoding) headers['Content-Encoding'] = encoding;
+  else headers['Content-Length'] = String(stat.size);
 
   res.writeHead(200, headers);
-  fs.createReadStream(resolved).pipe(res);
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  // When a player switches maps mid-download, stop reading the previous score.
+  const file = fs.createReadStream(resolved);
+  file.on('error', () => res.destroy());
+  res.on('close', () => file.destroy());
+  if (encoding === 'br') file.pipe(zlib.createBrotliCompress()).pipe(res);
+  else if (encoding === 'gzip') file.pipe(zlib.createGzip()).pipe(res);
+  else file.pipe(res);
   return true;
 }
 
@@ -299,7 +300,7 @@ export function createMochiServer(options: MochiServerOptions = {}): MochiServer
       }
 
       // Production static SPA + compressed assets (when running `npm run start`)
-      if (req.method === 'GET' && tryServeStatic(req, pathname, distDir, res)) {
+      if ((req.method === 'GET' || req.method === 'HEAD') && tryServeStatic(req, pathname, distDir, res)) {
         return;
       }
 
