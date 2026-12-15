@@ -2159,7 +2159,7 @@ body,
 }
 
 @keyframes rankStampIn {
-  0% { opacity: 0; transform: scale(1.75) rotate(-10deg); }
+  0% { opacity: 0; transform: scale(var(--stamp-scale, 1.75)) rotate(-10deg); }
   65% { opacity: 1; transform: scale(0.94) rotate(2deg); }
   100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
@@ -2221,6 +2221,11 @@ body,
 
 .results-rank-slot.animate-in {
   animation: rankStampIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (max-width: 680px), (max-height: 435px) {
+  /* Keep the incoming crest inside its column during the stamp, too. */
+  .results-rank-slot { --stamp-scale: 1.08; }
 }
 
 .results-star-icons .svg-star {
@@ -7049,6 +7054,11 @@ button.mochi-seat.is-nudgeable:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .results-rank-slot.animate-in,
+  .results-sunburst,
+  .results-star-icons .svg-star,
+  .setup-card,
+  .setup-backdrop,
   .setup-mochi-body-group,
   .setup-mochi-shadow,
   .setup-mochi-tails,
