@@ -130,6 +130,7 @@ class MochiRopeApp {
   private pngImportModal: PngImportModal;
   private profileSetupModal: ProfileSetupModal;
   private pendingInviteCode: string | null = null;
+  private roomPressUntilMs = 0;
   private input: KeyboardInput;
   private touchControls: TouchControls;
   private isTouchDevice = detectTouchDevice();
@@ -2316,6 +2317,13 @@ class MochiRopeApp {
     const unlock = () => this.sound.unlock();
     window.addEventListener('keydown', unlock, { once: true });
     window.addEventListener('pointerdown', unlock, { once: true });
+    // Audio unlocks on pointerdown, but the room opens on click. Give that
+    // click a head start over the first MP3, even on a slow touch device.
+    for (const button of [this.btnTitleRooms, this.btnRooms, this.btnPauseRooms]) {
+      button.addEventListener('pointerdown', () => {
+        this.roomPressUntilMs = performance.now() + 1000;
+      });
+    }
 
     this.canvas.addEventListener(
       'wheel',
@@ -3093,7 +3101,12 @@ class MochiRopeApp {
           : heroSpeed >= 450 && this.timerRunning && !this.finished
             ? 'flow'
             : 'play';
-    this.sound.updateBgm(this.course.biome, bgmScene);
+    const deferMusicLoad = !this.roomClient.inRoom && (
+      this.pendingInviteCode !== null || this.roomClient.connecting || this.roomClient.entering ||
+      (this.roomModal.visible && this.roomClient.connected && this.roomClient.wsRttMs === null) ||
+      this.roomPressUntilMs > performance.now()
+    );
+    this.sound.updateBgm(this.course.biome, bgmScene, deferMusicLoad);
 
     const blocked =
       this.bootLoading ||

@@ -168,12 +168,13 @@ export class SoundEngine {
    * Updates biome-aware track selection
    * and adaptive scene mixing (title / play / pause / flow).
    */
-  updateBgm(biome: BiomeId, scene: BgmSceneState): void {
+  updateBgm(biome: BiomeId, scene: BgmSceneState, deferLoad = false): void {
     this.lastBiome = biome;
     const trackId = this.getActiveTrackId(biome);
     this.bgm.setSong(trackId);
     this.bgm.setScene(scene);
-    this.bgm.tick();
+    // Existing playback and scene transitions continue during room entry.
+    if (!deferLoad) this.bgm.tick();
   }
 
   duckBgm(durationSec = 1.65): void {

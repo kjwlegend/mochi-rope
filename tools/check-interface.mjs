@@ -33,7 +33,17 @@ async function screen(browser, width, height, touch, code) {
     new URL(route.request().url()).origin === base ? route.continue() : route.abort()
   );
   // Exercise the server relay without contacting a public ICE server.
-  await page.addInitScript(() => { window.RTCPeerConnection = undefined; });
+  await page.addInitScript(() => {
+    window.RTCPeerConnection = undefined;
+    const fetch = window.fetch.bind(window);
+    window.musicAtEntry = [];
+    window.fetch = (url, options) => {
+      if (String(url).includes('/music/')) {
+        window.musicAtEntry.push(Boolean(document.querySelector('#room-active-view:not(.hidden)')));
+      }
+      return fetch(url, options);
+    };
+  });
   await page.goto(base + (code ? '/?room=' + code : '/'));
   await page.locator('#boot-loader.hidden').waitFor({ state: 'attached' });
   await page.locator('#setup-nick-input').waitFor();
@@ -84,6 +94,10 @@ async function keyboard(browser) {
 
 async function room(browser) {
   const host = await screen(browser, 568, 320, true);
+  // Return as a known player. The first tap both unlocks audio and opens
+  // multiplayer, which used to start a large download before connecting.
+  await host.reload();
+  await host.locator('#boot-loader.hidden').waitFor({ state: 'attached' });
   await fits(host, '#btn-title-rooms', '#btn-title-sandbox', '#btn-title-profile');
   await host.locator('#btn-title-rooms').tap();
   await fits(host, '#btn-room-create', '#btn-room-join');
@@ -94,6 +108,10 @@ async function room(browser) {
   const guest = await screen(browser, 320, 480, true, code);
   await guest.locator('#room-active-view:not(.hidden)').waitFor();
   assert.equal(await guest.locator('#room-active-code').innerText(), code);
+  for (const p of [host, guest]) {
+    await p.waitForFunction(() => window.musicAtEntry.length > 0);
+    assert.deepEqual(await p.evaluate(() => window.musicAtEntry), [true]);
+  }
   await host.locator('#room-ready-summary').filter({ hasText: '1/2' }).waitFor();
   assert(await host.locator('#btn-room-primary').isDisabled());
   assert.equal(await guest.locator('#room-course-pills button').count(), 0);
@@ -135,7 +153,7 @@ try {
       await keyboard(browser);
       await room(browser);
       assert.deepEqual(errors, []);
-      console.log(name, 'passed keyboard selection, touch onboarding, invite, rules, ready, rotation and start');
+      console.log(name, 'passed keyboard selection, touch onboarding, invite, music loading order, rules, ready, rotation and start');
     } finally {
       await browser.close();
     }
