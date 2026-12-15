@@ -35,6 +35,10 @@ class TestSocket extends EventTarget {
 const profile = { playerId: 'guest', nickname: '云团', colorHex: '#FF8800' };
 const create = { ...profile, courseId: 'course-01' };
 const room = { code: 'M222', players: [], phase: 'lobby' };
+const seatState = (ready: boolean) => ({
+  type: 'room_state',
+  room: { ...room, hostPlayerId: 'host', players: [{ playerId: profile.playerId, ready }] },
+});
 
 function setup() {
   const callbacks = {
@@ -125,6 +129,49 @@ describe('multiplayer entry on slow connections', () => {
     expect(callbacks.onRoomState).not.toHaveBeenCalled();
     expect(callbacks.onError).not.toHaveBeenCalled();
     expect(TestSocket.instances).toHaveLength(1);
+  });
+
+  it('waits for our own ready change, not another seat update, before allowing an undo', async () => {
+    const { client, callbacks } = setup();
+    const request = client.joinRoom({ ...profile, code: room.code });
+    const [ws] = TestSocket.instances;
+    ws.open();
+    await request;
+    ws.receive(seatState(false));
+    client.setReady(true);
+    ws.receive(seatState(false));
+    expect(client.readyPending).toBe(true);
+    client.setReady(true);
+    client.setReady(false);
+    ws.receive(seatState(true));
+    expect(client.readyPending).toBe(false);
+    client.setReady(false);
+    ws.receive(seatState(false));
+    expect(client.readyPending).toBe(false);
+    expect(ws.sent.filter(m => m.type === 'set_ready')).toEqual([
+      { type: 'set_ready', ready: true }, { type: 'set_ready', ready: false },
+    ]);
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(callbacks.onError).not.toHaveBeenCalled();
+  });
+
+  it('allows a retry on an unanswered ready request and discards pending state on leave', async () => {
+    const { client, callbacks } = setup();
+    const request = client.joinRoom({ ...profile, code: room.code });
+    const [ws] = TestSocket.instances;
+    ws.open();
+    await request;
+    ws.receive(seatState(false));
+    client.setReady(true);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(client.readyPending).toBe(false);
+    expect(callbacks.onError).toHaveBeenCalledWith(expect.any(String), 'room_ready_timeout');
+    client.setReady(true);
+    expect(client.readyPending).toBe(true);
+    client.leaveRoom();
+    expect(client.readyPending).toBe(false);
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(callbacks.onError).toHaveBeenCalledTimes(1);
   });
 
   it.each(['stalled', 'disconnected'])('unlocks entry after a %s room response', async (failure) => {

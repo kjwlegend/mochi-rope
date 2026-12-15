@@ -108,6 +108,7 @@ export interface RoomNetworkStats {
 export interface RoomClientCallbacks {
   onConnectionChanged: (connected: boolean) => void;
   onEntryPending?: (pending: boolean) => void;
+  onReadyPendingChange?: () => void;
   onRoomList: (rooms: PublicRoomSummary[]) => void;
   onRoomState: (room: RoomSnapshot, entering: boolean) => void;
   onLeftRoom: () => void;
@@ -155,6 +156,7 @@ export class RoomClient {
   private connectPromise: Promise<boolean> | null = null;
   private pendingEntry: object | null = null;
   private entryTimer: number | null = null;
+  private pendingReady: { value: boolean; timer: number } | null = null;
   private heartbeatTimer: number | null = null;
   private burstTimers: number[] = [];
   private reconnectTimer: number | null = null;
@@ -324,6 +326,7 @@ export class RoomClient {
 
   private resetConnection(): void {
     this.stopHeartbeat();
+    this.clearPendingReady();
     this.ws = null;
     this.connectPromise = null;
     this.connected = false;
@@ -500,6 +503,7 @@ export class RoomClient {
 
   leaveRoom(): void {
     this.setEntry(null);
+    this.clearPendingReady();
     this.intentionalDisconnect = true;
     this.lastJoinCredentials = null;
     this.cancelReconnect();
@@ -515,8 +519,31 @@ export class RoomClient {
     this.callbacks.onLeftRoom();
   }
 
+  get readyPending(): boolean {
+    return this.pendingReady !== null;
+  }
+
+  private clearPendingReady(): void {
+    if (!this.pendingReady) return;
+    window.clearTimeout(this.pendingReady.timer);
+    this.pendingReady = null;
+  }
+
   setReady(ready: boolean): void {
+    if (!this.connected || !this.room || this.isHost || this.readyPending) return;
+    if (this.room.phase !== 'lobby' && this.room.phase !== 'finished') return;
+    const me = this.room.players.find(p => p.playerId === this.sessionPlayerId);
+    if (!me || me.ready === ready) return;
+    // The host can see our change before its echo reaches this device.
+    // Don't infer a second toggle from an outdated view of our own seat.
+    const timer = window.setTimeout(() => {
+      this.clearPendingReady();
+      this.callbacks.onReadyPendingChange?.();
+      this.callbacks.onError('Ready state not confirmed', 'room_ready_timeout');
+    }, ROOM_REQUEST_TIMEOUT_MS);
+    this.pendingReady = { value: ready, timer };
     this.sendRaw({ type: 'set_ready', ready });
+    this.callbacks.onReadyPendingChange?.();
   }
 
   updateSettings(
@@ -541,6 +568,14 @@ export class RoomClient {
   }
 
   private normalizeRoomSnapshot(raw: RoomSnapshot): RoomSnapshot {
+    if (this.pendingReady) {
+      // A broadcast about another player may still contain our old ready flag.
+      const me = raw.players.find(p => p.playerId === this.sessionPlayerId);
+      if (raw.code !== this.room?.code || !me || me.isHost || me.ready === this.pendingReady.value ||
+          raw.phase === 'countdown' || raw.phase === 'racing') {
+        this.clearPendingReady();
+      }
+    }
     const hasServerStars = typeof raw.requireAllStars === 'boolean';
     const hasServerCp = typeof raw.requireAllCheckpoints === 'boolean';
     const requireAllStars = hasServerStars
@@ -891,6 +926,7 @@ export class RoomClient {
         return;
 
       case 'left_room':
+        this.clearPendingReady();
         this.room = null;
         this.p2p.closeAll();
         this.slotToPlayerId.clear();

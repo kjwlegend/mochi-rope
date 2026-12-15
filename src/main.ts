@@ -368,6 +368,10 @@ class MochiRopeApp {
         this.syncRoomHud();
       },
       onEntryPending: (pending) => this.roomModal.setEntryPending(pending),
+      onReadyPendingChange: () => {
+        this.roomModal.syncRoomState();
+        this.renderRoomLadder();
+      },
       onRoomList: (rooms) => this.roomModal.setPublicRooms(rooms),
       onRoomState: (room, entering) => this.handleRoomStateUpdate(room, entering),
       onLeftRoom: () => this.handleLeftRoom(),
@@ -425,6 +429,7 @@ class MochiRopeApp {
         if (code === 'room_full') msg = t('roomFull');
         if (code === 'room_not_found') msg = t('roomNotFound');
         if (code === 'room_connect_failed') msg = t('toastRoomConnectFail');
+        if (code === 'room_ready_timeout') msg = t('roomReadyTimeout');
         this.roomModal.showError(msg);
       },
     });
@@ -1343,8 +1348,10 @@ class MochiRopeApp {
       } else {
         const me = room.players.find((p) => p.playerId === this.roomClient.sessionPlayerId);
         const isReady = Boolean(me?.ready);
+        const syncing = this.roomClient.readyPending;
+        const readyText = syncing ? t('roomReadySyncing') : isReady ? t('roomBtnGuestUnready') : t('roomBtnGuestReady');
         actionsHtml = `<div class="hud-ladder-actions">
-            <button type="button" data-ladder-action="toggle-ready" class="hud-ladder-btn ${isReady ? 'is-ready' : 'primary'}${amINudged && !isReady ? ' is-nudged-pulse' : ''}">${renderUiIcon(isReady ? 'pause' : 'check', 10)} <span>${isReady ? t('roomBtnGuestUnready') : t('roomBtnGuestReady')}</span></button>
+            <button type="button" data-ladder-action="toggle-ready" ${syncing ? 'disabled aria-busy="true"' : ''} class="hud-ladder-btn ${isReady ? 'is-ready' : 'primary'}${amINudged && !isReady ? ' is-nudged-pulse' : ''}">${renderUiIcon(isReady ? 'pause' : 'check', 10)} <span>${readyText}</span></button>
             <button type="button" data-ladder-action="nudge-start" class="hud-ladder-btn is-nudge-start" title="${t('roomNudgeUrgeHostTip')}">${renderUiIcon('play', 10)} <span>${t('roomNudgeStartShort')}</span></button>
           </div>`;
       }

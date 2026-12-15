@@ -973,6 +973,8 @@ export class RoomModal {
 
     // Footer action buttons
     const amINudged = this.nudgedTargets.has(this.client.sessionPlayerId);
+    const syncing = this.client.readyPending;
+    this.elActionPrimary.setAttribute('aria-busy', String(syncing));
     if (isHost) {
       this.elActionNudgeStart.classList.add('hidden');
       const waitingReady = !allReady && room.phase !== 'racing';
@@ -990,9 +992,9 @@ export class RoomModal {
       const me = room.players.find((p) => p.playerId === this.client.sessionPlayerId);
       const isReady = Boolean(me?.ready);
       const canToggleReady = room.phase === 'lobby' || room.phase === 'finished';
-      this.elActionPrimary.disabled = !canToggleReady;
+      this.elActionPrimary.disabled = !canToggleReady || syncing;
       this.elActionPrimary.className = `${isReady ? 'steam-btn-ghost' : 'steam-btn-emerald'} room-cta-btn${amINudged && !isReady ? ' is-nudged-pulse' : ''}`;
-      const label = !canToggleReady
+      const label = syncing ? t('roomReadySyncing') : !canToggleReady
         ? t('roomBtnWaitHost')
         : isReady
           ? t('roomBtnGuestUnready')
@@ -1000,7 +1002,7 @@ export class RoomModal {
       this.elActionPrimary.innerHTML = `${renderUiIcon(isReady ? 'pause' : 'check', 13)} <span>${this.escapeHtml(label)}</span>`;
 
       // Non-host guests get a crisp dedicated "快发车！" button in lobby/finished!
-      this.elActionNudgeStart.classList.toggle('hidden', !canNudgeInPhase || !allReady);
+      this.elActionNudgeStart.classList.toggle('hidden', !canNudgeInPhase || !allReady || syncing);
       this.elActionNudgeStart.innerHTML = `${renderUiIcon('play', 12)} <span>${this.escapeHtml(t('roomNudgeStartShort'))}</span>`;
       this.elActionNudgeStart.title = t('roomNudgeUrgeHostTip');
     }
