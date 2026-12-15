@@ -324,6 +324,28 @@ h1 {
   color: #c5c9de;
   margin: 10px 0 14px;
 }
+.cues,
+#quality {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#quality {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: auto;
+}
+#resolution {
+  padding: 6px 5px;
+  font: inherit;
+  color: var(--pearl);
+  background: #14192b;
+  border: 1px solid #373c56;
+  border-radius: 7px;
+  cursor: pointer;
+}
 #beats {
   display: flex;
   gap: 8px;

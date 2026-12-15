@@ -62,7 +62,7 @@ def web(directory, out):
     if out.exists() and any(out.iterdir()):
         raise ValueError("Choose an empty destination to avoid mixing releases")
     out.mkdir(parents=True, exist_ok=True)
-    for folder in ("masters", "art", "gameplay", "soundtrack", "audio", "downloads", "stream"):
+    for folder in ("masters", "art", "gameplay", "soundtrack", "audio", "downloads", "stream", "lite"):
         (out / folder).mkdir()
     for name in TEMPLATE:
         shutil.copyfile(HERE / name, out / name)
@@ -86,6 +86,14 @@ def web(directory, out):
             "-maxrate", "4900k", "-bufsize", "4500k", "-g", "60", "-keyint_min", "30",
             "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
             "-c:a", "copy", "-movflags", "+faststart+write_colr",
+        ])
+        ffmpeg(out / f"masters/{stem}.mp4", out / f"lite/{stem}.mp4", [
+            "-map", "0:v", "-map", "0:a", "-map_metadata", "-1", "-vf",
+            "scale='if(gt(iw,ih),960,540)':'if(gt(iw,ih),540,960)':flags=lanczos,format=yuv420p",
+            "-c:v", "libx264", "-threads", "5", "-preset", "slow", "-crf", "22",
+            "-maxrate", "1250k", "-bufsize", "1200k", "-g", "60", "-keyint_min", "30",
+            "-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart+write_colr",
         ])
         ffmpeg(out / f"masters/{stem}.jpg", out / f"art/{stem}.jpg",
                ["-vf", "scale='min(1280,iw)':-2:flags=lanczos", "-q:v", "3", "-frames:v", "1"])

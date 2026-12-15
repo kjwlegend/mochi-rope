@@ -4,6 +4,8 @@
 
 游戏由项目根目录的 Dockerfile 构建。它仅使用 public/music 中带循环保护段的 MP3。放映厅是独立静态站点，使用完整 MP3 在线试听，WAV 供单曲下载。视频和音频均等到点击播放才开始传输。直接解压离线包即可打开 index.html，播放器会自动使用内含的 MP4 与 WAV。
 
+在线播放默认选用 1080p / 60 fps。浏览器启用了省流量模式、报告慢速网络，或高清播放持续停滞时，自动档会选用 540p / 60 fps。手动指定画质后保持该档位。MP4 下载始终是原版高清成片。
+
 ## 从公开发行包重建
 
 使用 Python 3.10 以上与带 libx264 的 FFmpeg。将[发行页](https://github.com/kjwlegend/mochi-rope/releases/tag/rush-2026.12.15)上的 Player、Films、OST 三个 ZIP 放进 exports，保留原文件名。在项目根目录执行以下命令，目标目录需要为空。

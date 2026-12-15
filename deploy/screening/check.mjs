@@ -8,7 +8,7 @@ const driver = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
 const input = process.argv[2] || 'https://mochi.kjwlabs.com/promo/';
 const web = /^https?:/.test(input);
 const src = web ? new URL(input) : pathToFileURL(path.resolve(input));
-const trackSrc = (id) => web ? 'audio/' + id + '.mp3' : 'soundtrack/' + id + '.wav';
+const trackSrc = (id) => (web ? 'audio/' + id + '.mp3' : 'soundtrack/' + id + '.wav');
 const engines = process.argv.length > 3 ? process.argv.slice(3) : ['chromium', 'webkit', 'firefox'];
 const out = process.env.SCREENSHOTS;
 if (out) await mkdir(out, { recursive: true });
@@ -30,7 +30,8 @@ async function run(name) {
   const problems = [];
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('request', (req) => {
-    if (/^https?:/.test(req.url()) && (!web || new URL(req.url()).origin !== src.origin)) problems.push(req.url());
+    if (/^https?:/.test(req.url()) && (!web || new URL(req.url()).origin !== src.origin))
+      problems.push(req.url());
   });
   page.setDefaultTimeout(web ? 25000 : 9000);
   const q = (s) => page.locator(s);
@@ -171,7 +172,10 @@ async function run(name) {
     for (const [i, tune] of tunes.entries()) {
       await q('.choose').nth(i).click();
       await playing('song', trackSrc(tune.id), 0.05);
-      assert(Math.abs((await q('#song').evaluate((el) => el.duration)) - tune.seconds) < (web ? 0.08 : 0.01), tune.id);
+      assert(
+        Math.abs((await q('#song').evaluate((el) => el.duration)) - tune.seconds) < (web ? 0.08 : 0.01),
+        tune.id,
+      );
       assert.equal(await title(), tune.title);
       await verifyLinks();
     }

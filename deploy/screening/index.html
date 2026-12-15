@@ -95,7 +95,17 @@
                 </div>
               </div>
               <p id="film-plot"></p>
-              <div id="beats" aria-label="点击跳至关键动作"></div>
+              <div class="cues">
+                <div id="beats" aria-label="点击跳至关键动作"></div>
+                <label id="quality" hidden
+                  >画质
+                  <select id="resolution" aria-label="画质">
+                    <option value="auto">自动</option>
+                    <option value="hd">高清 1080p</option>
+                    <option value="lite">流畅 540p</option>
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
           <aside class="lineup" aria-label="短片列表">

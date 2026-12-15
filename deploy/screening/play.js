@@ -75,6 +75,61 @@
     frame = 0,
     live = false;
   const deferred = new Map();
+  let slow = Boolean(
+    navigator.connection?.saveData || /^(2g|slow-2g|3g)$/.test(navigator.connection?.effectiveType),
+  );
+  const quality = $('resolution');
+  $('quality').hidden = !web;
+  function stream(key) {
+    if (!web) return 'masters/' + key + '.mp4';
+    const lite = quality.value === 'lite' || (quality.value === 'auto' && slow);
+    quality.options[0].text = lite ? '自动 · 流畅' : '自动 · 高清';
+    return (lite ? 'lite/' : 'stream/') + key + '.mp4';
+  }
+  function switchStream() {
+    const next = stream(films[film].key);
+    if (next === video.getAttribute('src')) return;
+    const at = video.ended ? 0 : (deferred.get(video) ?? video.currentTime);
+    const resume = !music && !video.paused;
+    video.pause();
+    video.src = next;
+    deferred.delete(video);
+    if (at > 0) seek(video, at);
+    if (resume) play(video);
+    else {
+      video.controls = false;
+      $('start').hidden = false;
+      $('play-label').textContent = at ? '继续播放' : '立即播放';
+    }
+  }
+  quality.onchange = switchStream;
+  // Detect lack of playback progress, including Safari staying at time 0
+  // after a "playing" event. Never restart a paused or background video.
+  let watchdog;
+  function watch() {
+    clearTimeout(watchdog);
+    if (
+      !web ||
+      music ||
+      video.paused ||
+      video.ended ||
+      document.hidden ||
+      quality.value !== 'auto' ||
+      slow
+    )
+      return;
+    const time = video.currentTime;
+    watchdog = setTimeout(() => {
+      if (music || video.paused || video.ended || document.hidden || quality.value !== 'auto' || slow)
+        return;
+      if (video.currentTime !== time) return watch();
+      slow = true;
+      switchStream();
+    }, 4200);
+  }
+  for (const name of ['play', 'pause', 'waiting', 'seeking', 'ended'])
+    video.addEventListener(name, watch);
+  document.addEventListener('visibilitychange', watch);
   function fail(message) {
     $('error').textContent = message;
     $('error').hidden = false;
@@ -104,7 +159,11 @@
       if (deferred.has(media)) seek(media, deferred.get(media));
     });
     media.addEventListener('error', () =>
-      fail('文件未能载入。请先解压整个放映包，再用支持此格式的浏览器打开。'),
+      fail(
+        web
+          ? '媒体加载失败，请重试或下载原片与单曲。'
+          : '文件未能载入。请先解压整个放映包，再用支持此格式的浏览器打开。',
+      ),
     );
     media.addEventListener('play', () => {
       (media === video ? audio : video).pause();
@@ -143,7 +202,8 @@
   // A chapter click always starts at the approach to a stunt.
   function runFilm(at, scroll = true) {
     if (scroll) bringIntoView($('screen'));
-    if (at !== undefined) seek(video, at);
+    if (at !== undefined && (at > 0 || video.readyState > 0)) seek(video, at);
+    if (!$('start').hidden) $('play-label').textContent = '正在加载…';
     play(video);
   }
   function drawChapters() {
@@ -163,7 +223,7 @@
       $('play-label').textContent = '立即播放';
       deferred.delete(video);
       video.poster = (web ? 'art/' + s.key : stem) + '.jpg';
-      video.src = (web ? 'stream/' + s.key : stem) + '.mp4';
+      video.src = stream(s.key);
     }
     film = index;
     const hash = '#' + s.key.slice(3);
@@ -306,7 +366,7 @@
       .join('');
     $('wave-bg').innerHTML = bars;
     $('wave-on').innerHTML = bars;
-    if (start || at) seek(audio, at);
+    if (at || (start && audio.readyState > 0)) seek(audio, at);
     state();
     if (scroll && matchMedia('(max-width:800px)').matches) window.scrollTo(0, 0);
     else if (scroll) bringIntoView($('sleeve'));
