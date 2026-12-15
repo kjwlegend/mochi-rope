@@ -11,7 +11,6 @@ import { renderUiIcon } from './GameIcons';
 
 export interface ProfileSetupCallbacks {
   onSaved: (nickname: string, colorHex: string, isFirstOnboarding: boolean) => void;
-  onVisibilityChange: (visible: boolean) => void;
   onSoundClick: () => void;
   onSoundChime: () => void;
 }
@@ -138,16 +137,9 @@ export class ProfileSetupModal {
     });
 
     this.elNickInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing && !e.repeat) {
         e.preventDefault();
         this.commitSave();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        if (this.isOnboardingMode) {
-          this.commitSave();
-        } else {
-          this.hide();
-        }
       }
     });
 
@@ -264,7 +256,7 @@ export class ProfileSetupModal {
 
     this.visible = true;
     this.root.classList.remove('hidden');
-    this.callbacks.onVisibilityChange(true);
+    this.root.scrollTop = 0;
 
     // Subtle welcome hop & auto-focus nickname field on desktop ONLY
     // (Never auto-focus on touch phones so iOS virtual keyboard doesn't cover the Mochi & Save button!)
@@ -284,6 +276,5 @@ export class ProfileSetupModal {
     if (!this.visible) return;
     this.visible = false;
     this.root.classList.add('hidden');
-    this.callbacks.onVisibilityChange(false);
   }
 }

@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -29,7 +31,7 @@ afterEach(async () => {
   }
 });
 
-async function startTestRoomServer(): Promise<{ port: number; manager: RoomManager }> {
+async function startTestRoomServer() {
   const manager = new RoomManager();
   const server = http.createServer((_req, res) => {
     res.writeHead(200);
@@ -51,7 +53,7 @@ async function startTestRoomServer(): Promise<{ port: number; manager: RoomManag
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  return { port, manager };
+  return { port, manager, server };
 }
 
 function connectClient(port: number): Promise<TestClient> {
@@ -143,6 +145,33 @@ function connectClient(port: number): Promise<TestClient> {
 }
 
 describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', () => {
+  it('releases upgraded sockets when the browser disconnects without a close frame', async () => {
+    const { port, server } = await startTestRoomServer();
+    const upgraded = once(server, 'upgrade');
+    const request = http.request({
+      host: '127.0.0.1', port, path: '/ws',
+      headers: {
+        Connection: 'Upgrade', Upgrade: 'websocket',
+        'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+        'Sec-WebSocket-Version': '13',
+      },
+    });
+    const connected = once(request, 'upgrade');
+    request.end();
+    const [, peer] = await connected;
+    const [, socket] = await upgraded;
+    try {
+      const closed = once(socket, 'close', { signal: AbortSignal.timeout(1500) });
+      peer.resume();
+      peer.end();
+      await closed;
+      expect(socket.destroyed).toBe(true);
+    } finally {
+      peer.destroy();
+      socket.destroy();
+    }
+  });
+
   it('supports room create, public list, 2-player join, state relay, shared craters, finish podium & host migration', async () => {
     const { port } = await startTestRoomServer();
     const host = await connectClient(port);
@@ -253,6 +282,7 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
     expect(crater.radius).toBe(50);
 
     // 6. Authoritative finish placements (#1 then #2)
+    await host.nextMsg((m) => m.type === 'race_go', 5000);
     guest.send({ type: 'player_finish', timeSec: 13.42, stars: 3, falls: 0 });
     const fin1 = await host.nextMsg((m) => m.type === 'player_finished');
     expect(fin1.place).toBe(1);
@@ -271,6 +301,61 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
     );
     expect((migrated.room as { players: unknown[] }).players.length).toBe(1);
   });
+
+  it('keeps warmups out of standings, preserves places on departure and resets a rematch', async () => {
+    const { port } = await startTestRoomServer();
+    const [host, guest, late] = await Promise.all([connectClient(port), connectClient(port), connectClient(port)]);
+    host.send({ type: 'create_room', playerId: 'host_1' });
+    const created = await host.nextMsg(m => m.type === 'room_state');
+    const { code } = created.room as { code: string };
+    const finish = { type: 'player_finish', timeSec: 14.5, stars: 1, falls: 0 };
+    const join = { type: 'join_room', code, playerId: 'late_guest' };
+    host.send(finish);
+    host.send({ type: 'ping' });
+    await host.nextMsg(m => m.type === 'pong');
+    expect(host.queue.some(m => m.type === 'player_finished')).toBe(false);
+    host.send({ type: 'start_race' });
+    const countdown = await host.nextMsg(m => m.type === 'race_countdown');
+    guest.send({ ...join, playerId: 'first_guest' });
+    const during = await guest.nextMsg(m => m.type === 'room_state');
+    expect(during.room).toMatchObject({
+      phase: 'countdown', raceStartAtMs: countdown.raceStartAtMs,
+      players: [{ finished: false }, { ready: true }],
+    });
+    guest.send(finish);
+    await guest.nextMsg(m => m.type === 'race_go', 5000);
+    expect(guest.queue.some(m => m.type === 'player_finished')).toBe(false);
+    late.send(join);
+    const active = await late.nextMsg(m => m.type === 'room_state');
+    expect(active.room).toMatchObject({
+      phase: 'racing', raceStartAtMs: countdown.raceStartAtMs,
+      players: [{ ready: true }, { ready: true }, { ready: true }],
+    });
+    guest.send({ ...finish, raceStartAtMs: 1 });
+    guest.send({ type: 'ping' });
+    await guest.nextMsg(m => m.type === 'pong');
+    expect(guest.queue.some(m => m.type === 'player_finished')).toBe(false);
+    guest.send({ ...finish, raceStartAtMs: countdown.raceStartAtMs });
+    expect((await host.nextMsg(m => m.type === 'player_finished')).place).toBe(1);
+    guest.close();
+    await host.nextMsg(m => m.type === 'player_left');
+    late.send(finish);
+    expect((await host.nextMsg(m => m.type === 'player_finished')).place).toBe(2);
+    late.send(join);
+    const repeated = await late.nextMsg(m => m.type === 'room_state' &&
+      (m.room as { players: {place: number}[] }).players[1]?.place === 2);
+    expect(repeated.room).toMatchObject({ players: [{}, { place: 2, finished: true }] });
+    host.send(finish);
+    expect((await host.nextMsg(m => m.type === 'player_finished')).place).toBe(3);
+    host.send({ type: 'update_settings', requireAllCheckpoints: true });
+    const lobby = await late.nextMsg(m => m.type === 'room_state' && (m.room as {phase: string}).phase === 'lobby');
+    expect(lobby.room).toMatchObject({
+      requireAllCheckpoints: true, raceStartAtMs: null, countdownStartAtMs: null,
+      players: [{ finished: false, place: null }, { finished: false, place: null }],
+    });
+    host.send({ type: 'start_race' });
+    await late.nextMsg(m => m.type === 'race_countdown');
+  }, 9000);
 
   it('supports 30Hz batched binary world snapshots, WebRTC room signaling, and P2P relay suppression', async () => {
     const { port, manager } = await startTestRoomServer();

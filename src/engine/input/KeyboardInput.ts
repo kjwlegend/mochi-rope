@@ -2,6 +2,8 @@ import { WormInputState } from '../physics/WormBody';
 import { KeyBindings } from './KeyBindings';
 
 export interface GameHotkeys {
+  /** Give the active dialog first refusal, before gameplay captures Tab/Enter. */
+  onDialogKeyDown?: (event: KeyboardEvent) => boolean;
   onThrowGrenade?: () => void;
   onReset?: () => void;
   onCheckpoint?: () => void;
@@ -66,7 +68,7 @@ export class KeyboardInput {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     // Pause all game hotkeys while the Keybindings Modal is capturing a new key press
-    if (this.capturePaused) {
+    if (this.capturePaused || e.defaultPrevented || this.hotkeys.onDialogKeyDown?.(e)) {
       return;
     }
 

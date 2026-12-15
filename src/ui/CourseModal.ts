@@ -1,4 +1,5 @@
 import { RaceStorage, formatRaceTime } from '../game/RaceStorage';
+import { focusInView } from './dialogKeys';
 import {
   onLocaleChange,
   t,
@@ -61,6 +62,7 @@ export class CourseModal {
   private lastActiveCourseId = '';
   private lastCustomBlueprints: CustomPngBlueprint[] = [];
   private selectedTier: CourseFilterTier = '简单';
+  private opener: HTMLElement | null = null;
 
   visible = false;
 
@@ -100,7 +102,8 @@ export class CourseModal {
       if (e.target === this.root) this.hide();
     });
 
-    this.dropzoneEl.addEventListener('click', () => {
+    this.dropzoneEl.addEventListener('click', (event) => {
+      if (event.target === this.fileInput) return;
       this.fileInput.value = '';
       this.fileInput.click();
     });
@@ -132,6 +135,10 @@ export class CourseModal {
   }
 
   open(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
+    const title = this.root.closest('.mode-title');
+    this.opener = title
+      ? title.querySelector('.game-menu-item.selected')
+      : document.getElementById('btn-courses');
     this.visible = true;
     const activeMeta = getCourseMetaById(activeCourseId);
     if (activeMeta && activeMeta.order > 0) {
@@ -143,11 +150,68 @@ export class CourseModal {
     }
     this.renderCards(activeCourseId, customBlueprints);
     this.root.classList.remove('hidden');
+    this.root.scrollTop = 0;
+    this.gridEl.scrollTop = 0;
+    const active = this.root.querySelector<HTMLElement>('.stage-card.active, .sandbox-bar-btn.active')
+      ?? this.gridEl.querySelector<HTMLElement>('.stage-card');
+    focusInView(active ?? this.btnClose);
   }
 
-  hide(): void {
+  hide(restoreFocus = true): void {
+    if (!this.visible) return;
     this.visible = false;
     this.root.classList.add('hidden');
+    if (restoreFocus) {
+      const target = this.opener?.getClientRects().length ? this.opener : document.getElementById('btn-pause');
+      target?.focus({ preventScroll: true });
+    }
+    this.opener = null;
+  }
+
+  navigate(event: KeyboardEvent): boolean {
+    const current = document.activeElement as HTMLElement;
+    const code = event.code;
+    if (current === this.dropzoneEl && (code === 'Enter' || code === 'Space')) {
+      event.preventDefault();
+      if (!event.repeat) this.dropzoneEl.click();
+      return true;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(code)) return false;
+    event.preventDefault();
+    const cards = [...this.gridEl.querySelectorAll<HTMLButtonElement>('.stage-card')];
+    const tabs = [...this.tierTabsEl.querySelectorAll<HTMLButtonElement>('button')];
+    const tab = tabs.find(btn => btn.classList.contains('active'));
+    const selected = cards.find(btn => btn.classList.contains('active')) ?? cards[0];
+    const i = cards.indexOf(current as HTMLButtonElement);
+    const j = tabs.indexOf(current as HTMLButtonElement);
+    if (j >= 0) {
+      if (code === 'ArrowDown') focusInView(selected);
+      else if (code === 'ArrowUp') focusInView(this.btnClose);
+      else {
+        const to = code === 'Home' ? 0 : code === 'End' ? tabs.length - 1
+          : (j + (code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[to].click();
+      }
+    } else if (i >= 0) {
+      // Read the rendered row so rotation and responsive breakpoints work mid-dialog.
+      const firstOfSecondRow = cards.findIndex(card => card.offsetTop !== cards[0].offsetTop);
+      const columns = firstOfSecondRow > 0 ? firstOfSecondRow : cards.length;
+      if (code === 'ArrowUp' && i < columns) focusInView(tab);
+      else if (code === 'ArrowDown' && Math.floor(i / columns) === Math.floor((cards.length - 1) / columns)) {
+        focusInView(this.sandboxSlotEl.querySelector('button'));
+      } else {
+        const to = code === 'Home' ? 0 : code === 'End' ? cards.length - 1
+          : i + (code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : code === 'ArrowUp' ? -columns : columns);
+        focusInView(cards[Math.max(0, Math.min(cards.length - 1, to))]);
+      }
+    } else if (current === this.btnClose) {
+      focusInView(tab);
+    } else if (current === this.dropzoneEl || this.sandboxSlotEl.contains(current)) {
+      if (code === 'ArrowUp') focusInView(cards.at(-1));
+      else if (code === 'ArrowLeft') focusInView(this.sandboxSlotEl.querySelector('button'));
+      else if (code === 'ArrowRight') focusInView(this.dropzoneEl);
+    } else focusInView(selected);
+    return true;
   }
 
   toggle(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
@@ -178,6 +242,8 @@ export class CourseModal {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.role = 'tab';
+      btn.tabIndex = this.selectedTier === tier ? 0 : -1;
+      btn.setAttribute('aria-controls', 'course-grid');
       btn.setAttribute('aria-selected', String(this.selectedTier === tier));
       btn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
       btn.style.setProperty('--tier-accent', TIER_ACCENT[tier]);
@@ -186,7 +252,8 @@ export class CourseModal {
         if (this.selectedTier === tier) return;
         this.selectedTier = tier;
         this.renderCards(this.lastActiveCourseId, this.lastCustomBlueprints);
-        btn.blur();
+        focusInView(this.tierTabsEl.querySelector<HTMLButtonElement>('.active'));
+        this.gridEl.scrollTop = 0;
       });
       this.tierTabsEl.appendChild(btn);
     };
@@ -264,7 +331,7 @@ export class CourseModal {
         <span class="sandbox-bar-medal">${renderMedalSvg(rec.bestMedal, 28)}</span>
       `;
       sb.addEventListener('click', () => {
-        this.hide();
+        this.hide(false);
         this.onSelectOfficial(sandboxMeta);
         sb.blur();
       });
@@ -290,6 +357,7 @@ export class CourseModal {
 
       const card = document.createElement('button');
       card.className = `stage-card ${meta.id === activeCourseId ? 'active' : ''}`;
+      card.setAttribute('aria-current', String(meta.id === activeCourseId));
       card.style.setProperty('--biome-accent', theme.accentHex);
 
       const pbStr =
@@ -334,7 +402,7 @@ export class CourseModal {
       `;
 
       card.addEventListener('click', () => {
-        this.hide();
+        this.hide(false);
         this.onSelectOfficial(meta);
         card.blur();
       });
@@ -348,6 +416,7 @@ export class CourseModal {
       const rec = this.storage.getRecord(bp.id);
       const card = document.createElement('button');
       card.className = `stage-card ${bp.id === activeCourseId ? 'active' : ''}`;
+      card.setAttribute('aria-current', String(bp.id === activeCourseId));
       card.style.setProperty('--biome-accent', '#4ee3ff');
       const pbStr =
         rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
@@ -380,7 +449,7 @@ export class CourseModal {
       `;
 
       card.addEventListener('click', () => {
-        this.hide();
+        this.hide(false);
         this.onSelectCustom(bp);
         card.blur();
       });

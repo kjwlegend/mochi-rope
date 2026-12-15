@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { OFFICIAL_COURSE_RULES } from '../shared/courseRules.ts';
+import { evaluateMasteryRank, evaluateMedal } from '../shared/raceScoring.ts';
+import type { MasteryRank, MedalTier } from '../shared/raceScoring.ts';
 
-export type MedalTier = 'gold' | 'silver' | 'bronze' | 'none';
-export type MasteryRank = 'S' | 'A' | 'B' | 'C';
+export type { MasteryRank, MedalTier };
 
 export interface GhostFrame {
   t: number;
@@ -70,31 +71,6 @@ const VALID_MEDALS = new Set<MedalTier>(['gold', 'silver', 'bronze', 'none']);
 const VALID_RANKS = new Set<MasteryRank>(['S', 'A', 'B', 'C']);
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-
-function computeOfficialMedal(
-  timeSec: number,
-  medals: { gold: number; silver: number; bronze: number }
-): MedalTier {
-  if (timeSec <= medals.gold) return 'gold';
-  if (timeSec <= medals.silver) return 'silver';
-  if (timeSec <= medals.bronze) return 'bronze';
-  return 'none';
-}
-
-function computeOfficialRank(
-  medal: MedalTier,
-  stars: number,
-  totalStars: number,
-  falls: number
-): MasteryRank {
-  const allStars = totalStars > 0 && stars >= totalStars;
-  if (medal === 'gold' && (allStars || falls === 0)) return 'S';
-  if (medal === 'gold' || (medal === 'silver' && (stars >= Math.max(1, totalStars - 1) || falls === 0))) {
-    return 'A';
-  }
-  if (medal === 'silver' || medal === 'bronze') return 'B';
-  return 'C';
-}
 
 export function sanitizeNickname(raw: unknown): string {
   if (typeof raw !== 'string') return '无名团子';
@@ -314,12 +290,12 @@ export class LeaderboardStore {
     const falls = Math.max(0, Math.min(999, Math.floor(Number(input.falls) || 0)));
     // Recompute authoritative medal & rank on the server for official stages
     const medal: MedalTier = rule
-      ? computeOfficialMedal(timeSec, rule.medals)
+      ? evaluateMedal(timeSec, rule.medals)
       : VALID_MEDALS.has(input.medal)
         ? input.medal
         : 'none';
     const rank: MasteryRank = rule
-      ? computeOfficialRank(medal, stars, totalStars, falls)
+      ? evaluateMasteryRank(medal, stars, totalStars, falls)
       : VALID_RANKS.has(input.rank)
         ? input.rank
         : 'C';

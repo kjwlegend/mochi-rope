@@ -95,6 +95,7 @@ export class TouchControls {
   private btnJump: HTMLButtonElement | null;
   private btnBomb: HTMLButtonElement | null;
   private btnRetry: HTMLButtonElement | null;
+  private showedLaunchCue = false;
   private btnCp: HTMLButtonElement | null;
 
   private joyPointerId: number | null = null;
@@ -401,6 +402,20 @@ export class TouchControls {
       this.root.classList.toggle('hidden', !visible);
       this.root.setAttribute('aria-hidden', visible ? 'false' : 'true');
     }
+    if (visible && !this.showedLaunchCue) {
+      this.showedLaunchCue = true;
+      this.pulse(this.btnRope);
+    }
+  }
+
+  hintRetry(): void {
+    if (this.active) this.pulse(this.btnRetry);
+  }
+
+  private pulse(button: HTMLButtonElement | null): void {
+    if (!button || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    button.classList.add('launch-cue');
+    window.setTimeout(() => button.classList.remove('launch-cue'), 1050);
   }
 
   /**

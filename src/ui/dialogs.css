@@ -1,0 +1,654 @@
+/* Preserve native selection, paste, and the Return key on touch keyboards. */
+#app input[type="text"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+#app.mode-touch .keyboard-open { bottom: auto; }
+#app.mode-touch #room-modal.keyboard-open .gallery-header { display: none; }
+#app.mode-compact #leaderboard-modal.keyboard-open .gallery-header { position: static; }
+#app.mode-touch .keyboard-open .setup-speech-bubble { display: none; }
+
+/* Keep keyboard focus distinct from the currently loaded stage. */
+#app :is(.gallery-backdrop, .results-backdrop, .setup-backdrop)
+  :is(button, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid #ffe683;
+  outline-offset: -3px;
+}
+#app .stage-card:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--gold), 0 4px 24px #ffe06633;
+}
+#app .stage-card:focus-visible::before {
+  z-index: 4;
+  box-shadow: inset 0 0 0 3px #ffe683;
+  opacity: 1;
+}
+
+/* One scroller per gallery. Its heading and difficulty filters stay reachable. */
+#app #course-modal {
+  align-items: center;
+  overflow: hidden;
+}
+#app #course-modal .gallery-container {
+  max-height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+#course-modal :is(.gallery-header, .course-tier-tabs) {
+  flex: 0 0 auto;
+}
+#app #course-modal .gallery-header { position: static; }
+#course-modal .gallery-grid {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  grid-auto-rows: max-content;
+  align-content: start;
+  padding: 2px 3px;
+}
+#app #course-modal .gallery-utility-row { margin-top: 0; }
+
+/* All six filters fit without a horizontal swipe. The optional seventh
+   (imported stages) gets its own slot. */
+@media (max-width: 760px) {
+  #app :is(.course-tier-tabs, .room-tier-tabs, .lb-tier-tabs) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+    gap: 4px;
+    padding-bottom: 0;
+  }
+  #app :is(.course-tier-tabs, .room-tier-tabs, .lb-tier-tabs) .tier-tab-btn {
+    min-height: 36px;
+    padding: 4px 2px;
+    gap: 4px;
+    font-size: 11px;
+    letter-spacing: 0;
+    justify-content: center;
+    white-space: normal;
+  }
+  #app .tier-tab-count { padding: 1px 3px; font-size: 9px; }
+  #app .tier-tab-dot { width: 5px; height: 5px; }
+  #app #course-modal .gallery-summary { gap: 3px 8px; font-size: 10px; }
+  #app #course-modal .gallery-summary svg { width: 16px; height: 18px; }
+  #app #course-modal .gallery-header { margin-bottom: 7px; }
+  #app #course-modal .course-tier-tabs { margin-bottom: 7px; }
+  #app #course-modal .stage-thumb-badges { inset: 5px 5px auto; gap: 2px; }
+  #app #course-modal .stage-code-tag { font-size: 9px; letter-spacing: .4px; padding: 2px 4px; }
+  #app #course-modal .diff-tag { font-size: 10px; padding: 2px 4px; }
+  #app #course-modal .stage-diff-group { gap: 2px; }
+  #app #course-modal .stage-bomb-pill { padding: 2px; }
+  #app #course-modal .stage-foot { flex-wrap: wrap; gap: 2px 4px; }
+  #app #course-modal .stage-foot .svg-medal { width: 18px; height: 18px; }
+  #app #course-modal .stage-stars-group { gap: 1px; }
+  #app #course-modal .stage-stars-group svg { width: 10px; height: 10px; }
+  #app #course-modal .stage-pb-val { font-size: 10px; }
+  #app #course-modal .stage-gold-hint { font-size: 9px; }
+  #app #course-modal .gallery-utility-row { gap: 6px; }
+}
+
+@media (max-width: 380px) {
+  #app .tier-tab-dot, #app .tier-tab-count { display: none; }
+  #app #course-modal .stage-foot .stage-pb-col { flex-basis: 100%; flex-direction: row; justify-content: space-between; }
+  #app #course-modal .stage-gold-hint { display: none; }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  #app #course-modal .gallery-header { padding-block: 3px; margin-bottom: 6px; align-items: center; }
+  #app #course-modal .gallery-kicker,
+  #app #course-modal .tier-tab-count,
+  #app #course-modal .tier-tab-dot { display: none; }
+  #app #course-modal .course-tier-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    gap: 3px;
+  }
+  #app #course-modal .tier-tab-btn { padding: 3px 6px; min-height: 32px; flex: 1; justify-content: center; }
+}
+
+/* Give the cards the height on short screens. Both utilities stay clickable. */
+#app #course-modal .gallery-utility-row { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-shrink: 0; }
+#course-modal .png-compact { display: none; }
+@media (max-width: 920px), (max-height: 580px) {
+  #app #course-modal :is(.sandbox-bar-btn, .gallery-png-bar) {
+    width: 100%;
+    height: 46px;
+    min-width: 0;
+    padding: 4px 7px;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  #app #course-modal :is(.sandbox-bar-meta, .sandbox-bar-medal, .sandbox-bar-top > span, .png-bar-text) { display: none; }
+  #app #course-modal .png-compact { display: block; font-weight: 800; }
+  #app #course-modal .sandbox-mini-thumb { width: 45px; height: 29px; }
+  #app #course-modal .sandbox-bar-top b { white-space: normal; line-height: 1.2; font-size: 12px; }
+  #app #course-modal .gallery-grid { margin-bottom: 8px; }
+}
+@media (max-width: 500px) {
+  #app #course-modal .sandbox-mini-thumb { display: none; }
+  #app #course-modal .gallery-utility-row { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #app #course-modal :is(.sandbox-bar-btn, .gallery-png-bar) { padding-inline: 3px; }
+}
+@media (min-width: 921px) {
+  #app #course-modal :is(.sandbox-bar-top, .sandbox-bar-meta) { flex-wrap: wrap; }
+}
+
+/* Intrinsic tab widths must not push the leaderboard outside the safe area. */
+#app.mode-compact #leaderboard-modal {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#app.mode-compact #leaderboard-modal .lb-container {
+  min-width: 0;
+  max-width: 100%;
+}
+#app.mode-compact #leaderboard-modal .lb-nickname-input { min-width: 0; font-size: 16px; }
+#app.mode-compact #leaderboard-modal .lb-profile-left { min-width: 0; max-width: 100%; }
+#app.mode-compact #leaderboard-modal .gallery-header {
+  top: env(safe-area-inset-top, 0px);
+}
+@media (orientation: landscape) and (max-width: 720px) {
+  #app.mode-compact #leaderboard-modal .gallery-kicker { display: none; }
+  #app.mode-compact #leaderboard-modal .lb-title-row { flex-wrap: wrap; gap: 3px 10px; }
+  #app.mode-compact #leaderboard-modal .lb-header-actions { flex-shrink: 0; gap: 5px; }
+  #app.mode-compact #leaderboard-modal .lb-profile-bar { padding: 7px 8px; gap: 6px; }
+}
+
+/* Results contract: the medal and the actions are static. Only the run data
+   scrolls, including the live standings for an eight-player room. */
+#app #finish-modal {
+  --inset: clamp(6px, 1.8vh, 18px);
+  padding: calc(var(--inset) + env(safe-area-inset-top, 0px))
+    calc(var(--inset) + env(safe-area-inset-right, 0px))
+    calc(var(--inset) + env(safe-area-inset-bottom, 0px))
+    calc(var(--inset) + env(safe-area-inset-left, 0px));
+  align-items: safe center;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#app #finish-modal .results-stage {
+  --crest: clamp(60px, 11vh, 104px);
+  width: min(500px, 100%);
+  max-width: 100%;
+  max-height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "score" "details" "actions";
+  gap: 0;
+  padding: clamp(10px, 2.5vh, 22px) clamp(10px, 4vw, 30px);
+}
+.results-highlight { grid-area: score; min-width: 0; }
+.results-details {
+  grid-area: details;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scroll-padding-block: 6px;
+}
+#finish-modal .results-actions {
+  grid-area: actions;
+  align-self: end;
+  padding-top: 12px;
+  gap: 7px;
+}
+#finish-modal .results-actions-sub {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 5px;
+}
+#finish-modal .results-actions-sub:has(.hidden) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#finish-modal .results-actions .hidden { display: none; }
+#finish-modal .results-actions button {
+  min-width: 0;
+  padding-inline: 8px;
+  line-height: 1.2;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+#finish-modal .results-actions .steam-btn-emerald {
+  color: #aaffdd;
+  background: linear-gradient(100deg, #124135, #0d3436);
+  border: 1px solid #4cdfa340;
+}
+#finish-modal .results-actions .steam-btn-emerald .key-glyph {
+  color: #bcffe8;
+  background: #ffffff1c;
+}
+#finish-modal .results-actions-sub button {
+  padding: 8px 2px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+#finish-modal .results-actions button:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px #fff2ac;
+}
+#app.mode-touch #finish-modal .results-actions button { min-height: 42px; }
+#finish-modal .results-rank-wrap,
+#app #finish-modal .results-rank-slot svg { width: var(--crest); height: var(--crest); }
+#finish-modal .results-sunburst { width: 135%; height: 135%; }
+#finish-modal .results-course-kicker { overflow-wrap: anywhere; }
+#finish-modal .results-splits-wrap { margin: 10px 0 0; }
+#finish-modal .results-targets-row { margin-bottom: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+#finish-modal .online-rank-text { flex-wrap: wrap; overflow-wrap: anywhere; }
+#finish-modal .online-rename-link { flex-shrink: 0; }
+#finish-modal .results-tags-line { flex-wrap: wrap; }
+#finish-modal .results-tag-perfect, #finish-modal .results-tag-pb { white-space: normal; }
+#finish-modal .results-next-hint { line-height: 1.35; text-align: center; margin: 0 0 8px; }
+#finish-modal .split-name { overflow-wrap: anywhere; }
+
+@media (max-width: 540px), (max-height: 740px) {
+  #app #finish-modal .results-stage { padding: 12px; }
+  #finish-modal .results-course-kicker { font-size: 10px; letter-spacing: 1.2px; margin-bottom: 6px; }
+  #finish-modal .results-trophy-bar { gap: 10px; padding-bottom: 8px; }
+  #finish-modal .results-medal-stack { gap: 5px; min-width: 0; }
+  #finish-modal .results-medal-line { gap: 6px; }
+  #finish-modal .results-medal-svg svg { width: 40px; height: 40px; }
+  #finish-modal .results-medal-title { font-size: 16px; letter-spacing: .4px; }
+  #finish-modal .results-tags-line { gap: 2px; }
+  #finish-modal :is(.results-tag-pb, .results-tag-perfect) { padding: 1px 4px; font-size: 9px; letter-spacing: .2px; }
+  #finish-modal .results-time-hero { padding: 9px 0; }
+  #app #finish-modal .results-time { font-size: clamp(30px, 5.5vh, 40px); }
+  #finish-modal .results-delta { font-size: 12px; }
+  #finish-modal .results-next-hint { font-size: 11px; margin-top: 3px; }
+  #finish-modal .results-targets-row { gap: 4px; }
+  #finish-modal .target-medal-cell {
+    gap: 3px;
+    padding: 6px 1px;
+    font-size: clamp(10px, 2.8vw, 12px);
+  }
+  #finish-modal .target-medal-cell svg { width: 18px; height: 18px; }
+  #finish-modal .results-online-strip { padding: 6px 8px; }
+  #finish-modal .online-rank-text { font-size: 11px; gap: 4px; }
+  #finish-modal .split-row { grid-template-columns: minmax(0,1fr) auto 56px; gap: 5px; padding: 5px; }
+  #finish-modal .podium-row { grid-template-columns: 29px minmax(0,1fr) auto auto; padding: 6px 3px; gap: 4px; font-size: 11px; }
+  #finish-modal :is(.podium-player, .podium-meta, .podium-place) { gap: 3px; }
+  #finish-modal :is(.podium-time, .podium-racing) { min-width: 0; }
+  #finish-modal .results-actions { padding-top: 8px; gap: 5px; }
+  #finish-modal .results-actions > button { padding: 8px 9px; font-size: 13px; letter-spacing: .2px; }
+}
+
+/* In a low window the left column never needs to scroll to retry or advance. */
+@media (min-width: 460px) and (max-height: 755px) and (orientation: landscape) {
+  #app #finish-modal .results-stage {
+    width: min(900px, 100%);
+    height: min(100%, 444px);
+    padding: clamp(8px, 2.6vh, 22px) clamp(10px, 2vw, 22px);
+    grid-template-areas: "score details" "actions details";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: clamp(12px, 2vw, 24px);
+  }
+  #finish-modal .results-highlight { align-self: center; }
+  #finish-modal .results-details {
+    border-left: 1px solid #90b6e12b;
+    padding-left: clamp(10px, 2vw, 22px);
+    max-height: 100%;
+  }
+  #finish-modal .results-actions-sub button { font-size: 11.5px; }
+  #finish-modal .results-rank-wrap { --crest: clamp(56px, 15vh, 96px); }
+  #finish-modal .results-time-hero { padding-bottom: 0; }
+}
+@media (max-height: 435px) {
+  #app #finish-modal .results-stage { padding: 7px 10px; }
+  #finish-modal .results-trophy-bar { padding-bottom: 4px; }
+  #finish-modal .results-course-kicker { margin-bottom: 3px; letter-spacing: .5px; }
+  #finish-modal .results-time-hero { padding: 5px 0 0; }
+  #finish-modal .results-actions { gap: 4px; padding-top: 5px; }
+  #app.mode-touch #finish-modal .results-actions button { min-height: 38px; }
+  #finish-modal .results-actions > button { font-size: 12px; }
+  #finish-modal .results-stars-strip { gap: 7px; }
+  #finish-modal .results-star-icons svg { width: 16px; height: 16px; }
+  #finish-modal .results-medal-svg svg { width: 32px; height: 32px; }
+  #finish-modal .results-medal-title { font-size: 14px; }
+  #finish-modal .results-delta { font-size: 11px; margin-top: 1px; }
+  #finish-modal .target-medal-cell { font-size: 10.5px; }
+  #finish-modal .target-medal-cell svg { width: 16px; height: 16px; }
+}
+
+/* Room layout. Only the middle (course selector and roster) scrolls.
+   The permissions and launch area share one row with the selected course. */
+#app #room-modal {
+  align-items: center;
+  padding: calc(8px + env(safe-area-inset-top, 0px))
+    calc(10px + env(safe-area-inset-right, 0px))
+    calc(8px + env(safe-area-inset-bottom, 0px))
+    calc(10px + env(safe-area-inset-left, 0px));
+  overflow: hidden;
+}
+#app #room-modal .room-container {
+  max-height: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: clamp(8px, 1.8vh, 18px) clamp(10px, 1.8vw, 22px);
+}
+#app #room-modal .gallery-header {
+  position: static;
+  flex: none;
+  background: transparent;
+  align-items: center;
+  margin: 0;
+  padding: 0 0 10px;
+}
+#room-modal .gallery-title-block { min-width: 0; }
+#room-modal .lb-title-row { flex-wrap: wrap; row-gap: 4px; }
+#room-modal .gallery-close { flex-shrink: 0; white-space: nowrap; }
+#room-browser-view, #room-modal .room-active-grid {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#room-browser-view > * { flex-shrink: 0; }
+#room-browser-view .room-entry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#room-browser-view .room-code-input { min-width: 0; font-size: 16px; }
+#room-browser-view .room-message {
+  background: #351e29;
+  border-left: 3px solid #ff6d76;
+  padding: 10px;
+  color: #ffddd3;
+  font-size: 13px;
+  font-weight: 700;
+}
+#room-browser-view .room-message:empty { display: none; }
+#room-browser-view :is(.room-profile-mini, .room-card-title) { overflow-wrap: anywhere; }
+#app #room-browser-view .room-public-list {
+  max-height: none;
+  overflow: visible;
+}
+#app #room-active-view:not(.hidden) {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 10px;
+}
+#app #room-active-view :is(.room-active-grid, .room-control-bar) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+#room-modal .room-active-grid {
+  padding: 1px 4px 2px 0;
+  align-content: start;
+}
+#room-modal .room-stage-col, #room-modal .room-roster-col { gap: 8px; }
+#room-modal .room-stage-hero { height: clamp(94px, 15vh, 140px); }
+#room-modal .room-hero-banner { padding: 8px 12px; }
+#room-modal .room-hero-title-group > div { min-width: 0; }
+#room-modal :is(.room-hero-name, .room-map-tile-name, .lb-player-name, #room-selected-name) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#app #room-modal .room-roster-body {
+  max-height: none;
+  overflow: visible;
+  min-height: 0;
+}
+#room-modal .room-roster-right { flex-shrink: 0; }
+#room-modal .room-roster-name-line > :not(.lb-player-name) { flex-shrink: 0; }
+#room-modal .room-roster-row { padding: 6px 8px; }
+#room-modal .read-only :is(#room-tier-tabs, #room-course-pills) { display: none; }
+#room-modal .read-only .room-stage-hero { height: clamp(125px, 25vh, 215px); }
+#room-modal .room-control-bar {
+  align-items: stretch;
+  border-top: 1px solid #a2cbff33;
+  padding-top: 10px;
+}
+#room-modal .room-rule-section { margin: 0; min-width: 0; }
+#room-modal .room-rules-stack {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#app #room-modal .room-rule-card {
+  padding: 7px;
+  gap: 7px;
+  min-height: 46px;
+  min-width: 0;
+  opacity: 1;
+}
+#room-modal .room-rule-switch,
+#room-modal .room-rule-short,
+#room-modal .room-rule-desc { display: none; }
+#room-modal .room-rule-icon { width: 26px; height: 26px; }
+#room-modal .room-rule-title-row { gap: 3px; align-items: start; flex-direction: column; }
+#room-modal .room-rule-name { font-size: 12px; }
+#room-modal .room-rule-state-pill { letter-spacing: .2px; padding: 2px 5px; }
+#app #room-modal .room-active-footer {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0;
+  min-width: 0;
+  padding-top: 0;
+  gap: 7px;
+}
+#room-modal .room-launch-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 850;
+  color: #f7faff;
+}
+#room-ready-summary { flex-shrink: 0; min-height: 21px; }
+#room-ready-summary.all-ready::before { content: '✓'; }
+#room-modal .room-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 6px;
+}
+#app #room-modal .room-actions button {
+  padding: 6px 8px;
+  gap: 5px;
+  min-height: 42px;
+  min-width: 0;
+  font-size: 12px;
+  letter-spacing: .2px;
+  line-height: 1.25;
+}
+#room-modal .room-actions:has(#btn-room-nudge-start:not(.hidden)) { grid-template-columns: 1fr .85fr 1.25fr; }
+#app #room-modal #btn-room-nudge-start {
+  white-space: normal;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+  background: #ffe06610;
+  border: 1px solid #ffe06642;
+  color: #ffe690;
+  box-shadow: none;
+}
+#app #room-modal #btn-room-nudge-start.hidden { display: none; }
+#room-modal .room-actions button:focus-visible { box-shadow: inset 0 0 0 2px #fff1b0; }
+#app:has(#room-modal:not(.hidden)) #hud-toast:not(.hidden) {
+  z-index: 52;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(460px, 88vw);
+  padding: 8px 16px;
+  text-align: center;
+  background: #0e2037f7;
+  box-shadow: 0 6px 24px #0009;
+}
+
+@media (max-width: 1000px), (max-height: 600px) {
+  #app #room-modal .gallery-kicker { display: none; }
+  #app #room-modal .gallery-header h2 { font-size: 17px; letter-spacing: .6px; margin: 0; }
+  #app #room-active-view:not(.hidden) { margin-top: 7px; gap: 8px; }
+  #app #room-active-view :is(.room-active-grid, .room-control-bar) { gap: 10px; }
+  #app #room-modal .room-hero-banner { padding: 6px 10px; gap: 6px; }
+  #room-modal .room-code-block { gap: 8px; }
+  #room-modal .room-control-bar { padding-top: 7px; }
+  #room-modal .room-rule-section .room-section-head,
+  #room-modal .room-rule-name { display: none; }
+  #room-modal .room-rule-short { display: block; font-size: 12px; font-weight: 850; }
+  #room-modal .room-rule-icon { width: 22px; height: 22px; }
+  #room-modal .room-rules-stack { gap: 4px; }
+  #app #room-modal .room-rule-card { gap: 5px; padding: 5px 4px 5px 7px; }
+  #app #room-modal .room-tier-tabs {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    padding: 0;
+    gap: 4px;
+    overflow-x: visible;
+  }
+  #app #room-modal .read-only .room-tier-tabs { display: none; }
+  #app #room-modal .tier-tab-btn { padding: 4px; font-size: 11px; justify-content: center; }
+  #app #room-modal .room-hero-desc { display: none; }
+  #room-modal .room-roster-main, #room-modal .room-roster-left { gap: 5px; }
+  #room-modal .room-roster-name-line { gap: 4px; }
+  #room-modal .room-map-grid { gap: 5px; }
+}
+@media (max-width: 720px) and (orientation: portrait), (max-width: 459px) {
+  #app #room-modal .room-container { width: 100%; }
+  #app #room-active-view :is(.room-active-grid, .room-control-bar) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #app #room-modal .room-entry-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  #room-modal .room-active-grid { padding-right: 0; }
+  #app #room-modal .room-hero-banner { flex-direction: column; align-items: stretch; }
+  #app #room-modal .room-hero-btns { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #app #room-modal .room-code-block { width: 100%; justify-content: space-between; }
+  #app #room-modal .room-hero-btns button {
+    padding-inline: 5px !important;
+    white-space: normal;
+    font-size: 11px !important;
+    justify-content: center;
+  }
+  #app #room-modal .gallery-header { flex-wrap: nowrap; gap: 6px; padding-bottom: 6px; }
+  #room-modal .room-stage-col > .room-section-head { display: none; }
+  #app #room-modal .room-stage-hero { height: clamp(82px, 14vh, 135px); }
+  #room-modal .room-hero-name { font-size: 14px; }
+  #app #room-modal .room-mochi-stage { padding: 6px; }
+  #room-modal .mochi-seat-grid { gap: 4px; }
+  #room-modal .room-code-label { font-size: 9px; letter-spacing: 1px; }
+  #app #room-modal .room-code-big { font-size: 21px; letter-spacing: 3px; }
+  #app #room-modal .room-active-footer { gap: 5px; }
+  #app #room-modal .room-actions button { min-height: 44px; }
+  #room-modal .room-rule-card .room-rule-icon { width: 18px; height: 18px; }
+  #room-modal .room-rule-state-pill { padding: 1px 3px; }
+  #room-modal .room-actions button:not(#btn-room-primary) svg { display: none; }
+  #room-modal .room-roster-row { padding: 6px 4px; }
+}
+@media (min-width: 460px) and (orientation: landscape) and (max-height: 550px) {
+  #app #room-modal .room-container { width: 100%; padding: 5px 10px; }
+  #app #room-modal .gallery-header { padding-bottom: 3px; }
+  #app #room-modal .gallery-close { min-height: 32px; }
+  #app #room-active-view:not(.hidden) { gap: 6px; margin-top: 4px; }
+  #app #room-active-view :is(.room-active-grid, .room-control-bar) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #app #room-modal .room-hero-banner { padding: 3px 7px; }
+  #app #room-modal .room-hero-btns button { padding: 4px 8px !important; min-height: 32px !important; font-size: 11px !important; }
+  #app #room-modal .room-code-big { font-size: 20px; letter-spacing: 3px; }
+  #room-modal .room-code-label, #room-modal .room-active-grid .room-section-head { display: none; }
+  #app #room-modal .room-control-bar { padding-top: 5px; }
+  #app #room-modal .room-active-footer { gap: 4px; }
+  #app #room-modal .room-actions button { padding: 4px; min-height: 37px; font-size: 11.5px; }
+  #room-modal .room-actions button:not(#btn-room-primary) svg { display: none; }
+  #app #room-modal .room-stage-hero { height: 80px; }
+  #room-modal .room-mochi-stage { padding: 4px; }
+  #room-modal .mochi-seat-grid { gap: 3px; }
+  #room-modal .room-hero-top { padding: 6px 8px 0; }
+  #room-modal .room-hero-bottom { padding: 7px 8px; gap: 5px; }
+  #room-modal .room-hero-name { font-size: 13px; }
+  #room-modal .room-action-card { padding: 10px; }
+  #room-modal .room-card-desc { display: none; }
+  #room-modal .room-card-kicker { display: none; }
+}
+@media (max-width: 560px) and (orientation: landscape) {
+  #app #room-modal .room-hero-btns button { padding-inline: 5px !important; }
+  #room-modal .room-hero-btns svg, #room-modal .room-code-block .room-phase-badge { display: none; }
+  #app #room-modal .room-rule-card { flex-direction: column; justify-content: center; padding-inline: 2px; }
+  #room-modal .room-rule-copy { flex: none; }
+  #room-modal .room-rule-state-pill { padding: 1px 2px; letter-spacing: 0; }
+  #room-modal .room-rule-title-row { align-items: center; }
+  #app #room-modal #btn-room-nudge-start { font-size: 10.5px; }
+  #app #room-modal .room-actions button { line-height: 1.15; }
+  #app #room-modal .room-map-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #app #room-modal .mochi-seat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #finish-modal .results-actions > button { padding-inline: 5px; font-size: 11px; }
+  #finish-modal .target-medal-cell { gap: 1px; font-size: 10px; }
+  #finish-modal .target-medal-cell svg { width: 12px; }
+}
+@media (max-width: 710px) and (orientation: landscape), (max-width: 349px) {
+  #room-modal .room-rule-card .room-rule-icon,
+  #room-modal .room-actions button svg { display: none; }
+  #room-modal .room-rule-title-row { align-items: center; }
+  #app #room-modal .room-actions button { font-size: 11px; padding-inline: 5px; }
+  #room-modal .room-profile-mini { gap: 5px; font-size: 11px; }
+  #room-modal .room-hero-medals { display: none; }
+  #room-modal .room-roster-right { font-size: 10px; }
+  #room-modal .room-roster-avatar { display: none; }
+}
+
+/* A switch indicates an editable rule. Spectators see the read-only state. */
+#room-modal .is-host:not(.read-only) .room-rule-switch {
+  display: block;
+  width: 26px;
+  height: 15px;
+  border-width: 1px;
+}
+#room-modal .room-rule-thumb { width: 9px; height: 9px; left: 2px; }
+#room-modal .room-rule-card.active .room-rule-thumb { transform: translateX(11px); }
+#room-modal .is-host:not(.read-only) .room-rule-card { position: relative; }
+@media (max-width: 1000px), (max-height: 600px) {
+  #room-modal .is-host:not(.read-only) .room-rule-icon { display: none; }
+  #room-modal .is-host:not(.read-only) .room-rule-title-row { align-items: center; }
+  #app #room-modal .is-host:not(.read-only) .room-rule-card { padding: 5px; gap: 2px; }
+}
+#app.mode-touch #room-modal .room-roster-body .roster-nudge-btn { min-height: 32px; }
+#app.mode-touch .race-countdown-sub {
+  max-width: calc(100vw - 32px);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
+  font-size: 12px;
+  letter-spacing: .2px;
+  padding: 6px 10px;
+}
+
+#finish-modal .results-splits-head { overflow-wrap: anywhere; letter-spacing: 1px; }
+#finish-modal .results-sunburst { transform: translate(-50%, -50%); }
+#room-modal .mochi-seat-figure > svg { max-width: 100%; max-height: 100%; }
+@media (max-width: 680px) and (max-height: 390px) {
+  #app #finish-modal .results-stage { --crest: 52px; }
+  #finish-modal .results-course-kicker { font-size: 9px; letter-spacing: .2px; }
+  #finish-modal .results-time { line-height: 1; }
+  #finish-modal .results-actions-sub button { line-height: 1.1; }
+  #finish-modal .podium-row { grid-template-columns: 28px minmax(0,1fr) auto; }
+  #finish-modal .podium-meta { grid-column: 2; grid-row: 2; }
+  #finish-modal .podium-meta:empty { display: none; }
+  #finish-modal :is(.podium-time, .podium-racing) { grid-column: 3; grid-row: 1; }
+}
+
+@media (max-width: 540px), (max-height: 500px) {
+  #room-browser-view { margin-top: 7px; gap: 8px; }
+  #app #room-browser-view .room-action-card { padding: 10px; gap: 7px; }
+  #room-browser-view .room-card-kicker { display: none; }
+  #room-browser-view .room-card-title { font-size: 15px; }
+  #room-browser-view .room-card-desc { margin-bottom: 0; font-size: 11.5px; }
+  #app #room-browser-view .room-profile-mini { gap: 6px; padding: 6px 9px; }
+  #app #room-browser-view .room-code-input { letter-spacing: 1px; padding-inline: 8px; }
+  #room-browser-view #btn-room-profile-edit { font-size: 11px; }
+}
+@media (max-height: 600px), (max-width: 350px) {
+  #room-browser-view .room-card-desc { display: none; }
+}

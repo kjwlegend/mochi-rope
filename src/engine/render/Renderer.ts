@@ -64,6 +64,8 @@ export interface RenderState {
   showDebug: boolean;
   showMinimap: boolean;
   compactMobile?: boolean;
+  safeInsets?: { top: number; right: number };
+  ropePrompt?: string;
   maxRopeLength: number;
   multiplayerRoomCode?: string | null;
   multiplayerMapBadge?: string | null;
@@ -170,10 +172,9 @@ export class Renderer {
     this.drawWaterfalls(ctx, state.course, state.water, minVisX, maxVisX, state.timeSec, theme);
     this.drawTimberBeams(ctx, state.course, minVisX, maxVisX, theme);
 
-    // 5. Subtle diegetic cavern chapter titles (fades out softly when hero passes near!)
-    // 5. Subtle diegetic world-space launch glyph only before starting (zero floating tutorial paragraphs!)
-    if (state.showMinimap && !state.timerRunning && !state.finished && state.activeCheckpointId === 0) {
-      this.drawDiegeticStartPrompt(ctx, state.worm, state.timeSec);
+    // 5. Match the launch prompt to the live binding or touch button.
+    if (state.ropePrompt && state.showMinimap && !state.timerRunning && !state.finished && state.activeCheckpointId === 0) {
+      this.drawDiegeticStartPrompt(ctx, state.worm, state.timeSec, state.ropePrompt);
     }
 
     // 6. High-craft destructible pixel terrain canvas
@@ -1790,11 +1791,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  /**
-   * Minimalist diegetic [SPACE] prompt right beside hero ONLY before moving on START.
-   * Vanishes immediately once you launch — zero floating mid-air tutorial text across the level!
-   */
-  private drawDiegeticStartPrompt(ctx: CanvasRenderingContext2D, worm: WormBody, timeSec: number): void {
+  private drawDiegeticStartPrompt(ctx: CanvasRenderingContext2D, worm: WormBody, timeSec: number, prompt: string): void {
     const bob = Math.sin(timeSec * 3.8) * 3;
     const px = worm.pos.x + 28 * worm.facing;
     const py = worm.pos.y - 44 + bob;
@@ -1809,20 +1806,21 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(255, 240, 178, 0.85)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(px - 26, py - 9);
-    ctx.lineTo(px + 26, py - 9);
-    ctx.lineTo(px + 29, py);
-    ctx.lineTo(px + 26, py + 9);
-    ctx.lineTo(px - 26, py + 9);
-    ctx.lineTo(px - 29, py);
+    ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const half = Math.max(14, Math.ceil(ctx.measureText(prompt).width / 2) + 7);
+    ctx.moveTo(px - half, py - 9);
+    ctx.lineTo(px + half, py - 9);
+    ctx.lineTo(px + half + 3, py);
+    ctx.lineTo(px + half, py + 9);
+    ctx.lineTo(px - half, py + 9);
+    ctx.lineTo(px - half - 3, py);
     ctx.closePath();
     ctx.stroke();
 
     ctx.fillStyle = '#fff5cc';
-    ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SPACE', px, py + 0.5);
+    ctx.fillText(prompt, px, py + 0.5);
     ctx.restore();
   }
 
@@ -3833,8 +3831,8 @@ export class Renderer {
     const drawW = portrait ? Math.round(mw * 0.5) : compact ? Math.round(mw * 0.62) : mw;
     const drawH = portrait ? Math.round(mh * 0.5) : compact ? Math.round(mh * 0.62) : mh;
     const headerH = compact ? 0 : isMp ? 20 : 0;
-    const x = portrait ? viewW - drawW - 12 : compact ? viewW - drawW - 14 : viewW - drawW - 20;
-    const y = portrait ? 114 : compact ? 48 : viewH - drawH - 20;
+    const x = viewW - drawW - (portrait ? 12 : compact ? 14 : 20) - (state.safeInsets?.right ?? 0);
+    const y = compact ? (portrait ? 114 : 49) + (state.safeInsets?.top ?? 0) : viewH - drawH - 20;
     const sx = drawW / course.terrain.width;
     const sy = drawH / course.terrain.height;
 

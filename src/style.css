@@ -913,6 +913,11 @@ body,
   box-shadow: 0 0 8px rgba(63, 230, 138, 0.85);
 }
 
+.prog-node.skipped {
+  background: transparent;
+  border: 1px dashed #ffda8b;
+}
+
 .prog-node.current {
   transform: rotate(45deg) scale(1.35);
   background: #ffe066;
@@ -5650,6 +5655,8 @@ button.mochi-seat.is-nudgeable:hover {
 }
 
 #app.mode-touch {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   touch-action: none;
   overscroll-behavior: none;
   -webkit-touch-callout: none;
@@ -5677,6 +5684,15 @@ button.mochi-seat.is-nudgeable:hover {
 
 #app.mode-touch .touch-only-item {
   display: flex !important;
+}
+
+/* A narrow keyboard window keeps its shortcuts and never gains virtual gamepads. */
+@media (max-width: 800px), (max-height: 450px) {
+  #app.mode-compact .title-footer-hint,
+  #app.mode-compact .gallery-close .key-glyph { display: none; }
+}
+@media (max-height: 390px) {
+  #app.mode-compact:not(.mode-touch) .curtain-item { min-height: 34px; }
 }
 
 /* Twin-Thumb Virtual Controller Overlay */
@@ -5977,32 +5993,34 @@ button.mochi-seat.is-nudgeable:hover {
 }
 
 /* =========================================================
-   MOBILE LANDSCAPE LAYOUT OVERRIDES (#app.mode-touch)
+   Compact layout for touch screens and narrow keyboard windows
    ========================================================= */
 
-/* 1. Compact Balanced 2-Column Title Screen (Fits 844×390 cleanly with ZERO overflow!) */
-#app.mode-touch .title-overlay {
+/* In landscape the title and the menu share a row, even on short phones. */
+#app.mode-compact .title-overlay {
   padding: calc(16px + env(safe-area-inset-top, 0px))
     calc(22px + env(safe-area-inset-right, 0px))
     calc(14px + env(safe-area-inset-bottom, 0px))
     calc(26px + env(safe-area-inset-left, 0px));
-  align-items: center;
+  align-items: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 
-#app.mode-touch .title-lang-bar {
+#app.mode-compact .title-lang-bar {
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: calc(14px + env(safe-area-inset-right, 0px));
   padding: 3px 6px;
   gap: 2px;
 }
 
-#app.mode-touch .lang-pill {
+#app.mode-compact .lang-pill {
   min-height: 34px;
   padding: 6px 11px;
   font-size: 12px;
 }
 
-#app.mode-touch .title-stage {
+#app.mode-compact .title-stage {
   max-width: none;
   width: 100%;
   flex-direction: row;
@@ -6012,7 +6030,7 @@ button.mochi-seat.is-nudgeable:hover {
   padding-top: 18px;
 }
 
-#app.mode-touch .title-hero-col {
+#app.mode-compact .title-hero-col {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -6020,7 +6038,7 @@ button.mochi-seat.is-nudgeable:hover {
   min-width: 0;
 }
 
-#app.mode-touch .title-nav-col {
+#app.mode-compact .title-nav-col {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -6028,7 +6046,7 @@ button.mochi-seat.is-nudgeable:hover {
   flex-shrink: 0;
 }
 
-#app.mode-touch .title-meta-col {
+#app.mode-compact .title-meta-col {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -6036,55 +6054,55 @@ button.mochi-seat.is-nudgeable:hover {
   margin-top: 10px;
 }
 
-#app.mode-touch .title-emblem-wrap {
+#app.mode-compact .title-emblem-wrap {
   margin-bottom: 4px;
   gap: 9px;
 }
 
-#app.mode-touch .title-crest-svg {
+#app.mode-compact .title-crest-svg {
   width: 44px;
   height: 44px;
 }
 
-#app.mode-touch .title-logo {
+#app.mode-compact .title-logo {
   font-size: clamp(34px, 5.2vw, 48px);
   letter-spacing: 3px;
 }
 
-#app.mode-touch .title-tagline {
+#app.mode-compact .title-tagline {
   margin-top: 8px;
   font-size: 11.5px;
   max-width: 360px;
 }
 
-#app.mode-touch .game-menu-list {
+#app.mode-compact .game-menu-list {
   margin-top: 0;
   width: 100%;
   gap: 2px;
 }
 
-#app.mode-touch .game-menu-item {
+#app.mode-compact .game-menu-item {
   min-height: 44px;
   padding: 8px 10px 8px 4px;
   gap: 10px;
 }
 
-#app.mode-touch .menu-label {
+#app.mode-compact .menu-label {
   font-size: 16px;
   letter-spacing: 1px;
 }
 
-#app.mode-touch .menu-sub {
+#app.mode-compact .menu-sub {
   font-size: 9px;
 }
 
-#app.mode-touch .title-tally {
+#app.mode-compact .title-tally {
   margin-top: 0;
   gap: 12px;
   font-size: 11.5px;
 }
 
-#app.mode-touch .title-profile-strip {
+#app.mode-compact .title-profile-strip {
   margin-top: 0;
   min-height: 38px;
   padding: 6px 14px;
@@ -6092,35 +6110,89 @@ button.mochi-seat.is-nudgeable:hover {
   border: 1px solid rgba(255, 224, 130, 0.36);
   border-radius: 999px;
   font-size: 12px;
+  max-width: 100%;
 }
 
-/* 2. Compact Safe-Area Gameplay HUD (Strictly above touch joystick z-index!) */
-#app.mode-touch .hud-track-header {
+#app.mode-compact #title-profile-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#app.mode-compact .title-profile-edit {
+  flex-shrink: 0;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.mode-compact .title-overlay {
+    padding: calc(54px + env(safe-area-inset-top, 0px))
+      calc(16px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px))
+      calc(20px + env(safe-area-inset-left, 0px));
+  }
+  #app.mode-compact .title-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, min(46%, 310px));
+    gap: 12px 20px;
+    padding-top: 0;
+  }
+  #app.mode-compact .title-nav-col { display: contents; }
+  #app.mode-compact .title-hero-col { align-self: end; }
+  #app.mode-compact .title-meta-col {
+    grid-column: 1;
+    margin-top: 0;
+    align-self: start;
+    gap: 8px 12px;
+  }
+  #app.mode-compact .game-menu-list {
+    grid-area: 1 / 2 / 3 / 3;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: rgba(5, 12, 26, 0.68);
+  }
+  #app.mode-compact .game-menu-item { padding-inline: 6px; }
+  #app.mode-compact .menu-sub { color: rgba(186, 209, 234, 0.68); }
+}
+
+@media (orientation: landscape) and (max-width: 720px) {
+  #app.mode-compact .title-logo { font-size: clamp(25px, 5vw, 34px); letter-spacing: 1px; }
+  #app.mode-compact .title-kicker { letter-spacing: 1.6px; font-size: 10px; }
+  #app.mode-compact .title-crest-svg { width: 36px; height: 36px; }
+  #app.mode-compact .title-sub-en { font-size: 11px; letter-spacing: 3px; }
+  #app.mode-compact .title-rule { width: 24px; }
+  #app.mode-compact .menu-sub { display: none; }
+  #app.mode-compact .title-tagline { display: none; }
+  #app.mode-compact .menu-label { font-size: 15px; }
+  #app.mode-compact .title-tally { font-size: 10.5px; gap: 8px; }
+}
+
+/* 2. Compact gameplay HUD */
+#app.mode-compact .hud-track-header {
   top: calc(8px + env(safe-area-inset-top, 0px));
   left: calc(12px + env(safe-area-inset-left, 0px));
   z-index: 26;
 }
 
-#app.mode-touch .biome-slash-bar {
+#app.mode-compact .biome-slash-bar {
   height: 22px;
 }
 
-#app.mode-touch .track-biome-kicker {
+#app.mode-compact .track-biome-kicker {
   font-size: 8.5px;
   letter-spacing: 1.4px;
 }
 
-#app.mode-touch .track-title-main {
+#app.mode-compact .track-title-main {
   font-size: 14px;
 }
 
-#app.mode-touch .track-meta-strip {
+#app.mode-compact .track-meta-strip {
   margin-top: 2px;
   gap: 8px;
   font-size: 10.5px;
 }
 
-#app.mode-touch .hud-room-ladder {
+#app.mode-compact .hud-room-ladder {
   margin-top: 6px;
   width: 226px;
   max-width: calc(44vw - env(safe-area-inset-left, 0px));
@@ -6129,60 +6201,60 @@ button.mochi-seat.is-nudgeable:hover {
   font-size: 10.5px;
 }
 
-#app.mode-touch .hud-ladder-collapse {
+#app.mode-compact .hud-ladder-collapse {
   width: 32px;
   height: 32px;
 }
 
-#app.mode-touch .hud-mp-rule-chip {
+#app.mode-compact .hud-mp-rule-chip {
   min-height: 32px;
   padding: 4px 4px;
   font-size: 10.5px;
 }
 
-#app.mode-touch .hud-mochi-pips {
+#app.mode-compact .hud-mochi-pips {
   gap: 2px;
 }
 
-#app.mode-touch .hud-mochi-pip {
+#app.mode-compact .hud-mochi-pip {
   width: 100%;
   height: 22px;
 }
 
-#app.mode-touch .hud-mochi-pip svg {
+#app.mode-compact .hud-mochi-pip svg {
   width: 19px;
   height: 19px;
 }
 
-#app.mode-touch .hud-ladder-btn {
+#app.mode-compact .hud-ladder-btn {
   min-height: 36px;
   padding: 6px 8px;
   font-size: 11px;
 }
 
-#app.mode-touch .hud-mp-track-bar {
+#app.mode-compact .hud-mp-track-bar {
   width: 196px;
   padding: 4px 8px;
   margin-top: 4px;
 }
 
-#app.mode-touch .hud-clock-cluster {
+#app.mode-compact .hud-clock-cluster {
   top: calc(6px + env(safe-area-inset-top, 0px));
 }
 
-#app.mode-touch .timer-display {
+#app.mode-compact .timer-display {
   font-size: 24px;
 }
 
-#app.mode-touch .medal-pace-time {
+#app.mode-compact .medal-pace-time {
   font-size: 11px;
 }
 
-#app.mode-touch .hud-filigree-wing {
+#app.mode-compact .hud-filigree-wing {
   display: none;
 }
 
-#app.mode-touch .hud-corner-keys {
+#app.mode-compact .hud-corner-keys {
   top: calc(8px + env(safe-area-inset-top, 0px));
   right: calc(12px + env(safe-area-inset-right, 0px));
   gap: 6px;
@@ -6190,19 +6262,19 @@ button.mochi-seat.is-nudgeable:hover {
   z-index: 26;
 }
 
-#app.mode-touch .hud-corner-utility-group {
+#app.mode-compact .hud-corner-utility-group {
   gap: 6px;
 }
 
-#app.mode-touch .hud-key-divider {
+#app.mode-compact .hud-key-divider {
   display: none;
 }
 
-#app.mode-touch .hud-corner-keys.racing {
+#app.mode-compact .hud-corner-keys.racing {
   opacity: 0.78;
 }
 
-#app.mode-touch .hud-corner-keys .ghost-key-link {
+#app.mode-compact .hud-corner-keys .ghost-key-link {
   padding: 7px 12px;
   background: rgba(8, 16, 32, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -6211,46 +6283,47 @@ button.mochi-seat.is-nudgeable:hover {
   min-height: 36px;
 }
 
-#app.mode-touch #btn-reset {
+#app.mode-compact .hud-corner-keys .key-glyph,
+#app.mode-compact #btn-reset {
   display: none;
 }
 
-#app.mode-touch .hud-flow-gauge {
+#app.mode-compact .hud-flow-gauge {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   gap: 7px;
 }
 
-#app.mode-touch .flow-blade-wrap {
+#app.mode-compact .flow-blade-wrap {
   width: 118px;
 }
 
-#app.mode-touch .flow-mode-label {
+#app.mode-compact .flow-mode-label {
   min-width: 38px;
   font-size: 9.5px;
 }
 
-#app.mode-touch .flow-vel-num {
+#app.mode-compact .flow-vel-num {
   min-width: 28px;
   font-size: 11px;
 }
 
-#app.mode-touch .hud-notice {
+#app.mode-compact .hud-notice {
   top: 66px;
   font-size: 11.5px;
   padding: 5px 18px;
 }
 
-#app.mode-touch .hud-split-ribbon {
+#app.mode-compact .hud-split-ribbon {
   top: 56px;
 }
 
-/* 3. Compact 2-Column Pause Overlay (Zero vertical scroll at 390px height!) */
-#app.mode-touch .pause-curtain-backdrop {
+/* 3. Two-column pause overlay */
+#app.mode-compact .pause-curtain-backdrop {
   background: rgba(4, 9, 18, 0.9);
   align-items: stretch;
 }
 
-#app.mode-touch .pause-curtain-panel {
+#app.mode-compact .pause-curtain-panel {
   width: 100%;
   max-width: 100%;
   padding: calc(16px + env(safe-area-inset-top, 0px))
@@ -6261,58 +6334,79 @@ button.mochi-seat.is-nudgeable:hover {
   gap: 28px;
   align-items: flex-start;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
 }
 
-#app.mode-touch .pause-col-main {
+#app.mode-compact .pause-col-main {
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-width: 240px;
+  min-width: 0;
 }
 
-#app.mode-touch .pause-col-settings {
+#app.mode-compact .pause-col-settings {
   display: flex;
   flex-direction: column;
   flex: 1.1;
-  min-width: 260px;
+  min-width: 0;
   padding-top: 44px;
 }
 
-#app.mode-touch .pause-heading {
+#app.mode-compact .pause-heading {
   font-size: 24px;
 }
 
-#app.mode-touch .pause-rule {
+#app.mode-compact .pause-rule {
   margin: 6px 0 10px;
 }
 
-#app.mode-touch .pause-divider {
+#app.mode-compact .pause-divider {
   display: none;
 }
 
-#app.mode-touch .pause-touch-back {
+#app.mode-compact .pause-touch-back {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: calc(18px + env(safe-area-inset-right, 0px));
   z-index: 8;
 }
 
-#app.mode-touch .curtain-item {
+#app.mode-compact .curtain-item {
   min-height: 40px;
   padding: 7px 6px;
   font-size: 14.5px;
 }
 
-#app.mode-touch .curtain-toggle {
+#app.mode-compact .curtain-toggle {
   min-height: 36px;
   padding: 6px 8px;
   font-size: 12px;
 }
 
+@media (orientation: landscape) and (max-height: 390px) {
+  #app.mode-compact .pause-curtain-panel {
+    gap: 16px;
+    padding: calc(8px + env(safe-area-inset-top, 0px))
+      calc(14px + env(safe-area-inset-right, 0px))
+      calc(10px + env(safe-area-inset-bottom, 0px))
+      calc(14px + env(safe-area-inset-left, 0px));
+  }
+  #app.mode-compact .pause-kicker {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    letter-spacing: 1px;
+  }
+  #app.mode-compact .pause-heading { font-size: 19px; margin-top: 2px; }
+  #app.mode-compact .pause-rule { margin: 4px 0; }
+  #app.mode-compact .curtain-item { padding-block: 5px; }
+}
+
 /* 4. Compact Scrollable Modals with Sticky iOS-Grade Back Bar */
-#app.mode-touch .gallery-backdrop,
-#app.mode-touch .results-backdrop {
+#app.mode-compact .gallery-backdrop,
+#app.mode-compact .results-backdrop {
   background: rgba(4, 10, 22, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -6325,15 +6419,15 @@ button.mochi-seat.is-nudgeable:hover {
   -webkit-overflow-scrolling: touch;
 }
 
-#app.mode-touch .gallery-container,
-#app.mode-touch .lb-container,
-#app.mode-touch .room-container {
+#app.mode-compact .gallery-container,
+#app.mode-compact .lb-container,
+#app.mode-compact .room-container {
   max-height: none;
   overflow: visible;
   padding: 0 16px 16px;
 }
 
-#app.mode-touch .gallery-header {
+#app.mode-compact .gallery-header {
   position: sticky;
   top: calc(-10px - env(safe-area-inset-top, 0px));
   z-index: 16;
@@ -6345,12 +6439,12 @@ button.mochi-seat.is-nudgeable:hover {
   border-bottom: 1px solid rgba(255, 224, 128, 0.2);
 }
 
-#app.mode-touch .gallery-header h2 {
+#app.mode-compact .gallery-header h2 {
   font-size: 19px;
 }
 
 /* High-Contrast Tactile iOS Back Pill (Always >= 40px tall, crystal clear!) */
-#app.mode-touch .gallery-close {
+#app.mode-compact .gallery-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6369,12 +6463,12 @@ button.mochi-seat.is-nudgeable:hover {
   flex-shrink: 0;
 }
 
-#app.mode-touch .gallery-close:active {
+#app.mode-compact .gallery-close:active {
   transform: scale(0.95);
   background: rgba(255, 224, 102, 0.3);
 }
 
-#app.mode-touch #btn-lb-refresh {
+#app.mode-compact #btn-lb-refresh {
   min-height: 38px;
   padding: 6px 13px;
   border-radius: 999px;
@@ -6383,7 +6477,7 @@ button.mochi-seat.is-nudgeable:hover {
   font-size: 12px;
 }
 
-#app.mode-touch .lb-course-tabs {
+#app.mode-compact .lb-course-tabs {
   flex-wrap: nowrap;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -6392,28 +6486,28 @@ button.mochi-seat.is-nudgeable:hover {
   padding-bottom: 6px;
 }
 
-#app.mode-touch .lb-course-tabs::-webkit-scrollbar {
+#app.mode-compact .lb-course-tabs::-webkit-scrollbar {
   display: none;
 }
 
-#app.mode-touch .lb-tab-btn {
+#app.mode-compact .lb-tab-btn {
   min-height: 36px;
   padding: 7px 11px;
   flex-shrink: 0;
 }
 
-#app.mode-touch .lb-color-dot {
+#app.mode-compact .lb-color-dot {
   width: 24px;
   height: 24px;
 }
 
-#app.mode-touch .lb-save-nick-btn {
+#app.mode-compact .lb-save-nick-btn {
   min-height: 38px;
   padding: 7px 16px;
   font-size: 12.5px;
 }
 
-#app.mode-touch .online-rename-link {
+#app.mode-compact .online-rename-link {
   min-height: 34px;
   padding: 6px 12px;
   background: rgba(255, 224, 128, 0.12);
@@ -6422,126 +6516,118 @@ button.mochi-seat.is-nudgeable:hover {
   font-size: 11.5px;
 }
 
-#app.mode-touch .room-copy-btn,
-#app.mode-touch .room-leave-btn {
+#app.mode-compact .room-copy-btn,
+#app.mode-compact .room-leave-btn {
   min-height: 38px !important;
   padding: 7px 14px !important;
   font-size: 12px !important;
 }
 
-#app.mode-touch .room-rule-card {
+#app.mode-compact .room-rule-card {
   min-height: 48px;
 }
 
-#app.mode-touch #btn-room-create,
-#app.mode-touch .room-active-footer button {
+#app.mode-compact #btn-room-create,
+#app.mode-compact .room-active-footer button {
   min-height: 44px;
 }
 
-#app.mode-touch .gallery-grid {
+#app.mode-compact .gallery-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-#app.mode-touch .stage-thumb-wrap {
+#app.mode-compact .stage-thumb-wrap {
   height: 68px;
 }
 
-#app.mode-touch .stage-body {
+#app.mode-compact .stage-body {
   padding: 8px 10px 9px;
 }
 
-#app.mode-touch .stage-desc {
+#app.mode-compact .stage-desc {
   display: none;
 }
 
-#app.mode-touch .gallery-utility-row {
+#app.mode-compact .gallery-utility-row {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: 10px;
 }
 
-#app.mode-touch .lb-rows-body {
+#app.mode-compact .lb-rows-body {
   min-height: 96px;
   max-height: 150px;
 }
 
-#app.mode-touch .room-roster-body,
-#app.mode-touch .room-public-list {
+#app.mode-compact .room-roster-body,
+#app.mode-compact .room-public-list {
   min-height: 0;
   max-height: 165px;
 }
 
-#app.mode-touch .room-stage-hero {
+#app.mode-compact .room-stage-hero {
   height: 98px;
 }
 
-#app.mode-touch .room-hero-desc {
+#app.mode-compact .room-hero-desc {
   display: none;
 }
 
-#app.mode-touch .room-map-grid {
+#app.mode-compact .room-map-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
-#app.mode-touch .room-map-tile-thumb {
+#app.mode-compact .room-map-tile-thumb {
   height: 34px;
 }
 
-#app.mode-touch .mochi-seat {
+#app.mode-compact .mochi-seat {
   padding: 5px 3px 4px;
 }
 
-#app.mode-touch .mochi-seat-figure {
+#app.mode-compact .mochi-seat-figure {
   width: 28px;
   height: 28px;
 }
 
-#app.mode-touch .results-stage {
+#app.mode-compact .results-stage {
   padding: 14px 18px;
   max-width: 720px;
   gap: 8px;
 }
 
-#app.mode-touch .results-time {
+#app.mode-compact .results-time {
   font-size: 38px;
 }
 
-#app.mode-touch .results-rank-slot svg {
+#app.mode-compact .results-rank-slot svg {
   width: 68px;
   height: 68px;
 }
 
-#app.mode-touch .boot-logo-svg {
+#app.mode-compact .boot-logo-svg {
   width: 122px;
   height: 122px;
 }
 
-#app.mode-touch .boot-brand-lockup {
+#app.mode-compact .boot-brand-lockup {
   margin-bottom: 14px;
 }
 
-#app.mode-touch .boot-wordmark {
+#app.mode-compact .boot-wordmark {
   font-size: 30px;
 }
 
-#app.mode-touch .boot-tip-strip {
+#app.mode-compact .boot-tip-strip {
   margin-top: 14px;
   padding: 6px 12px;
 }
 
 @media (max-width: 700px) {
-  #app.mode-touch .gallery-grid {
+  #app.mode-compact .gallery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  #app.mode-touch .title-stage {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  #app.mode-touch .title-nav-col {
-    width: 100%;
   }
 }
 
@@ -6972,9 +7058,11 @@ button.mochi-seat.is-nudgeable:hover {
   }
 }
 
-/* Mobile Landscape Compact 2-Column Mochi Studio (Fits iPhone 18 landscape cleanly!) */
-#app.mode-touch .setup-backdrop {
+/* Compact onboarding for touch devices. */
+#app.mode-compact .setup-backdrop {
   overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   align-items: safe center;
   padding: calc(10px + env(safe-area-inset-top, 0px))
@@ -6983,8 +7071,8 @@ button.mochi-seat.is-nudgeable:hover {
     calc(18px + env(safe-area-inset-left, 0px));
 }
 
-#app.mode-touch .setup-card {
-  width: min(720px, 94vw);
+#app.mode-compact .setup-card {
+  width: min(720px, 100%);
   max-height: none;
   padding: 14px 22px 16px;
   display: grid;
@@ -6994,69 +7082,90 @@ button.mochi-seat.is-nudgeable:hover {
   align-items: center;
 }
 
-#app.mode-touch .setup-close-btn {
+#app.mode-compact .setup-close-btn {
   width: 38px;
   height: 38px;
   border-radius: 50%;
   font-size: 22px;
 }
 
-#app.mode-touch .setup-header {
+#app.mode-compact .setup-header {
   grid-column: 1 / -1;
   gap: 2px;
 }
 
-#app.mode-touch .setup-title {
+#app.mode-compact .setup-title {
   font-size: 20px;
 }
 
-#app.mode-touch .setup-subtitle {
+#app.mode-compact .setup-subtitle {
   display: none;
 }
 
-#app.mode-touch .setup-mochi-svg {
+#app.mode-compact .setup-mochi-svg {
   width: 122px;
   height: 114px;
 }
 
-#app.mode-touch .setup-speech-bubble {
+#app.mode-compact .setup-speech-bubble {
   font-size: 11px;
   padding: 4px 11px;
   margin-bottom: 6px;
 }
 
-#app.mode-touch .setup-swatch {
+#app.mode-compact .setup-swatch {
   width: 34px;
   height: 34px;
 }
 
-#app.mode-touch .setup-save-btn {
+#app.mode-compact .setup-save-btn {
   min-height: 44px;
   font-size: 14px !important;
 }
 
+/* Keep native keyboards from zooming the input or shrinking the form columns. */
+#app.mode-compact .setup-nick-input { font-size: 16px; }
+#app.mode-compact :is(.setup-form, .setup-field, .setup-mochi-stage) { min-width: 0; }
+#app.mode-compact .setup-nameplate-preview { max-width: 100%; }
+#app.mode-compact #setup-preview-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  #app.mode-compact .setup-card {
+    grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+    padding: 10px 14px;
+    gap: 6px 14px;
+  }
+  #app.mode-compact .setup-kicker { display: none; }
+  #app.mode-compact .setup-mochi-stage { padding-inline: 6px; }
+  #app.mode-compact .setup-color-swatches { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #app.mode-compact .setup-field { gap: 4px; }
+  #app.mode-compact .setup-form { gap: 8px; }
+  #app.mode-compact .setup-save-btn { letter-spacing: .5px; }
+}
+
 /* =========================================================
-   MOBILE PORTRAIT NATIVE LAYOUT (#app.mode-touch.mode-portrait)
-   First-class handheld portrait ergonomics (e.g. iPhone 18 402×874)
-   without regressing Landscape or Desktop!
+   Compact portrait layout
    ========================================================= */
 
 /* 1. Portrait Title Screen: Balanced Centered Vertical Hero + Symmetric Menu */
-#app.mode-touch.mode-portrait .title-overlay {
+#app.mode-compact.mode-portrait .title-overlay {
   padding: calc(56px + env(safe-area-inset-top, 0px))
     calc(20px + env(safe-area-inset-right, 0px))
     calc(24px + env(safe-area-inset-bottom, 0px))
     calc(20px + env(safe-area-inset-left, 0px));
   justify-content: center;
-  align-items: center;
+  align-items: safe center;
 }
 
-#app.mode-touch.mode-portrait .title-lang-bar {
+#app.mode-compact.mode-portrait .title-lang-bar {
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: calc(14px + env(safe-area-inset-right, 0px));
 }
 
-#app.mode-touch.mode-portrait .title-stage {
+#app.mode-compact.mode-portrait .title-stage {
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
@@ -7067,43 +7176,43 @@ button.mochi-seat.is-nudgeable:hover {
   padding-top: 0;
 }
 
-#app.mode-touch.mode-portrait .title-hero-col {
+#app.mode-compact.mode-portrait .title-hero-col {
   align-items: center;
   text-align: center;
   flex: 0 0 auto;
 }
 
-#app.mode-touch.mode-portrait .title-emblem-wrap,
-#app.mode-touch.mode-portrait .title-sub-row {
+#app.mode-compact.mode-portrait .title-emblem-wrap,
+#app.mode-compact.mode-portrait .title-sub-row {
   justify-content: center;
 }
 
-#app.mode-touch.mode-portrait .title-crest-svg {
+#app.mode-compact.mode-portrait .title-crest-svg {
   width: 52px;
   height: 52px;
 }
 
-#app.mode-touch.mode-portrait .title-logo {
+#app.mode-compact.mode-portrait .title-logo {
   font-size: clamp(38px, 10.8vw, 48px);
   letter-spacing: 3px;
 }
 
-#app.mode-touch.mode-portrait .title-tagline {
+#app.mode-compact.mode-portrait .title-tagline {
   max-width: 320px;
   text-align: center;
   font-size: 12px;
 }
 
-#app.mode-touch.mode-portrait .title-nav-col {
+#app.mode-compact.mode-portrait .title-nav-col {
   width: 100%;
   align-items: stretch;
 }
 
-#app.mode-touch.mode-portrait .game-menu-list {
+#app.mode-compact.mode-portrait .game-menu-list {
   gap: 6px;
 }
 
-#app.mode-touch.mode-portrait .game-menu-item {
+#app.mode-compact.mode-portrait .game-menu-item {
   min-height: 48px;
   padding: 10px 14px;
   border-radius: 10px;
@@ -7112,14 +7221,14 @@ button.mochi-seat.is-nudgeable:hover {
   transform: none !important;
 }
 
-#app.mode-touch.mode-portrait .game-menu-item.selected,
-#app.mode-touch.mode-portrait .game-menu-item:hover {
+#app.mode-compact.mode-portrait .game-menu-item.selected,
+#app.mode-compact.mode-portrait .game-menu-item:hover {
   background: linear-gradient(95deg, rgba(255, 224, 102, 0.16), rgba(8, 17, 34, 0.72));
   border-color: rgba(255, 224, 102, 0.52);
   transform: none !important;
 }
 
-#app.mode-touch.mode-portrait .title-meta-col {
+#app.mode-compact.mode-portrait .title-meta-col {
   width: 100%;
   justify-content: space-between;
   margin-top: 14px;
@@ -7128,15 +7237,32 @@ button.mochi-seat.is-nudgeable:hover {
   gap: 10px;
 }
 
-/* 2. Portrait Cute Mochi Setup Studio: Single-Column Vertical Card (ZERO horizontal overflow) */
-#app.mode-touch.mode-portrait .setup-backdrop {
+@media (max-height: 690px) {
+  #app.mode-compact.mode-portrait .title-overlay { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  #app.mode-compact.mode-portrait .title-stage { gap: 12px; }
+  #app.mode-compact.mode-portrait .title-crest-svg { width: 40px; height: 40px; }
+  #app.mode-compact.mode-portrait .title-logo { font-size: clamp(30px, 9vw, 38px); }
+  #app.mode-compact.mode-portrait .title-sub-row { margin-top: 5px; }
+  #app.mode-compact.mode-portrait .title-sub-en { font-size: 11px; letter-spacing: 4px; }
+  #app.mode-compact.mode-portrait .title-tagline { display: none; }
+  #app.mode-compact.mode-portrait .game-menu-list { gap: 4px; }
+  #app.mode-compact.mode-portrait .game-menu-item { min-height: 44px; padding: 7px 11px; }
+  #app.mode-compact.mode-portrait .title-meta-col { margin-top: 9px; padding-top: 8px; gap: 6px; }
+}
+@media (max-height: 520px) {
+  #app.mode-compact.mode-portrait .title-emblem-wrap,
+  #app.mode-compact.mode-portrait .title-sub-row { display: none; }
+}
+
+/* 2. Single-column portrait profile editor */
+#app.mode-compact.mode-portrait .setup-backdrop {
   padding: calc(14px + env(safe-area-inset-top, 0px))
     14px
     calc(16px + env(safe-area-inset-bottom, 0px))
     14px;
 }
 
-#app.mode-touch.mode-portrait .setup-card {
+#app.mode-compact.mode-portrait .setup-card {
   width: min(370px, 100%);
   padding: 20px 18px 18px;
   display: flex;
@@ -7146,86 +7272,103 @@ button.mochi-seat.is-nudgeable:hover {
   overflow-x: hidden;
 }
 
-#app.mode-touch.mode-portrait .setup-close-btn {
+#app.mode-compact.mode-portrait .setup-close-btn {
   top: 12px;
   right: 12px;
   width: 36px;
   height: 36px;
 }
 
-#app.mode-touch.mode-portrait .setup-header {
+#app.mode-compact.mode-portrait .setup-header {
   padding: 0 38px;
   gap: 4px;
 }
 
-#app.mode-touch.mode-portrait .setup-title {
+#app.mode-compact.mode-portrait .setup-title {
   font-size: 21px;
   letter-spacing: 1px;
 }
 
-#app.mode-touch.mode-portrait .setup-subtitle {
+#app.mode-compact.mode-portrait .setup-subtitle {
   display: block;
   font-size: 11.5px;
   line-height: 1.45;
 }
 
-#app.mode-touch.mode-portrait .setup-mochi-svg {
+#app.mode-compact.mode-portrait .setup-mochi-svg {
   width: 126px;
   height: 118px;
 }
 
-#app.mode-touch.mode-portrait .setup-form {
+#app.mode-compact.mode-portrait .setup-form {
   width: 100%;
   min-width: 0;
   gap: 13px;
 }
 
-#app.mode-touch.mode-portrait .setup-nick-input {
+#app.mode-compact.mode-portrait .setup-nick-input {
   min-height: 42px;
-  font-size: 15px;
 }
 
-#app.mode-touch.mode-portrait .setup-random-btn {
+#app.mode-compact.mode-portrait .setup-random-btn {
   width: 44px;
   min-height: 42px;
 }
 
-#app.mode-touch.mode-portrait .setup-color-swatches {
+#app.mode-compact.mode-portrait .setup-color-swatches {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 8px;
   width: 100%;
 }
 
-#app.mode-touch.mode-portrait .setup-swatch {
+#app.mode-compact.mode-portrait .setup-swatch {
   width: 40px;
   height: 40px;
 }
 
-#app.mode-touch.mode-portrait .setup-save-btn {
+#app.mode-compact.mode-portrait .setup-save-btn {
   width: 100%;
   min-height: 46px;
   font-size: 15px !important;
 }
 
+@media (max-height: 700px) {
+  #app.mode-compact.mode-portrait .setup-card { gap: 9px; padding: 14px; }
+  #app.mode-compact.mode-portrait .setup-header { padding: 0 24px; }
+  #app.mode-compact.mode-portrait .setup-title { font-size: 18px; letter-spacing: .5px; }
+  #app.mode-compact.mode-portrait :is(.setup-kicker, .setup-subtitle) { display: none; }
+  #app.mode-compact.mode-portrait .setup-mochi-stage { padding: 6px 8px 0; }
+  #app.mode-compact.mode-portrait .setup-mochi-svg { width: 102px; height: 96px; }
+  #app.mode-compact.mode-portrait .setup-form { gap: 10px; }
+  #app.mode-compact.mode-portrait .setup-field { gap: 5px; }
+  #app.mode-compact.mode-portrait .setup-close-btn { top: 8px; right: 6px; }
+}
+@media (max-height: 530px) {
+  #app.mode-compact.mode-portrait .setup-speech-bubble { display: none; }
+  #app.mode-compact.mode-portrait .setup-mochi-stage { flex-direction: row-reverse; justify-content: center; gap: 8px; }
+  #app.mode-compact.mode-portrait .setup-mochi-svg { width: 84px; height: 78px; }
+  #app.mode-compact.mode-portrait .setup-nameplate-preview { max-width: 55%; }
+}
+
 /* 3. Portrait Modal Containers & Sticky Header (Stage Select, Leaderboard, Multiplayer Room) */
-#app.mode-touch.mode-portrait .gallery-backdrop,
-#app.mode-touch.mode-portrait .results-backdrop {
+#app.mode-compact.mode-portrait .gallery-backdrop,
+#app.mode-compact.mode-portrait .results-backdrop {
   padding: calc(10px + env(safe-area-inset-top, 0px))
     10px
     calc(18px + env(safe-area-inset-bottom, 0px))
     10px;
 }
 
-#app.mode-touch.mode-portrait .gallery-container,
-#app.mode-touch.mode-portrait .lb-container,
-#app.mode-touch.mode-portrait .room-container {
+#app.mode-compact.mode-portrait .gallery-container,
+#app.mode-compact.mode-portrait .lb-container,
+#app.mode-compact.mode-portrait .room-container {
   width: 100%;
   max-width: 100%;
   padding: 0 12px 16px;
   overflow-x: hidden;
 }
 
-#app.mode-touch.mode-portrait .gallery-header {
+#app.mode-compact.mode-portrait .gallery-header {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
@@ -7233,13 +7376,13 @@ button.mochi-seat.is-nudgeable:hover {
   padding: 10px 12px;
 }
 
-#app.mode-touch.mode-portrait .gallery-title-block {
+#app.mode-compact.mode-portrait .gallery-title-block {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
 }
 
-#app.mode-touch.mode-portrait .gallery-kicker {
+#app.mode-compact.mode-portrait .gallery-kicker {
   display: block;
   max-width: 100%;
   font-size: 9px;
@@ -7249,13 +7392,13 @@ button.mochi-seat.is-nudgeable:hover {
   text-overflow: ellipsis;
 }
 
-#app.mode-touch.mode-portrait .gallery-header h2 {
+#app.mode-compact.mode-portrait .gallery-header h2 {
   font-size: 18px;
   letter-spacing: 1px;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .gallery-close {
+#app.mode-compact.mode-portrait .gallery-close {
   min-height: 38px;
   min-width: 72px;
   padding: 6px 12px 6px 9px;
@@ -7265,7 +7408,7 @@ button.mochi-seat.is-nudgeable:hover {
   margin-left: auto;
 }
 
-#app.mode-touch.mode-portrait .gallery-summary {
+#app.mode-compact.mode-portrait .gallery-summary {
   order: 3;
   flex: 1 0 100%;
   margin-left: 0;
@@ -7278,27 +7421,27 @@ button.mochi-seat.is-nudgeable:hover {
 }
 
 /* 4. Portrait Stage Select Gallery & Single-Column Utility Row */
-#app.mode-touch.mode-portrait .gallery-grid {
+#app.mode-compact.mode-portrait .gallery-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 
-#app.mode-touch.mode-portrait .stage-thumb-wrap {
+#app.mode-compact.mode-portrait .stage-thumb-wrap {
   height: 74px;
 }
 
-#app.mode-touch.mode-portrait .stage-body {
+#app.mode-compact.mode-portrait .stage-body {
   padding: 7px 8px 8px;
   gap: 4px;
 }
 
-#app.mode-touch.mode-portrait .stage-name-line {
+#app.mode-compact.mode-portrait .stage-name-line {
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
 }
 
-#app.mode-touch.mode-portrait .stage-name {
+#app.mode-compact.mode-portrait .stage-name {
   font-size: 13.5px;
   white-space: nowrap;
   overflow: hidden;
@@ -7306,77 +7449,77 @@ button.mochi-seat.is-nudgeable:hover {
   max-width: 100%;
 }
 
-#app.mode-touch.mode-portrait .stage-biome-sub {
+#app.mode-compact.mode-portrait .stage-biome-sub {
   font-size: 9.5px;
 }
 
-#app.mode-touch.mode-portrait .stage-foot {
+#app.mode-compact.mode-portrait .stage-foot {
   gap: 4px;
   padding-top: 6px;
 }
 
-#app.mode-touch.mode-portrait .stage-pb-val {
+#app.mode-compact.mode-portrait .stage-pb-val {
   font-size: 11px;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .stage-gold-hint {
+#app.mode-compact.mode-portrait .stage-gold-hint {
   font-size: 9.5px;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .stage-stars-group svg {
+#app.mode-compact.mode-portrait .stage-stars-group svg {
   width: 12px;
   height: 12px;
 }
 
-#app.mode-touch.mode-portrait .gallery-utility-row {
+#app.mode-compact.mode-portrait .gallery-utility-row {
   grid-template-columns: 1fr;
   gap: 10px;
 }
 
-#app.mode-touch.mode-portrait .sandbox-bar-btn {
+#app.mode-compact.mode-portrait .sandbox-bar-btn {
   gap: 10px;
   padding: 8px 10px 8px 8px;
 }
 
-#app.mode-touch.mode-portrait .sandbox-mini-thumb {
+#app.mode-compact.mode-portrait .sandbox-mini-thumb {
   width: 82px;
   height: 42px;
 }
 
-#app.mode-touch.mode-portrait .sandbox-bar-top {
+#app.mode-compact.mode-portrait .sandbox-bar-top {
   gap: 6px;
   font-size: 12.5px;
   flex-wrap: nowrap;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .sandbox-bar-top b,
-#app.mode-touch.mode-portrait .sandbox-bar-top span {
+#app.mode-compact.mode-portrait .sandbox-bar-top b,
+#app.mode-compact.mode-portrait .sandbox-bar-top span {
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .sandbox-bar-meta {
+#app.mode-compact.mode-portrait .sandbox-bar-meta {
   gap: 8px;
   font-size: 10.5px;
   white-space: nowrap;
 }
 
 /* 5. Portrait Leaderboard: Clean Header, Stacked Profile Bar & Overflow-Free 4-Column Table */
-#app.mode-touch.mode-portrait .lb-title-row {
+#app.mode-compact.mode-portrait .lb-title-row {
   flex-wrap: wrap;
   gap: 5px 8px;
   align-items: center;
 }
 
-#app.mode-touch.mode-portrait .lb-status-pill {
+#app.mode-compact.mode-portrait .lb-status-pill {
   white-space: nowrap;
   font-size: 10px;
   padding: 2px 7px;
 }
 
-#app.mode-touch.mode-portrait .lb-header-actions {
+#app.mode-compact.mode-portrait .lb-header-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -7384,7 +7527,7 @@ button.mochi-seat.is-nudgeable:hover {
   flex-shrink: 0;
 }
 
-#app.mode-touch.mode-portrait #btn-lb-refresh {
+#app.mode-compact.mode-portrait #btn-lb-refresh {
   white-space: nowrap;
   min-height: 38px;
   padding: 6px 10px;
@@ -7392,148 +7535,148 @@ button.mochi-seat.is-nudgeable:hover {
   flex-shrink: 0;
 }
 
-#app.mode-touch.mode-portrait .lb-profile-bar {
+#app.mode-compact.mode-portrait .lb-profile-bar {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
   padding: 10px 12px;
 }
 
-#app.mode-touch.mode-portrait .lb-profile-left,
-#app.mode-touch.mode-portrait .lb-profile-right {
+#app.mode-compact.mode-portrait .lb-profile-left,
+#app.mode-compact.mode-portrait .lb-profile-right {
   width: 100%;
   flex-wrap: wrap;
   gap: 7px 8px;
 }
 
-#app.mode-touch.mode-portrait .lb-profile-label {
+#app.mode-compact.mode-portrait .lb-profile-label {
   flex: 1 0 100%;
 }
 
-#app.mode-touch.mode-portrait .lb-nickname-input {
+#app.mode-compact.mode-portrait .lb-nickname-input {
   flex: 1 1 0;
   width: auto;
   min-width: 0;
   min-height: 38px;
 }
 
-#app.mode-touch.mode-portrait .lb-save-nick-btn {
+#app.mode-compact.mode-portrait .lb-save-nick-btn {
   white-space: nowrap;
   flex-shrink: 0;
   min-height: 38px;
   padding: 6px 15px;
 }
 
-#app.mode-touch.mode-portrait .lb-color-swatches {
+#app.mode-compact.mode-portrait .lb-color-swatches {
   flex-wrap: wrap;
   gap: 9px;
 }
 
-#app.mode-touch.mode-portrait .lb-table-head,
-#app.mode-touch.mode-portrait .lb-row {
+#app.mode-compact.mode-portrait .lb-table-head,
+#app.mode-compact.mode-portrait .lb-row {
   grid-template-columns: 42px minmax(0, 1fr) 74px 72px;
   gap: 6px;
   padding: 8px 6px;
 }
 
-#app.mode-touch.mode-portrait .lb-table-head > :nth-child(3),
-#app.mode-touch.mode-portrait .lb-row > :nth-child(3) {
+#app.mode-compact.mode-portrait .lb-table-head > :nth-child(3),
+#app.mode-compact.mode-portrait .lb-row > :nth-child(3) {
   display: none;
 }
 
-#app.mode-touch.mode-portrait .lb-table-head span {
+#app.mode-compact.mode-portrait .lb-table-head span {
   white-space: nowrap;
   font-size: 10px;
   letter-spacing: 0.4px;
 }
 
-#app.mode-touch.mode-portrait .lb-player-cell {
+#app.mode-compact.mode-portrait .lb-player-cell {
   min-width: 0;
   overflow: hidden;
 }
 
-#app.mode-touch.mode-portrait .lb-player-name {
+#app.mode-compact.mode-portrait .lb-player-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .lb-challenge-btn {
+#app.mode-compact.mode-portrait .lb-challenge-btn {
   padding: 6px 8px;
   font-size: 10.5px;
   white-space: nowrap;
   min-height: 32px;
 }
 
-#app.mode-touch.mode-portrait .lb-rows-body {
+#app.mode-compact.mode-portrait .lb-rows-body {
   max-height: 290px;
 }
 
-#app.mode-touch.mode-portrait .lb-my-footer {
+#app.mode-compact.mode-portrait .lb-my-footer {
   flex-wrap: wrap;
   gap: 6px 12px;
   font-size: 11.5px;
 }
 
-#app.mode-touch.mode-portrait .lb-my-footer > * {
+#app.mode-compact.mode-portrait .lb-my-footer > * {
   white-space: nowrap;
 }
 
 /* 6. Portrait Multiplayer Room Browser & Active Command Deck */
-#app.mode-touch.mode-portrait .room-profile-mini {
+#app.mode-compact.mode-portrait .room-profile-mini {
   flex-wrap: wrap;
   gap: 8px;
   padding: 9px 11px;
 }
 
-#app.mode-touch.mode-portrait .room-entry-grid {
+#app.mode-compact.mode-portrait .room-entry-grid {
   grid-template-columns: 1fr;
   gap: 12px;
 }
 
-#app.mode-touch.mode-portrait .room-action-card {
+#app.mode-compact.mode-portrait .room-action-card {
   padding: 14px;
 }
 
-#app.mode-touch.mode-portrait .room-code-form {
+#app.mode-compact.mode-portrait .room-code-form {
   width: 100%;
   gap: 8px;
 }
 
-#app.mode-touch.mode-portrait .room-code-input {
+#app.mode-compact.mode-portrait .room-code-input {
   min-width: 0;
   flex: 1 1 0;
   min-height: 42px;
 }
 
-#app.mode-touch.mode-portrait #btn-room-join {
+#app.mode-compact.mode-portrait #btn-room-join {
   flex-shrink: 0;
   white-space: nowrap;
   min-height: 42px;
   padding: 0 18px;
 }
 
-#app.mode-touch.mode-portrait .room-public-list {
+#app.mode-compact.mode-portrait .room-public-list {
   max-height: 250px;
 }
 
-#app.mode-touch.mode-portrait .room-public-row {
+#app.mode-compact.mode-portrait .room-public-row {
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 8px 10px;
   padding: 9px 10px;
 }
 
-#app.mode-touch.mode-portrait .room-pub-thumb {
+#app.mode-compact.mode-portrait .room-pub-thumb {
   width: 76px;
   height: 42px;
 }
 
-#app.mode-touch.mode-portrait .room-pub-occupancy {
+#app.mode-compact.mode-portrait .room-pub-occupancy {
   grid-column: 1 / 2;
   align-items: flex-start;
 }
 
-#app.mode-touch.mode-portrait .room-public-row > button {
+#app.mode-compact.mode-portrait .room-public-row > button {
   grid-column: 2 / 3;
   justify-self: end;
   min-height: 36px;
@@ -7541,137 +7684,137 @@ button.mochi-seat.is-nudgeable:hover {
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .room-hero-banner {
+#app.mode-compact.mode-portrait .room-hero-banner {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
   padding: 11px 12px;
 }
 
-#app.mode-touch.mode-portrait .room-code-block {
+#app.mode-compact.mode-portrait .room-code-block {
   justify-content: space-between;
   width: 100%;
   gap: 10px;
 }
 
-#app.mode-touch.mode-portrait .room-code-big {
+#app.mode-compact.mode-portrait .room-code-big {
   font-size: 24px;
   letter-spacing: 4px;
 }
 
-#app.mode-touch.mode-portrait .room-hero-btns {
+#app.mode-compact.mode-portrait .room-hero-btns {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   width: 100%;
 }
 
-#app.mode-touch.mode-portrait .room-copy-btn,
-#app.mode-touch.mode-portrait .room-leave-btn {
+#app.mode-compact.mode-portrait .room-copy-btn,
+#app.mode-compact.mode-portrait .room-leave-btn {
   width: 100%;
   justify-content: center;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .room-active-grid {
+#app.mode-compact.mode-portrait .room-active-grid {
   grid-template-columns: 1fr;
   gap: 16px;
 }
 
-#app.mode-touch.mode-portrait .room-map-grid {
+#app.mode-compact.mode-portrait .room-map-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
   align-items: stretch;
 }
 
-#app.mode-touch.mode-portrait .room-map-tile {
+#app.mode-compact.mode-portrait .room-map-tile {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-#app.mode-touch.mode-portrait .room-mochi-stage {
+#app.mode-compact.mode-portrait .room-mochi-stage {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
-#app.mode-touch.mode-portrait .room-roster-body {
+#app.mode-compact.mode-portrait .room-roster-body {
   max-height: 220px;
 }
 
-#app.mode-touch.mode-portrait .room-active-footer {
+#app.mode-compact.mode-portrait .room-active-footer {
   display: grid;
   grid-template-columns: 1fr;
   gap: 8px;
 }
 
-/* 7. Portrait Gameplay HUD: Zero-Collision 3-Tier Top Layout + Raised Speed Gauge */
-#app.mode-touch.mode-portrait .hud-track-header {
+/* 7. Portrait HUD: speed shares the clock row and leaves the course clear. */
+#app.mode-compact.mode-portrait .hud-track-header {
   top: calc(6px + env(safe-area-inset-top, 0px));
   left: calc(10px + env(safe-area-inset-left, 0px));
   max-width: calc(100vw - 20px);
 }
 
-#app.mode-touch.mode-portrait .track-header-row,
-#app.mode-touch.mode-portrait .track-meta-strip {
+#app.mode-compact.mode-portrait .track-header-row,
+#app.mode-compact.mode-portrait .track-meta-strip {
   max-width: 48vw;
 }
 
-#app.mode-touch.mode-portrait .track-title-stack {
+#app.mode-compact.mode-portrait .track-title-stack {
   min-width: 0;
   overflow: hidden;
 }
 
-#app.mode-touch.mode-portrait .track-title-main {
+#app.mode-compact.mode-portrait .track-title-main {
   font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#app.mode-touch.mode-portrait .track-meta-strip {
+#app.mode-compact.mode-portrait .track-meta-strip {
   gap: 6px;
   font-size: 10px;
   white-space: nowrap;
 }
 
 /* Tier 1 Right: Compact Room + Menu pills (Courses & Leaderboard stay 1 tap away in Menu) */
-#app.mode-touch.mode-portrait .hud-corner-keys {
+#app.mode-compact.mode-portrait .hud-corner-keys {
   top: calc(8px + env(safe-area-inset-top, 0px));
   right: calc(10px + env(safe-area-inset-right, 0px));
   gap: 5px;
 }
 
-#app.mode-touch.mode-portrait .hud-corner-keys .ghost-key-link {
+#app.mode-compact.mode-portrait .hud-corner-keys .ghost-key-link {
   padding: 5px 9px;
   min-height: 34px;
   font-size: 10.5px;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait #btn-leaderboard,
-#app.mode-touch.mode-portrait #btn-courses {
+#app.mode-compact.mode-portrait #btn-leaderboard,
+#app.mode-compact.mode-portrait #btn-courses {
   display: none;
 }
 
 /* Tier 2 Center: Speedrun Clock + Medal + Live Position Rail cleanly BELOW Tier 1 */
-#app.mode-touch.mode-portrait .hud-clock-cluster {
+#app.mode-compact.mode-portrait .hud-clock-cluster {
   top: calc(52px + env(safe-area-inset-top, 0px));
   width: min(350px, calc(100vw - 20px));
 }
 
-#app.mode-touch.mode-portrait .timer-display {
+#app.mode-compact.mode-portrait .timer-display {
   font-size: 24px;
 }
 
-#app.mode-touch.mode-portrait .hud-mp-track-bar {
+#app.mode-compact.mode-portrait .hud-mp-track-bar {
   width: min(300px, calc(100vw - 36px));
   padding: 3px 8px;
   margin-top: 3px;
 }
 
 /* Tier 3 Left: Multiplayer Squad Ladder tucked cleanly below Tier 2, clear of Right Minimap */
-#app.mode-touch.mode-portrait .hud-room-ladder {
+#app.mode-compact.mode-portrait .hud-room-ladder {
   margin-top: 68px;
   width: 206px;
   max-width: calc(100vw - 156px);
@@ -7679,60 +7822,108 @@ button.mochi-seat.is-nudgeable:hover {
   gap: 5px;
 }
 
-#app.mode-touch.mode-portrait .hud-ladder-head {
+#app.mode-compact.mode-portrait .hud-ladder-head {
   gap: 5px;
 }
 
-#app.mode-touch.mode-portrait .hud-ladder-room-id {
+#app.mode-compact.mode-portrait .hud-ladder-room-id {
   gap: 5px;
   min-width: 0;
   white-space: nowrap;
 }
 
-#app.mode-touch.mode-portrait .hud-ladder-phase,
-#app.mode-touch.mode-portrait .hud-mochi-ready-pill {
+#app.mode-compact.mode-portrait .hud-ladder-phase,
+#app.mode-compact.mode-portrait .hud-mochi-ready-pill {
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-#app.mode-touch.mode-portrait .hud-mochi-pips {
+#app.mode-compact.mode-portrait .hud-mochi-pips {
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 2px;
   width: 100%;
 }
 
-#app.mode-touch.mode-portrait .hud-mochi-pip {
+#app.mode-compact.mode-portrait .hud-mochi-pip {
   min-width: 0;
   width: 100%;
   height: 22px;
 }
 
-#app.mode-touch.mode-portrait .hud-mochi-pip svg {
+#app.mode-compact.mode-portrait .hud-mochi-pip svg {
   width: 17px;
   height: 17px;
 }
 
-#app.mode-touch.mode-portrait .hud-ladder-rows {
+#app.mode-compact.mode-portrait .hud-ladder-rows {
   max-height: 148px;
   overflow-y: auto;
 }
 
-#app.mode-touch.mode-portrait .hud-split-ribbon {
-  top: calc(114px + env(safe-area-inset-top, 0px));
-}
-
-#app.mode-touch.mode-portrait .hud-notice {
-  top: calc(122px + env(safe-area-inset-top, 0px));
-}
-
-/* Bottom Speed Flow Gauge raised cleanly ABOVE Twin-Thumb Touch Zone (Zero overlap!) */
-#app.mode-touch.mode-portrait .hud-flow-gauge {
-  bottom: calc(214px + env(safe-area-inset-bottom, 0px));
+/* Reserve the far right for the minimap. Room overlays also use the left. */
+#app.mode-compact.mode-portrait :is(.hud-split-ribbon, .hud-notice) {
+  top: calc(116px + env(safe-area-inset-top, 0px));
+  left: 12px;
+  transform: none;
+  max-width: calc(100vw - 156px);
+  padding: 6px 8px;
+  line-height: 1.45;
+  background: rgba(6, 13, 25, .88);
+  text-align: center;
+  letter-spacing: 0;
+  font-size: 11px;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
-#app.mode-touch.mode-portrait .flow-blade-wrap {
-  width: 108px;
+#app.mode-compact.mode-portrait .hud-split-ribbon > * { transform: none; }
+#app.mode-compact.mode-portrait.mode-multiplayer :is(.hud-notice,.hud-split-ribbon) {
+  top: calc(178px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+
+#app.mode-compact:has(.hud-notice:not(.hidden)) .hud-split-ribbon { opacity: 0; }
+
+/* The velocity gauge moves into the clock line in portrait. Fixed-width
+   digits keep the clock still as the player accelerates. */
+#app.mode-compact.mode-portrait .clock-top-line { gap: clamp(6px, 2.4vw, 12px); }
+#app.mode-compact.mode-portrait .hud-flow-gauge {
+  position: static;
+  transform: none;
+  gap: 4px;
+  width: 60px;
+  padding: 3px 6px;
+  border-left: 2px solid currentColor;
+  background: linear-gradient(105deg, rgba(11,34,55,.94), rgba(6,17,35,.72));
+  color: #74e6ff;
+  opacity: 1;
+}
+#app.mode-compact.mode-portrait .hud-flow-gauge::before {
+  content: '';
+  width: 12px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 0,30% 0,52% 49%,31% 100%,0 100%,23% 49%,0 0,49% 0,77% 0,100% 49%,77% 100%,49% 100%,71% 49%,49% 0);
+}
+#app.mode-compact.mode-portrait .hud-flow-gauge.flow-idle { color: #b3c5dc; }
+#app.mode-compact.mode-portrait .hud-flow-gauge.flow-hot {
+  color: #ffdc71;
+  background: linear-gradient(110deg, #6b2b13, rgba(36,18,27,.76));
+  filter: drop-shadow(0 0 5px rgba(252,125,32,.55));
+}
+#app.mode-compact.mode-portrait .flow-vel-num { color: inherit; font-size: 13px; text-align: right; flex: 1; }
+#app.mode-compact.mode-portrait :is(.flow-mode-label, .flow-blade-ornate) { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #touch-btn-rope.launch-cue:not(.rope-attached), #touch-btn-retry.launch-cue {
+    animation: touch-cue 1s ease-out;
+  }
+}
+@keyframes touch-cue {
+  25% { box-shadow: 0 0 0 3px #ffef99, 0 0 24px #ffde79; }
 }
 
 /* Portrait Ergonomic Twin-Thumb Controls with Generous Clearances */
@@ -7783,7 +7974,7 @@ button.mochi-seat.is-nudgeable:hover {
 }
 
 /* 8. Portrait Pause Curtain: Vertical Single-Column Stack with Dedicated Top Back Lane */
-#app.mode-touch.mode-portrait .pause-curtain-panel {
+#app.mode-compact.mode-portrait .pause-curtain-panel {
   flex-direction: column;
   align-items: stretch;
   gap: 18px;
@@ -7793,46 +7984,106 @@ button.mochi-seat.is-nudgeable:hover {
     20px;
 }
 
-#app.mode-touch.mode-portrait .pause-col-main,
-#app.mode-touch.mode-portrait .pause-col-settings {
+#app.mode-compact.mode-portrait .pause-col-main,
+#app.mode-compact.mode-portrait .pause-col-settings {
   min-width: 0;
   width: 100%;
   flex: none;
   padding-top: 0;
 }
 
-#app.mode-touch.mode-portrait .pause-divider {
+#app.mode-compact.mode-portrait .pause-divider {
   display: block;
   margin: 2px 0 12px;
 }
 
-#app.mode-touch.mode-portrait .pause-touch-back {
+#app.mode-compact.mode-portrait .pause-touch-back {
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: 16px;
 }
 
-#app.mode-touch.mode-portrait .curtain-item {
+#app.mode-compact.mode-portrait .curtain-item {
   min-height: 44px;
   font-size: 15px;
 }
 
-#app.mode-touch.mode-portrait .curtain-toggle {
+#app.mode-compact.mode-portrait .curtain-toggle {
   min-height: 42px;
   font-size: 13px;
 }
 
 /* 9. Portrait Finish / Results Modal */
-#app.mode-touch.mode-portrait .results-stage {
+#app.mode-compact.mode-portrait .results-stage {
   padding: 18px 16px;
   max-width: 100%;
 }
 
-#app.mode-touch.mode-portrait .results-time {
+#app.mode-compact.mode-portrait .results-time {
   font-size: 36px;
 }
 
-#app.mode-touch.mode-portrait .results-actions,
-#app.mode-touch.mode-portrait .results-actions-sub {
+#app.mode-compact.mode-portrait .results-actions,
+#app.mode-compact.mode-portrait .results-actions-sub {
   flex-wrap: wrap;
   justify-content: center;
+}
+
+/* Narrow landscape: reserve the middle lane for the clock and medal.
+   Stage select and rankings are also available from the pause menu. */
+@media (max-width: 920px) and (orientation: landscape) {
+  #app.mode-compact #btn-leaderboard,
+  #app.mode-compact #btn-courses,
+  #app.mode-compact .hud-key-divider { display: none; }
+  #app.mode-compact .hud-corner-keys { gap: 5px; }
+  #app.mode-compact .hud-corner-keys .ghost-key-link { padding: 5px 9px; min-height: 34px; }
+  #app.mode-compact .track-header-row, #app.mode-compact .track-meta-strip {
+    max-width: calc(50vw - 127px - env(safe-area-inset-left, 0px));
+  }
+  #app.mode-compact .track-title-stack { overflow: hidden; min-width: 0; }
+  #app.mode-compact :is(.track-title-main,.track-biome-kicker) {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  #app.mode-compact .hud-notice, #app.mode-compact .hud-split-ribbon {
+    top: calc(61px + var(--safe-top));
+    width: max-content;
+    max-width: min(340px, calc(100vw - 388px));
+    text-align: center;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.3;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  #app.mode-compact .hud-split-ribbon { justify-content: center; }
+  #app.mode-compact .hud-notice { background: rgba(6,13,25,.88); }
+  #app.mode-compact .hud-room-ladder:not(.is-collapsed) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    max-height: calc(100dvh - 200px);
+  }
+  #app.mode-compact .hud-room-ladder:not(.is-collapsed) > * { flex-shrink: 0; }
+}
+@media (max-width: 675px) and (orientation: landscape) {
+  #app.mode-compact .timer-display { font-size: 20px; }
+  #app.mode-compact .clock-top-line { gap: 6px; }
+  #app.mode-compact .track-meta-strip { padding-left: 6px; gap: 4px; }
+  #app.mode-compact .hud-pb-readout { font-size: 10px; white-space: nowrap; }
+  #app.mode-compact .hud-stars-svg { gap: 1px; }
+  #app.mode-compact .hud-stars-svg svg { width: 12px; height: 12px; }
+  #app.mode-compact .hud-corner-keys .ghost-key-link { font-size: 10.5px; padding: 5px 7px; }
+  #app.mode-compact .hud-flow-gauge { gap: 4px; }
+  #app.mode-compact .flow-blade-wrap { width: 65px; }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  #app.mode-compact .hud-pb-readout { font-size: 10px; white-space: nowrap; }
+  #app.mode-compact .hud-stars-svg { gap: 1px; }
+  #app.mode-compact .hud-stars-svg svg { width: 12px; height: 12px; }
+  #app.mode-compact .hud-net-pill { font-size: 9px; padding: 2px; }
+  #app.mode-compact.mode-portrait .hud-room-ladder { padding: 5px; }
+  #app.mode-compact.mode-portrait .hud-ladder-head-right { gap: 3px; }
 }

@@ -1,13 +1,9 @@
-import { GhostFrame } from './GhostSystem';
+import type { GhostFrame } from './GhostSystem';
+import { evaluateMasteryRank, evaluateMedal } from '../../shared/raceScoring';
+import type { CourseMedals, MasteryRank, MedalTier } from '../../shared/raceScoring';
 
-export type MedalTier = 'gold' | 'silver' | 'bronze' | 'none';
-export type MasteryRank = 'S' | 'A' | 'B' | 'C';
-
-export interface CourseMedals {
-  gold: number;   // seconds
-  silver: number; // seconds
-  bronze: number; // seconds
-}
+export { evaluateMasteryRank, evaluateMedal };
+export type { CourseMedals, MasteryRank, MedalTier };
 
 export interface CourseRecord {
   courseId: string;
@@ -20,19 +16,6 @@ export interface CourseRecord {
   attempts: number;
   completions: number;
   ghostFrames: GhostFrame[];
-}
-
-export function evaluateMasteryRank(
-  medal: MedalTier,
-  starsCollected: number,
-  totalStars: number,
-  falls: number
-): MasteryRank {
-  const allStars = totalStars === 0 || starsCollected >= totalStars;
-  if (medal === 'gold' && (allStars || falls === 0)) return 'S';
-  if (medal === 'gold' || (medal === 'silver' && allStars)) return 'A';
-  if (medal === 'silver' || medal === 'bronze') return 'B';
-  return 'C';
 }
 
 export function rankOrder(rank: MasteryRank | null): number {
@@ -51,13 +34,6 @@ export function rankOrder(rank: MasteryRank | null): number {
 }
 
 const STORAGE_KEY = 'mochi_rope_records_v1';
-
-export function evaluateMedal(timeSec: number, medals: CourseMedals): MedalTier {
-  if (timeSec <= medals.gold) return 'gold';
-  if (timeSec <= medals.silver) return 'silver';
-  if (timeSec <= medals.bronze) return 'bronze';
-  return 'none';
-}
 
 export function medalRank(tier: MedalTier): number {
   switch (tier) {

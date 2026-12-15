@@ -290,7 +290,13 @@ export function attachWsServer(
     });
 
     socket.on('close', notifyClose);
-    socket.on('end', notifyClose);
+    socket.on('end', () => {
+      // A suspended tab or a proxy can end TCP without a WebSocket close
+      // frame. Upgraded HTTP sockets may otherwise stay writable forever
+      // after the room and heartbeat have stopped tracking this player.
+      if (!socket.writableEnded) socket.end();
+      notifyClose();
+    });
     socket.on('error', () => {
       socket.destroy();
       notifyClose();

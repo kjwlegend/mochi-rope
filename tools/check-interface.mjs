@@ -1,0 +1,147 @@
+// npm run build && node tools/check-interface.mjs [chromium webkit firefox]
+// Set PLAYWRIGHT_PATH to a local Playwright ESM entry when it isn't installed here.
+// The room, player profiles and HTTP requests stay on a temporary loopback server.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createMochiServer } from '../server/index.ts';
+
+const driver = await import(process.env.PLAYWRIGHT_PATH || 'playwright');
+const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
+await access(path.join(distDir, 'index.html'));
+const supported = ['chromium', 'webkit', 'firefox'];
+const engines = process.argv.length > 2 ? process.argv.slice(2) : supported;
+for (const name of engines) assert(supported.includes(name), 'Unknown browser ' + name);
+
+const dataDir = await mkdtemp(path.join(tmpdir(), 'mochi-interface-'));
+const instance = createMochiServer({ distDir, dataDir });
+const errors = [];
+let base;
+
+async function screen(browser, width, height, touch, code) {
+  const page = await browser.newPage({
+    viewport: { width, height }, locale: 'zh-CN', hasTouch: touch,
+    reducedMotion: 'reduce',
+    ...(browser.browserType().name() === 'firefox' ? {} : { isMobile: touch }),
+  });
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort()
+  );
+  // Exercise the server relay without contacting a public ICE server.
+  await page.addInitScript(() => { window.RTCPeerConnection = undefined; });
+  await page.goto(base + (code ? '/?room=' + code : '/'));
+  await page.locator('#boot-loader.hidden').waitFor({ state: 'attached' });
+  await page.locator('#setup-nick-input').waitFor();
+  await fits(page, '#btn-setup-save', '#setup-nick-input');
+  await page.locator('#setup-nick-input').fill(code ? '青团' : '奶糖');
+  await page.locator('#btn-setup-save').click();
+  await page.locator('#profile-setup-modal').waitFor({ state: 'hidden' });
+  return page;
+}
+
+// Check before clicking. Playwright can otherwise scroll an unreachable control into view.
+async function fits(page, ...selectors) {
+  const issues = await page.evaluate(list => list.filter(selector => {
+    const el = document.querySelector(selector);
+    if (!el || !el.getClientRects().length) return true;
+    const b = el.getBoundingClientRect();
+    return b.left < -0.5 || b.right > innerWidth + 0.5 || b.top < -0.5 ||
+      b.bottom > innerHeight + 0.5 || el.scrollWidth > el.clientWidth + 2 ||
+      !el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+  }), selectors);
+  assert.deepEqual(issues, [], JSON.stringify({ viewport: page.viewportSize(), issues }));
+}
+
+async function keyboard(browser) {
+  const p = await screen(browser, 1024, 576, false);
+  const key = name => p.keyboard.press(name);
+  const focused = () => p.evaluate(() =>
+    document.activeElement.querySelector('.stage-code-tag')?.textContent || document.activeElement.id
+  );
+  await key('ArrowDown');
+  await key('Enter');
+  await p.locator('#course-modal:not(.hidden)').waitFor();
+  assert.equal(await focused(), 'STAGE 01');
+  await key('ArrowRight');
+  assert.equal(await focused(), 'STAGE 02');
+  await key('Tab');
+  assert.equal(await focused(), 'STAGE 03');
+  await key('Shift+Tab');
+  assert.equal(await focused(), 'STAGE 02');
+  await key('Escape');
+  assert.equal(await focused(), 'btn-title-courses');
+  await key('Enter');
+  await key('ArrowRight');
+  await key('Enter');
+  await p.locator('#hud-course-name').filter({ hasText: '02' }).waitFor();
+  await p.context().close();
+}
+
+async function room(browser) {
+  const host = await screen(browser, 568, 320, true);
+  await fits(host, '#btn-title-rooms', '#btn-title-sandbox', '#btn-title-profile');
+  await host.locator('#btn-title-rooms').tap();
+  await fits(host, '#btn-room-create', '#btn-room-join');
+  await host.locator('#btn-room-create').tap();
+  await host.locator('#room-active-view:not(.hidden)').waitFor();
+  const code = await host.locator('#room-active-code').innerText();
+  assert.match(code, /^[A-Z0-9]{4}$/);
+  const guest = await screen(browser, 320, 480, true, code);
+  await guest.locator('#room-active-view:not(.hidden)').waitFor();
+  assert.equal(await guest.locator('#room-active-code').innerText(), code);
+  await host.locator('#room-ready-summary').filter({ hasText: '1/2' }).waitFor();
+  assert(await host.locator('#btn-room-primary').isDisabled());
+  assert.equal(await guest.locator('#room-course-pills button').count(), 0);
+  await host.locator('#btn-room-stars').tap();
+  await guest.locator('#btn-room-stars[aria-pressed="true"]').waitFor();
+  assert(await guest.locator('#btn-room-stars').isDisabled());
+  for (const p of [host, guest]) {
+    await fits(p, '#btn-room-primary', '#btn-room-secondary', '#btn-room-copy-link',
+      '#btn-room-stars', '#btn-room-grenades', '#btn-room-checkpoints', '#btn-room-leave');
+    assert(await p.locator('.room-active-grid').evaluate(el => el.clientHeight >= 80));
+  }
+  await guest.locator('#btn-room-primary').tap();
+  await host.locator('#room-ready-summary').filter({ hasText: '2/2' }).waitFor();
+  await host.setViewportSize({ width: 320, height: 568 });
+  await guest.setViewportSize({ width: 480, height: 320 });
+  await host.locator('#app.mode-portrait').waitFor();
+  await guest.locator('#app:not(.mode-portrait)').waitFor();
+  await fits(guest, '#btn-room-primary', '#btn-room-nudge-start', '#btn-room-secondary');
+  await fits(host, '#btn-room-primary', '#btn-room-secondary');
+  await host.locator('#btn-room-primary').tap();
+  await Promise.all([host, guest].map(async p => {
+    await p.locator('#race-countdown:not(.hidden)').waitFor();
+    await p.waitForFunction(() => document.querySelector('#hud-timer').textContent !== '00:00.00');
+    await fits(p, '#btn-rooms', '#btn-pause', '#touch-btn-rope', '#touch-btn-jump');
+    assert.equal(await p.locator('#hud-bottom-speed').count(), 1);
+    assert.equal(await p.locator('.clock-top-line #hud-bottom-speed').count(), p === host ? 1 : 0);
+  }));
+  await guest.context().close();
+  await host.context().close();
+}
+
+try {
+  instance.server.listen(0, '127.0.0.1');
+  await once(instance.server, 'listening');
+  base = 'http://127.0.0.1:' + instance.server.address().port;
+  for (const name of engines) {
+    const browser = await (driver[name] ?? driver.default[name]).launch({ headless: true });
+    try {
+      await keyboard(browser);
+      await room(browser);
+      assert.deepEqual(errors, []);
+      console.log(name, 'passed keyboard selection, touch onboarding, invite, rules, ready, rotation and start');
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  instance.closeAll();
+  await new Promise(resolve => instance.server.close(resolve));
+  await rm(dataDir, { recursive: true, force: true });
+}

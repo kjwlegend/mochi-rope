@@ -1,3 +1,4 @@
+import type { KeyBindings } from '../engine/input/KeyBindings';
 import { CourseData } from '../maps/SandboxMap';
 import { getCourseMetaById } from '../maps/OfficialCourses';
 import {
@@ -5,6 +6,7 @@ import {
   MasteryRank,
   MedalTier,
   evaluateMedal,
+  medalRank,
   formatDelta,
   formatRaceTime,
 } from '../game/RaceStorage';
@@ -27,6 +29,7 @@ export interface FinishRoomMatchData {
   room: RoomSnapshot;
   sessionPlayerId: string;
   isHost: boolean;
+  personalOnly: boolean;
 }
 
 export interface FinishSummaryData {
@@ -84,7 +87,7 @@ export class FinishModal {
   private btnLeaderboard: HTMLButtonElement;
   private btnCourses: HTMLButtonElement;
   private btnClose: HTMLButtonElement;
-  private hasNext = false;
+  private primary: HTMLButtonElement;
   private isRoomMode = false;
   private isRoomHost = false;
   private currentCourseMedals: CourseMedals | null = null;
@@ -100,6 +103,7 @@ export class FinishModal {
   visible = false;
 
   constructor(
+    private readonly bindings: KeyBindings,
     private readonly onRetry: () => void,
     private readonly onNextCourse: () => void,
     private readonly onOpenCourses: () => void,
@@ -130,10 +134,12 @@ export class FinishModal {
     this.btnCourses = document.getElementById('btn-finish-courses') as HTMLButtonElement;
     this.btnClose = document.getElementById('btn-finish-close') as HTMLButtonElement;
 
+    this.primary = this.btnRetry;
+
     this.btnRetry.addEventListener('click', () => {
       this.hide();
       if (this.isRoomMode) {
-        if (this.isRoomHost) this.onHostRematch();
+        if (this.isRoomHost && !this.lastData?.roomMatch?.personalOnly) this.onHostRematch();
         else this.onOpenRoom();
       } else {
         this.onRetry();
@@ -194,7 +200,6 @@ export class FinishModal {
     this.lastData = data;
     this.lastOnlineStatus = null;
     this.visible = true;
-    this.hasNext = Boolean(data.nextCourseName);
     this.isRoomMode = Boolean(data.roomMatch);
     this.isRoomHost = Boolean(data.roomMatch?.isHost);
     this.currentCourseMedals = data.course.medals;
@@ -202,7 +207,8 @@ export class FinishModal {
 
     const localizedCourse = this.getLocalizedCourseTitle(data.course.id, data.course.name);
     this.elCourseTitle.textContent = data.roomMatch
-      ? t('finishRoomClear', { code: data.roomMatch.room.code, name: localizedCourse })
+      ? t(data.roomMatch.personalOnly ? 'finishRoomPersonal' : 'finishRoomClear',
+          { code: data.roomMatch.room.code, name: localizedCourse })
       : t('finishStageClear', { name: localizedCourse });
 
     // Rotating celebratory sunburst behind S & A ranks + snappy impact stamp animation!
@@ -243,13 +249,13 @@ export class FinishModal {
       this.elDelta.className = 'results-delta delta-first';
     }
 
-    this.elNextHint.textContent = this.buildNextMedalHint(data.finishTimeSec, data.course.medals);
+    this.elNextHint.textContent = this.buildNextMedalHint(data);
 
     // Live Rival Duel Verdict + Leaderboard Submission Status Strip
     this.renderOnlineStrip(data.playerNickname, data.finishTimeSec, data.rivalChallenge, null);
 
     // Multiplayer Room Podium OR Single-Player Splits Table
-    if (data.roomMatch) {
+    if (data.roomMatch && !data.roomMatch.personalOnly) {
       this.renderRoomPodium(
         data.roomMatch.room,
         data.roomMatch.sessionPlayerId,
@@ -311,13 +317,13 @@ export class FinishModal {
     // Bespoke SVG Medal Targets Strip (Gold / Silver / Bronze)
     const m = data.course.medals;
     this.elMedalTargets.innerHTML = `
-      <div class="target-medal-cell mono ${data.finishTimeSec <= m.gold ? 'earned' : ''}">
+      <div class="target-medal-cell mono ${data.medalEarned === 'gold' ? 'earned' : ''}">
         ${renderMedalSvg('gold', 22)} <span>${formatRaceTime(m.gold)}</span>
       </div>
-      <div class="target-medal-cell mono ${data.finishTimeSec <= m.silver ? 'earned' : ''}">
+      <div class="target-medal-cell mono ${medalRank(data.medalEarned) >= medalRank('silver') ? 'earned' : ''}">
         ${renderMedalSvg('silver', 22)} <span>${formatRaceTime(m.silver)}</span>
       </div>
-      <div class="target-medal-cell mono ${data.finishTimeSec <= m.bronze ? 'earned' : ''}">
+      <div class="target-medal-cell mono ${data.medalEarned !== 'none' ? 'earned' : ''}">
         ${renderMedalSvg('bronze', 22)} <span>${formatRaceTime(m.bronze)}</span>
       </div>
     `;
@@ -325,48 +331,57 @@ export class FinishModal {
     this.syncActionButtons(data);
 
     this.root.classList.remove('hidden');
+    this.root.scrollTop = 0;
+    this.elMedalTargets.parentElement!.scrollTop = 0;
+    this.primary.focus({ preventScroll: true });
   }
 
   private syncActionButtons(data: FinishSummaryData): void {
-    if (data.roomMatch) {
-      this.btnCourses.classList.add('hidden');
-      if (data.roomMatch.isHost) {
-        this.btnRetry.innerHTML = `${renderUiIcon('play', 14)} ${t('finishBtnHostRematch')}`;
-        this.btnNext.innerHTML = `${renderUiIcon('users', 14)} ${t('finishBtnHostRoom')} <em class="key-glyph dark">P</em>`;
-        this.btnNext.classList.remove('hidden');
+    const match = data.roomMatch;
+    const advance = !match && Boolean(data.nextCourseName);
+    this.primary = advance ? this.btnNext : this.btnRetry;
+    const secondary = advance ? this.btnRetry : this.btnNext;
+    this.primary.className = 'steam-btn-primary';
+    secondary.className = 'steam-btn-emerald';
+    this.btnNext.classList.toggle('hidden', !advance && (!match?.isHost || match.personalOnly));
+    this.btnCourses.classList.toggle('hidden', Boolean(match));
+    // DOM order, visual emphasis, initial focus, and Space all agree.
+    if (secondary.previousElementSibling !== this.primary) secondary.before(this.primary);
+    this.btnLeaderboard.querySelector('em')!.textContent = this.bindings.getPrimaryLabel('toggleLeaderboard');
+    this.btnCourses.querySelector('em')!.textContent = this.bindings.getPrimaryLabel('toggleCourses');
+
+    const label = (btn: HTMLButtonElement, icon: string, text: string, key: string) => {
+      const title = document.createElement('span');
+      title.textContent = text;
+      const cap = document.createElement('em');
+      cap.className = 'key-glyph dark';
+      cap.textContent = key;
+      btn.innerHTML = icon;
+      btn.append(title, cap);
+    };
+    const roomKey = this.bindings.getPrimaryLabel('toggleRooms');
+    if (match) {
+      if (match.personalOnly) {
+        label(this.btnRetry, renderUiIcon('users', 14), t('finishBtnReturnRoom'), roomKey);
+      } else if (match.isHost) {
+        label(this.btnRetry, renderUiIcon('play', 14), t('finishBtnHostRematch'), 'SPACE');
+        label(this.btnNext, renderUiIcon('users', 14), t('finishBtnHostRoom'), roomKey);
       } else {
-        this.btnRetry.innerHTML = `${renderUiIcon('users', 14)} ${t('finishBtnGuestWait')} <em class="key-glyph dark">P</em>`;
-        this.btnNext.classList.add('hidden');
+        label(this.btnRetry, renderUiIcon('users', 14), t('finishBtnGuestWait'), roomKey);
       }
       return;
     }
 
-    this.btnCourses.classList.remove('hidden');
-    if (data.rivalChallenge) {
-      const safeRival = data.rivalChallenge.nickname
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      this.btnRetry.innerHTML = `${renderUiIcon('retry', 15)} ${t('finishBtnRetryRival', {
-        rank: data.rivalChallenge.rankNumber,
-        nick: safeRival,
-      })} <em class="key-glyph dark">R</em>`;
-    } else if (data.hasGhostSaved) {
-      this.btnRetry.innerHTML = `${renderUiIcon('retry', 15)} ${t('finishBtnRetryPb')} <em class="key-glyph dark">R</em>`;
-    } else {
-      this.btnRetry.innerHTML = `${renderUiIcon('retry', 15)} ${t('finishBtnRetry')} <em class="key-glyph dark">R</em>`;
-    }
-
+    const rival = data.rivalChallenge;
+    const retryTitle = rival
+      ? t('finishBtnRetryRival', { rank: rival.rankNumber, nick: rival.nickname })
+      : t(data.hasGhostSaved ? 'finishBtnRetryPb' : 'finishBtnRetry');
+    label(this.btnRetry, renderUiIcon('retry', 15), retryTitle, this.bindings.getPrimaryLabel('reset'));
     if (data.nextCourseName) {
-      const localizedNext = data.nextCourseId
+      const name = data.nextCourseId
         ? this.getLocalizedCourseTitle(data.nextCourseId, data.nextCourseName)
         : data.nextCourseName;
-      this.btnNext.innerHTML = `${renderUiIcon('arrowRight', 15)} ${t('finishBtnNext', {
-        name: localizedNext,
-      })}`;
-      this.btnNext.classList.remove('hidden');
-    } else {
-      this.btnNext.classList.add('hidden');
+      label(this.btnNext, renderUiIcon('arrowRight', 15), t('finishBtnNext', { name }), 'SPACE');
     }
   }
 
@@ -374,23 +389,17 @@ export class FinishModal {
    * Live-updates the Multiplayer Room Podium inside the Finish screen as other racers finish!
    */
   updateRoomStandings(room: RoomSnapshot, sessionPlayerId: string, isHost: boolean): void {
-    if (!this.visible || !this.isRoomMode) return;
+    if (!this.visible || !this.isRoomMode || this.lastData?.roomMatch?.personalOnly) return;
+    const changedHost = this.isRoomHost !== isHost;
     this.isRoomHost = isHost;
     if (this.lastData && this.lastData.roomMatch) {
       this.lastData = {
         ...this.lastData,
-        roomMatch: { room, sessionPlayerId, isHost },
+        roomMatch: { ...this.lastData.roomMatch, room, sessionPlayerId, isHost },
       };
     }
     this.renderRoomPodium(room, sessionPlayerId, isHost);
-    if (isHost) {
-      this.btnRetry.innerHTML = `${renderUiIcon('play', 14)} ${t('finishBtnHostRematch')}`;
-      this.btnNext.innerHTML = `${renderUiIcon('users', 14)} ${t('finishBtnHostRoom')} <em class="key-glyph dark">P</em>`;
-      this.btnNext.classList.remove('hidden');
-    } else {
-      this.btnRetry.innerHTML = `${renderUiIcon('users', 14)} ${t('finishBtnGuestWait')} <em class="key-glyph dark">P</em>`;
-      this.btnNext.classList.add('hidden');
-    }
+    if (changedHost && this.lastData) this.syncActionButtons(this.lastData);
   }
 
   private renderRoomPodium(
@@ -413,8 +422,8 @@ export class FinishModal {
     });
 
     this.elSplitsBody.innerHTML = '';
-    sorted.forEach((p, idx) => {
-      const rankNum = p.finished && p.place ? p.place : idx + 1;
+    sorted.forEach((p) => {
+      const rankNum = p.finished ? p.place : null;
       const isMe = p.playerId === sessionPlayerId;
       const safeNick = p.nickname
         .replace(/&/g, '&amp;')
@@ -426,7 +435,7 @@ export class FinishModal {
       const placeHtml =
         rankNum === 1 && p.finished
           ? `${renderUiIcon('crown', 13)} #1`
-          : `#${rankNum}`;
+          : rankNum === null ? '–' : `#${rankNum}`;
 
       let metaHtml = '';
       let timeHtml = '';
@@ -550,29 +559,26 @@ export class FinishModal {
 
   /** Triggered when player presses Enter/Space on the results screen. */
   triggerConfirm(): void {
-    this.hide();
-    if (this.isRoomMode) {
-      if (this.isRoomHost) this.onHostRematch();
-      else this.onOpenRoom();
-      return;
-    }
-    if (this.hasNext) {
-      this.onNextCourse();
-    } else {
-      this.onRetry();
-    }
+    this.primary.click();
   }
 
-  private buildNextMedalHint(timeSec: number, medals: CourseMedals): string {
-    if (timeSec <= medals.gold) {
-      return t('finishHintGold');
+  private buildNextMedalHint(data: FinishSummaryData): string {
+    const { finishTimeSec: time, course: { medals }, medalEarned, rankEarned, totalStars, starsCollected, falls } = data;
+    if (medalEarned === 'gold') {
+      if (rankEarned !== 'S') return t('finishHintGold');
+      const count = totalStars - starsCollected;
+      return count > 0 ? t('finishHintSRemaining', { count }) : t('finishHintS');
     }
-    if (timeSec <= medals.silver) {
-      return t('finishHintNextGold', { sec: (timeSec - medals.gold).toFixed(2) });
+    if (medalEarned === 'silver') {
+      const gap = t('finishHintNextGold', { sec: (time - medals.gold).toFixed(2) });
+      if (totalStars === 0) return gap;
+      const reason = rankEarned === 'A'
+        ? t(falls === 0 ? 'finishHintSilverClean' : 'finishHintSilverStars')
+        : t('finishHintSilverB', { count: Math.max(1, totalStars - 1) - starsCollected });
+      return `${reason} · ${gap}`;
     }
-    if (timeSec <= medals.bronze) {
-      return t('finishHintNextSilver', { sec: (timeSec - medals.silver).toFixed(2) });
-    }
-    return t('finishHintNextBronze', { sec: (timeSec - medals.bronze).toFixed(2) });
+    return medalEarned === 'bronze'
+      ? t('finishHintNextSilver', { sec: (time - medals.silver).toFixed(2) })
+      : t('finishHintNextBronze', { sec: (time - medals.bronze).toFixed(2) });
   }
 }

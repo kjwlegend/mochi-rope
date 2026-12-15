@@ -106,7 +106,7 @@ export interface RoomNetworkStats {
 export interface RoomClientCallbacks {
   onConnectionChanged: (connected: boolean) => void;
   onRoomList: (rooms: PublicRoomSummary[]) => void;
-  onRoomState: (room: RoomSnapshot) => void;
+  onRoomState: (room: RoomSnapshot, entering: boolean) => void;
   onLeftRoom: () => void;
   onCountdown: (raceStartLocalMs: number, courseId: string, allowGrenades: boolean, room: RoomSnapshot) => void;
   onRaceGo: (room: RoomSnapshot) => void;
@@ -121,7 +121,7 @@ export interface RoomClientCallbacks {
     timeSec: number;
   }) => void;
   onPlayerLeft: (nickname: string) => void;
-  onError: (message: string) => void;
+  onError: (message: string, code?: string) => void;
 }
 
 export interface LocalPlayerStatePacket {
@@ -259,7 +259,7 @@ export class RoomClient {
   }
 
   private scheduleReconnect(): void {
-    if (this.intentionalDisconnect || !this.lastJoinCredentials) return;
+    if (this.intentionalDisconnect || !this.lastJoinCredentials?.code) return;
     if (this.reconnectTimer !== null || this.reconnectAttempts >= 5) return;
     const delays = [1000, 2000, 4000, 8000, 12000];
     const delayMs = delays[Math.min(this.reconnectAttempts, delays.length - 1)];
@@ -269,7 +269,7 @@ export class RoomClient {
       if (this.intentionalDisconnect || !this.lastJoinCredentials) return;
       const creds = this.lastJoinCredentials;
       void this.connect().then((ok) => {
-        if (ok && this.lastJoinCredentials && !this.inRoom) {
+        if (ok && this.lastJoinCredentials === creds && !this.inRoom) {
           this.sendRaw({
             type: 'join_room',
             code: creds.code,
@@ -414,6 +414,7 @@ export class RoomClient {
     requireAllStars?: boolean;
     requireAllCheckpoints?: boolean;
   }): Promise<boolean> {
+    this.cancelReconnect();
     this.sessionPlayerId = opts.playerId;
     this.intentionalDisconnect = false;
     this.fallbackRules = {
@@ -439,6 +440,7 @@ export class RoomClient {
     nickname: string;
     colorHex: string;
   }): Promise<boolean> {
+    this.cancelReconnect();
     const cleanCode = opts.code.trim().toUpperCase();
     this.sessionPlayerId = opts.playerId;
     this.intentionalDisconnect = false;
@@ -638,8 +640,8 @@ export class RoomClient {
   }
 
   sendPlayerFinish(timeSec: number, stars: number, falls: number): void {
-    if (!this.inRoom || !this.connected) return;
-    this.sendRaw({ type: 'player_finish', timeSec, stars, falls });
+    if (this.room?.phase !== 'racing' || !this.connected) return;
+    this.sendRaw({ type: 'player_finish', timeSec, stars, falls, raceStartAtMs: this.room.raceStartAtMs });
   }
 
   getNetworkStats(): RoomNetworkStats {
@@ -870,6 +872,7 @@ export class RoomClient {
       case 'room_state':
         if (msg.room) {
           const snap = this.normalizeRoomSnapshot(msg.room as RoomSnapshot);
+          const entering = this.room?.code !== snap.code;
           this.room = snap;
           if (this.lastJoinCredentials) {
             this.lastJoinCredentials = {
@@ -879,7 +882,7 @@ export class RoomClient {
           }
           this.pruneDisconnectedRacers(snap);
           this.syncRoomRosterAndP2P(snap);
-          this.callbacks.onRoomState(snap);
+          this.callbacks.onRoomState(snap, entering);
         }
         return;
 
@@ -1046,7 +1049,11 @@ export class RoomClient {
         return;
 
       case 'room_error':
-        this.callbacks.onError(String(msg.message || '房间操作失败'));
+        if (!this.room) {
+          this.lastJoinCredentials = null;
+          this.cancelReconnect();
+        }
+        this.callbacks.onError(String(msg.message || '房间操作失败'), String(msg.code || ''));
         return;
     }
   }

@@ -82,6 +82,9 @@ export class RoomModal {
 
   // Browser view (not in a room)
   private elBrowserView: HTMLElement;
+  private elBrowserMessage = document.getElementById('room-browser-message')!;
+  private elSelectedName = document.getElementById('room-selected-name')!;
+  private elGrid = document.querySelector<HTMLElement>('#room-active-view .room-active-grid')!;
   private elProfileDot: HTMLElement;
   private elProfileName: HTMLElement;
   private btnProfileEdit: HTMLButtonElement;
@@ -202,7 +205,6 @@ export class RoomModal {
     });
 
     this.btnProfileEdit.addEventListener('click', () => {
-      this.hide();
       this.callbacks.onOpenProfileEditor();
       this.btnProfileEdit.blur();
     });
@@ -214,10 +216,12 @@ export class RoomModal {
 
     const handleJoin = async () => {
       const code = this.elCodeInput.value.trim().toUpperCase();
-      if (code.length < 3) {
-        this.callbacks.onNotify(t('toastRoomNeedCode'), 1500);
+      this.elCodeInput.blur();
+      if (!/^[A-Z0-9]{4}$/.test(code)) {
+        this.showError(t('toastRoomNeedCode'));
         return;
       }
+      this.elBrowserMessage.textContent = '';
       const ok = await this.client.joinRoom({
         code,
         playerId: this.profile.playerId,
@@ -225,7 +229,7 @@ export class RoomModal {
         colorHex: this.profile.colorHex,
       });
       if (!ok) {
-        this.callbacks.onNotify(t('toastRoomConnectFail'), 2200);
+        this.showError(t('toastRoomConnectFail'));
       }
     };
 
@@ -235,7 +239,7 @@ export class RoomModal {
     });
 
     this.elCodeInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         void handleJoin();
       }
@@ -401,19 +405,32 @@ export class RoomModal {
       allowGrenades: true,
     });
     if (!ok) {
-      this.callbacks.onNotify(t('toastRoomConnectFail'), 2200);
+      this.showError(t('toastRoomConnectFail'));
     }
   }
 
   open(currentCourseId: string): void {
     this.currentCourseId = currentCourseId;
+    this.elBrowserMessage.textContent = '';
     this.visible = true;
     this.setConnectionState(this.client.connected);
     this.syncProfilePreview();
     this.renderView();
     this.root.classList.remove('hidden');
+    this.elGrid.scrollTop = 0;
+    this.elBrowserView.scrollTop = 0;
+    this.btnClose.focus({ preventScroll: true });
     if (!this.client.inRoom) {
       void this.client.requestRoomList();
+    }
+  }
+
+  showError(message: string): void {
+    if (this.visible && !this.client.inRoom) {
+      this.elBrowserMessage.textContent = message;
+      this.elBrowserView.scrollTop = 0;
+    } else {
+      this.callbacks.onNotify(message, 2500);
     }
   }
 
@@ -468,8 +485,15 @@ export class RoomModal {
     }
 
     this.elBrowserView.classList.add('hidden');
+    const entering = this.elActiveView.classList.contains('hidden');
     this.elActiveView.classList.remove('hidden');
     this.renderActiveRoom(room);
+    if (entering) {
+      this.elGrid.scrollTop = 0;
+      this.elBrowserMessage.textContent = '';
+      this.elCodeInput.value = '';
+      if (!this.client.isHost) this.elActionPrimary.focus({ preventScroll: true });
+    }
   }
 
   private renderPublicList(): void {
@@ -554,6 +578,8 @@ export class RoomModal {
     const isHost = this.client.isHost;
     const isLockedByRace = room.phase === 'countdown' || room.phase === 'racing';
     const canEdit = isHost && !isLockedByRace;
+    this.elActiveView.classList.toggle('read-only', !canEdit);
+    this.elActiveView.classList.toggle('is-host', isHost);
 
     this.elActiveCode.textContent = room.code;
     this.elActivePhase.innerHTML = `<span class="phase-pulse-dot" aria-hidden="true"></span>${this.escapeHtml(phaseLabel(room.phase))}`;
@@ -597,6 +623,7 @@ export class RoomModal {
       const selectedThumb = getCourseThumbnail(selectedMeta);
       const localizedBiome = tBiomeLabel(selectedMeta.biome, selectedTheme.label);
       const localizedName = tCourseName(selectedMeta.id, selectedMeta.name);
+      this.elSelectedName.textContent = `${selectedMeta.code} · ${localizedName}`;
       const localizedDesc = tCourseDesc(selectedMeta.id, selectedMeta.description);
       const localizedDiff = tDifficulty(selectedMeta.difficulty);
 
@@ -627,7 +654,7 @@ export class RoomModal {
       `;
 
       // 5-Tier Difficulty Switcher (+ Sandbox Training)
-      const tierList: RoomTierTab[] = [...OFFICIAL_DIFFICULTY_TIERS, '训练'];
+      const tierList: RoomTierTab[] = canEdit ? [...OFFICIAL_DIFFICULTY_TIERS, '训练'] : [];
       this.elTierTabs.innerHTML = '';
       for (const tier of tierList) {
         const count =
@@ -652,8 +679,7 @@ export class RoomModal {
       }
 
       // Visual Mini-Map Selector Grid (shows the 6 maps of the chosen difficulty tier!)
-      const visibleCourses =
-        this.selectedTier === '训练'
+      const visibleCourses = !canEdit ? [] : this.selectedTier === '训练'
           ? COURSE_CATALOG.filter((c) => c.order === 0)
           : getCoursesByDifficulty(this.selectedTier);
       this.elCoursePills.innerHTML = '';
@@ -746,6 +772,15 @@ export class RoomModal {
       ? t('roomRuleCheckpointsOn')
       : t('roomRuleCheckpointsOff');
 
+    for (const [control, info] of [
+      [this.btnToggleGrenades, this.elGrenadeVal],
+      [this.btnToggleStars, this.elStarsVal],
+      [this.btnToggleCheckpoints, this.elCpVal],
+    ]) {
+      control.title = info.textContent ?? '';
+      control.setAttribute('aria-describedby', info.id);
+    }
+
     // Roster sorted by finish place / progress
     const sorted = this.sortPlayers(room.players);
     const readyCount = room.players.filter((p) => p.isHost || p.ready).length;
@@ -757,9 +792,8 @@ export class RoomModal {
       cur: room.players.length,
       max: room.maxPlayers,
     });
-    this.elReadySummary.innerHTML = allReady
-      ? `${renderUiIcon('check', 11)} ${this.escapeHtml(t('roomAllReady'))}`
-      : this.escapeHtml(t('roomReadySummary', { ready: readyCount, total: room.players.length }));
+    const readyLabel = t('roomReadySummary', { ready: readyCount, total: room.players.length });
+    if (this.elReadySummary.textContent !== readyLabel) this.elReadySummary.textContent = readyLabel;
     this.elReadySummary.classList.toggle('all-ready', allReady);
 
     // Visual 8-Seat Mochi Squad Stage (instantly shows how many Mochis joined & clickable to nudge!)
@@ -798,7 +832,6 @@ export class RoomModal {
             : 'is-waiting';
 
       const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
-      const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
       const bubble = this.activeBubbles.get(p.playerId);
       const isTargetPulsing = this.nudgedTargets.has(p.playerId);
 
@@ -821,16 +854,12 @@ export class RoomModal {
         : '';
       const nudgeHintHtml = canHostPoke
         ? `<span class="mochi-seat-poke-tag">${this.escapeHtml(t('roomNudgeReadyShort'))}</span>`
-        : canGuestUrge
-          ? `<span class="mochi-seat-poke-tag is-start">${this.escapeHtml(t('roomNudgeStartShort'))}</span>`
-          : '';
+        : '';
 
       const seatTitle = canHostPoke
         ? `${p.nickname} · ${t('roomNudgePokeTip')}`
-        : canGuestUrge
-          ? `${p.nickname} · ${t('roomNudgeUrgeHostTip')}`
-          : `${p.nickname} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}`;
-      const seatClass = `mochi-seat ${seatStateClass}${isMe ? ' is-me' : ''}${canHostPoke || canGuestUrge ? ' is-nudgeable' : ''}${isTargetPulsing ? ' is-nudged-pulse' : ''}`;
+        : `${p.nickname} · ${isReady ? t('roomStatusReady') : t('roomStatusWait')}`;
+      const seatClass = `mochi-seat ${seatStateClass}${isMe ? ' is-me' : ''}${canHostPoke ? ' is-nudgeable' : ''}${isTargetPulsing ? ' is-nudged-pulse' : ''}`;
       const innerSeat = `
         ${bubbleHtml}
         ${crownHtml}
@@ -845,10 +874,6 @@ export class RoomModal {
       if (canHostPoke) {
         stageSeats.push(
           `<button type="button" class="${seatClass}" data-nudge-kind="ready_up" data-target-id="${this.escapeHtml(p.playerId)}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(seatTitle)}">${innerSeat}</button>`
-        );
-      } else if (canGuestUrge) {
-        stageSeats.push(
-          `<button type="button" class="${seatClass}" data-nudge-kind="start_now" data-target-id="${this.escapeHtml(p.playerId)}" style="--seat-color:${this.escapeHtml(p.colorHex)}" title="${this.escapeHtml(seatTitle)}">${innerSeat}</button>`
         );
       } else {
         stageSeats.push(
@@ -878,7 +903,6 @@ export class RoomModal {
             ? 'ready'
             : 'waiting';
       const canHostPoke = isHost && canNudgeInPhase && !p.isHost && !isReady;
-      const canGuestUrge = !isHost && canNudgeInPhase && p.isHost;
       const bubble = this.activeBubbles.get(p.playerId);
 
       const row = document.createElement('div');
@@ -898,9 +922,7 @@ export class RoomModal {
 
       const nudgeBtnHtml = canHostPoke
         ? `<button type="button" class="roster-nudge-btn" data-nudge-kind="ready_up" data-target-id="${this.escapeHtml(p.playerId)}" title="${this.escapeHtml(t('roomNudgePokeTip'))}">${this.escapeHtml(t('roomNudgeReadyShort'))}</button>`
-        : canGuestUrge
-          ? `<button type="button" class="roster-nudge-btn is-start" data-nudge-kind="start_now" data-target-id="${this.escapeHtml(p.playerId)}" title="${this.escapeHtml(t('roomNudgeUrgeHostTip'))}">${this.escapeHtml(t('roomNudgeStartShort'))}</button>`
-          : '';
+        : '';
       const inlineBubbleHtml = bubble
         ? `<span class="roster-inline-bubble">💬 ${this.escapeHtml(bubble.text)}</span>`
         : '';
@@ -933,8 +955,8 @@ export class RoomModal {
     const amINudged = this.nudgedTargets.has(this.client.sessionPlayerId);
     if (isHost) {
       this.elActionNudgeStart.classList.add('hidden');
-      this.elActionPrimary.disabled = room.phase === 'countdown';
       const waitingReady = !allReady && room.phase !== 'racing';
+      this.elActionPrimary.disabled = room.phase === 'countdown' || waitingReady;
       this.elActionPrimary.className = `steam-btn-primary room-cta-btn${waitingReady ? ' is-waiting-ready' : ''}${amINudged && allReady ? ' is-nudged-pulse' : ''}`;
       const label = waitingReady
         ? t('roomBtnHostWaitReady', { ready: readyCount, total: room.players.length })
@@ -958,7 +980,7 @@ export class RoomModal {
       this.elActionPrimary.innerHTML = `${renderUiIcon(isReady ? 'pause' : 'check', 13)} <span>${this.escapeHtml(label)}</span>`;
 
       // Non-host guests get a crisp dedicated "快发车！" button in lobby/finished!
-      this.elActionNudgeStart.classList.toggle('hidden', !canNudgeInPhase);
+      this.elActionNudgeStart.classList.toggle('hidden', !canNudgeInPhase || !allReady);
       this.elActionNudgeStart.innerHTML = `${renderUiIcon('play', 12)} <span>${this.escapeHtml(t('roomNudgeStartShort'))}</span>`;
       this.elActionNudgeStart.title = t('roomNudgeUrgeHostTip');
     }

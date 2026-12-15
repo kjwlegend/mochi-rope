@@ -99,6 +99,7 @@ interface InternalRoom {
   craters: RoomCraterEvent[];
   craterSeq: number;
   nextNetSlot: number;
+  nextPlace: number;
   serverTick: number;
   lagCompensator: LagCompensator;
   tickTimer: ReturnType<typeof setInterval> | null;
@@ -587,6 +588,7 @@ export class RoomManager {
       craters: [],
       craterSeq: 0,
       nextNetSlot: 1,
+      nextPlace: 1,
       serverTick: 0,
       lagCompensator: new LagCompensator(),
       tickTimer: null,
@@ -627,19 +629,20 @@ export class RoomManager {
     const rawCode = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
     const room = this.rooms.get(rawCode);
     if (!room) {
-      conn.sendJson({ type: 'room_error', message: `未找到房间 ${rawCode || '(空)'}` });
+      conn.sendJson({ type: 'room_error', code: 'room_not_found', message: `未找到房间 ${rawCode || '(空)'}` });
       return;
     }
 
-    // If this conn is already in another room, leave that first
-    if (this.connToRoomCode.get(conn.id) !== rawCode) {
-      this.leaveCurrentRoom(conn);
-    }
-
-    if (room.players.size >= room.maxPlayers && !room.players.has(conn.id)) {
-      conn.sendJson({ type: 'room_error', message: `房间 ${rawCode} 已满（${room.maxPlayers}/${room.maxPlayers}）` });
+    // A repeated tap on Join must not reset a running or finished player.
+    if (room.players.has(conn.id)) {
+      this.broadcastRoomState(room);
       return;
     }
+    if (room.players.size >= room.maxPlayers) {
+      conn.sendJson({ type: 'room_error', code: 'room_full', message: `房间 ${rawCode} 已满（${room.maxPlayers}/${room.maxPlayers}）` });
+      return;
+    }
+    this.leaveCurrentRoom(conn);
 
     const rawPlayerId =
       typeof msg.playerId === 'string' && msg.playerId.length >= 4
@@ -665,7 +668,9 @@ export class RoomManager {
       netSlot,
       nickname,
       colorHex,
-      ready: false,
+      // A mid-race arrival enters the active heat immediately. They have no
+      // access to the ready toggle until the race finishes.
+      ready: room.phase === 'countdown' || room.phase === 'racing',
       checkpointId: 0,
       progress: 0,
       finished: false,
@@ -732,10 +737,30 @@ export class RoomManager {
     if (typeof msg.requireAllCheckpoints === 'boolean') {
       found.room.requireAllCheckpoints = msg.requireAllCheckpoints;
     }
+    this.resetRound(found.room);
     found.room.phase = 'lobby';
-    found.room.craters = [];
-    found.room.craterSeq = 0;
     this.broadcastRoomState(found.room);
+  }
+
+  private resetRound(room: InternalRoom): void {
+    this.clearTimers(room);
+    room.countdownStartAtMs = null;
+    room.raceStartAtMs = null;
+    room.craters = [];
+    room.craterSeq = 0;
+    room.nextPlace = 1;
+    room.lagCompensator.clear();
+    for (const p of room.players.values()) {
+      p.checkpointId = 0;
+      p.progress = 0;
+      p.finished = false;
+      p.finishTimeSec = null;
+      p.place = null;
+      p.stars = 0;
+      p.falls = 0;
+      p.latestState = null;
+      p.stateDirty = false;
+    }
   }
 
   private onStartRace(conn: WsConnection): void {
@@ -762,25 +787,11 @@ export class RoomManager {
       return;
     }
 
-    this.clearTimers(room);
-
+    this.resetRound(room);
     const now = Date.now();
     room.phase = 'countdown';
     room.countdownStartAtMs = now;
     room.raceStartAtMs = now + COUNTDOWN_MS;
-    room.craters = [];
-    room.craterSeq = 0;
-    room.lagCompensator.clear();
-
-    for (const p of room.players.values()) {
-      p.checkpointId = 0;
-      p.progress = 0;
-      p.finished = false;
-      p.finishTimeSec = null;
-      p.place = null;
-      p.stars = 0;
-      p.falls = 0;
-    }
 
     this.broadcast(room, {
       type: 'race_countdown',
@@ -807,12 +818,8 @@ export class RoomManager {
     const found = this.getRoomForConn(conn);
     if (!found) return;
     if (found.player.playerId !== found.room.hostPlayerId) return;
-    this.clearTimers(found.room);
+    this.resetRound(found.room);
     found.room.phase = 'lobby';
-    found.room.countdownStartAtMs = null;
-    found.room.raceStartAtMs = null;
-    found.room.craters = [];
-    found.room.craterSeq = 0;
     for (const p of found.room.players.values()) {
       p.ready = p.playerId === found.room.hostPlayerId;
     }
@@ -1116,20 +1123,17 @@ export class RoomManager {
     const found = this.getRoomForConn(conn);
     if (!found) return;
     const { room, player } = found;
-    if (player.finished) return;
+    if (player.finished || room.phase !== 'racing') return;
+    // Older clients omit the start time. Reject delayed results from a previous heat.
+    if (msg.raceStartAtMs !== undefined && msg.raceStartAtMs !== room.raceStartAtMs) return;
 
     const timeSec = Math.round(Math.max(0.5, Number(msg.timeSec) || 0) * 1000) / 1000;
     const stars = Math.max(0, Math.min(10, Math.floor(Number(msg.stars) || 0)));
     const falls = Math.max(0, Math.min(999, Math.floor(Number(msg.falls) || 0)));
 
-    let finishedCount = 0;
-    for (const p of room.players.values()) {
-      if (p.finished) finishedCount++;
-    }
-
     player.finished = true;
     player.finishTimeSec = timeSec;
-    player.place = finishedCount + 1;
+    player.place = room.nextPlace++;
     player.progress = 1;
     player.stars = stars;
     player.falls = falls;

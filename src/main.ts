@@ -1,6 +1,7 @@
 import { BgmSceneState } from './engine/audio/BgmSequencer';
 import { SoundEngine } from './engine/audio/SoundEngine';
 import { KeyBindings } from './engine/input/KeyBindings';
+import { cycleFocus, followTextInputs } from './ui/dialogKeys';
 import { KeyboardInput } from './engine/input/KeyboardInput';
 import { TouchControls, detectTouchDevice } from './engine/input/TouchControls';
 import { dist } from './engine/math/Vec2';
@@ -28,6 +29,7 @@ import {
   CourseRecord,
   MedalTier,
   RaceStorage,
+  evaluateMedal,
   formatDelta,
   formatRaceTime,
 } from './game/RaceStorage';
@@ -105,6 +107,7 @@ class MochiRopeApp {
   private keyBindings = new KeyBindings();
   private leaderboardClient = new LeaderboardClient();
   private roomClient: RoomClient;
+  private activeRaceStartMs: number | null = null;
   private lastNetAnchorCount = 0;
   private lastNetRopeState: WireRopeState = 0;
   private lastNetSentX = 0;
@@ -130,6 +133,8 @@ class MochiRopeApp {
   private input: KeyboardInput;
   private touchControls: TouchControls;
   private isTouchDevice = detectTouchDevice();
+  private compactLayout = false;
+  private safeInsets = { top: 0, right: 0 };
 
   private customBlueprints: CustomPngBlueprint[] = [];
   private activeSource:
@@ -244,6 +249,7 @@ class MochiRopeApp {
   private elStageIntroKicker = document.getElementById('stage-intro-kicker')!;
   private elStageIntroTitle = document.getElementById('stage-intro-title')!;
   private elFlowBar = document.getElementById('hud-bottom-speed')!;
+  private ropePrompt = '';
   private elSpeed = document.getElementById('hud-speed')!;
   private elSpeedFill = document.getElementById('hud-speed-fill') as HTMLElement;
   private elState = document.getElementById('hud-state')!;
@@ -361,7 +367,7 @@ class MochiRopeApp {
         this.syncRoomHud();
       },
       onRoomList: (rooms) => this.roomModal.setPublicRooms(rooms),
-      onRoomState: (room) => this.handleRoomStateUpdate(room),
+      onRoomState: (room, entering) => this.handleRoomStateUpdate(room, entering),
       onLeftRoom: () => this.handleLeftRoom(),
       onCountdown: (raceStartLocalMs, courseId, allowGrenades, room) =>
         this.handleRoomCountdown(raceStartLocalMs, courseId, allowGrenades, room),
@@ -413,7 +419,9 @@ class MochiRopeApp {
         this.showToast(t('toastRoomPlayerLeft', { nick: nickname }), 1600);
         this.renderRoomLadder();
       },
-      onError: (msg) => this.showToast(msg, 2200),
+      onError: (msg, code) => this.roomModal.showError(
+        code === 'room_full' ? t('roomFull') : code === 'room_not_found' ? t('roomNotFound') : msg
+      ),
     });
 
     // Physics Tuning Panel is strictly DEV-only (completely tree-shaken out of production `vite build`!)
@@ -444,6 +452,7 @@ class MochiRopeApp {
       );
     });
     this.finishModal = new FinishModal(
+      this.keyBindings,
       () => {
         this.sound.playUiClick();
         this.resetCourse();
@@ -462,7 +471,7 @@ class MochiRopeApp {
       },
       () => {
         this.sound.playUiClick();
-        this.tryStartMultiplayerRace();
+        if (!this.tryStartMultiplayerRace()) this.roomModal.open(this.course.id);
       },
       () => {
         this.sound.playUiClick();
@@ -471,7 +480,7 @@ class MochiRopeApp {
       () => {
         if (this.roomClient.inRoom && this.roomClient.isHost) {
           this.showToast(
-            t('toastExploreHostHint', {
+            this.isTouchDevice ? t('touchRoomExploreHost') : t('toastExploreHostHint', {
               r: this.keyBindings.getPrimaryLabel('reset'),
               p: this.keyBindings.getPrimaryLabel('toggleRooms'),
             }),
@@ -508,6 +517,11 @@ class MochiRopeApp {
       onEnterTrackView: () => {
         this.exitTitleScreen(true);
         this.closePause();
+        const room = this.roomClient.room;
+        if (room && this.course.id !== room.courseId) {
+          const meta = getCourseMetaById(room.courseId);
+          if (meta) this.loadOfficialCourse(meta);
+        }
         this.syncRoomHud();
       },
       onOpenProfileEditor: () => {
@@ -521,11 +535,6 @@ class MochiRopeApp {
         this.roomClient.updateProfile(nick, hex);
         this.roomModal.syncRoomState();
         void this.leaderboardClient.syncProfile(this.profile.playerId, nick, hex);
-        const colorPreset = getHeadbandColorPreset(hex);
-        this.showToast(
-          t('toastProfileSaved', { nick, color: tHeadbandColor(hex, colorPreset.name) }),
-          1900
-        );
         if (this.pendingInviteCode) {
           const code = this.pendingInviteCode;
           this.pendingInviteCode = null;
@@ -535,11 +544,14 @@ class MochiRopeApp {
             playerId: this.profile.playerId,
             nickname: this.profile.nickname,
             colorHex: this.profile.colorHex,
-          });
+          }).then(ok => { if (!ok) this.roomModal.showError(t('toastRoomConnectFail')); });
+        } else {
+          const colorPreset = getHeadbandColorPreset(hex);
+          this.showToast(
+            t('toastProfileSaved', { nick, color: tHeadbandColor(hex, colorPreset.name) }),
+            1900
+          );
         }
-      },
-      onVisibilityChange: (visible) => {
-        if (this.input) this.input.capturePaused = visible;
       },
       onSoundClick: () => {
         this.sound.unlock();
@@ -560,6 +572,7 @@ class MochiRopeApp {
 
     this.input = new KeyboardInput(
       {
+      onDialogKeyDown: (event) => this.handleDialogKeyDown(event),
       onMenuNav: (dir) => {
         if (this.bootLoading) return true;
         if (
@@ -689,6 +702,7 @@ class MochiRopeApp {
 
     this.initStaticIcons();
     this.bindUi();
+    if (this.isTouchDevice) followTextInputs();
     this.bindGlobalPngDrop();
     this.syncProfileUi();
     this.syncMobileOrientation();
@@ -703,8 +717,24 @@ class MochiRopeApp {
   }
 
   private syncMobileOrientation(): void {
-    const isPortrait = this.isTouchDevice && window.innerHeight > window.innerWidth;
+    const wasCompact = this.compactLayout;
+    this.compactLayout = this.isTouchDevice || window.innerWidth <= 960 || window.innerHeight <= 680;
+    const isPortrait = this.compactLayout && window.innerHeight > window.innerWidth;
+    this.appRoot.classList.toggle('mode-compact', this.compactLayout);
     this.appRoot.classList.toggle('mode-portrait', isPortrait);
+    if (wasCompact !== this.compactLayout && this.roomClient.inRoom) this.syncRoomHud();
+    if (this.isTouchDevice) {
+      const style = getComputedStyle(this.appRoot);
+      this.safeInsets.top = parseFloat(style.getPropertyValue('--safe-top')) || 0;
+      this.safeInsets.right = parseFloat(style.getPropertyValue('--safe-right')) || 0;
+    }
+    // Keep the same speed readout across rotations. The lower half of a
+    // vertical course must remain clear even when the camera hits a map edge.
+    if (isPortrait && this.elFlowBar.parentElement !== this.elTimer.parentElement) {
+      this.elNextMedal.after(this.elFlowBar);
+    } else if (!isPortrait && this.elFlowBar.parentElement !== this.elStageIntro.parentElement) {
+      this.elStageIntro.after(this.elFlowBar);
+    }
     this.elRotateOverlay?.classList.add('hidden');
   }
 
@@ -803,7 +833,7 @@ class MochiRopeApp {
     this.setBootProgress(94, t('loadStageAudio'));
     await this.nextFrame();
     const inviteCode = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
-    const validInvite = inviteCode && /^[A-Z0-9]{3,6}$/.test(inviteCode) ? inviteCode : null;
+    const validInvite = inviteCode && /^[A-Z0-9]{4}$/.test(inviteCode) ? inviteCode : null;
     if (validInvite && this.profile.hasCompletedOnboarding) {
       this.roomModal.open(this.course.id);
       void this.roomClient.joinRoom({
@@ -811,7 +841,7 @@ class MochiRopeApp {
         playerId: this.profile.playerId,
         nickname: this.profile.nickname,
         colorHex: this.profile.colorHex,
-      });
+      }).then(ok => { if (!ok) this.roomModal.showError(t('toastRoomConnectFail')); });
     } else if (validInvite) {
       this.pendingInviteCode = validInvite;
     }
@@ -904,6 +934,11 @@ class MochiRopeApp {
     };
 
     const gKey = kb.getPrimaryLabel('throwGrenade');
+    this.ropePrompt = this.isTouchDevice
+      ? t(kb.getRopeControlMode() === 'hold' ? 'touchBtnHoldRope' : 'touchBtnRope')
+      : kb.getRopeControlMode() === 'hold'
+        ? t('hintHoldKey', { key: kb.getPrimaryLabel('fireRope') })
+        : kb.getPrimaryLabel('fireRope');
     this.elGrenadeBadge.innerHTML = `${renderUiIcon('grenade', 13)} <span>${gKey}</span>`;
     this.elGrenadeBadge.title = t('hudGrenadeTooltip', { key: gKey });
 
@@ -1029,6 +1064,7 @@ class MochiRopeApp {
     if (!room) {
       this.appRoot.classList.remove('mode-multiplayer');
       this.btnRooms.classList.remove('room-connected');
+      this.btnRooms.removeAttribute('aria-label');
       this.elBtnRoomsLabel.textContent = t('hudRoom');
       this.elHudRoomLadder.classList.add('hidden');
       this.elHudRoomLadder.innerHTML = '';
@@ -1048,7 +1084,9 @@ class MochiRopeApp {
 
     this.appRoot.classList.add('mode-multiplayer');
     this.btnRooms.classList.add('room-connected');
-    this.elBtnRoomsLabel.textContent = `${t('hudRoomCode', { code: room.code })} · ${room.players.length}/${room.maxPlayers}`;
+    const roomLabel = `${t('hudRoomCode', { code: room.code })} · ${room.players.length}/${room.maxPlayers}`;
+    this.elBtnRoomsLabel.textContent = this.compactLayout ? room.code : roomLabel;
+    this.btnRooms.setAttribute('aria-label', roomLabel);
     this.elHudRivalBadge.classList.add('hidden');
     // Rule badge lives cleanly inside the multiplayer telemetry deck (no duplicate tag clutter!)
     this.elGrenadeBadge.classList.add('hidden');
@@ -1594,7 +1632,7 @@ class MochiRopeApp {
     }
   }
 
-  private handleRoomStateUpdate(room: RoomSnapshot): void {
+  private handleRoomStateUpdate(room: RoomSnapshot, entering: boolean): void {
     const prevGrenades = this.lastRoomAllowGrenades;
     const prevStars = this.lastRoomRequireStars;
     const prevCp = this.lastRoomRequireCp;
@@ -1607,7 +1645,7 @@ class MochiRopeApp {
         const gKey = this.keyBindings.getPrimaryLabel('throwGrenade');
         this.showToast(
           room.allowGrenades
-            ? t('toastRoomRuleEnabled', { key: gKey })
+            ? this.isTouchDevice ? t('touchRoomRuleEnabled') : t('toastRoomRuleEnabled', { key: gKey })
             : t('toastRoomRulePaused'),
           1900
         );
@@ -1625,6 +1663,18 @@ class MochiRopeApp {
     }
 
     this.roomModal.syncRoomState();
+
+    // A join (or reconnect) can arrive after the one-shot race_countdown.
+    // Use the original server start time. Preserve the runner if the same
+    // race is still loaded after a short connection loss.
+    if (entering && (room.phase === 'countdown' || room.phase === 'racing') &&
+        room.raceStartAtMs !== null && (this.activeRaceStartMs !== room.raceStartAtMs ||
+        this.course.id !== room.courseId || !this.timerRunning || this.inTitleScreen)) {
+      this.handleRoomCountdown(
+        room.raceStartAtMs - this.roomClient.serverOffsetMs, room.courseId, room.allowGrenades, room
+      );
+      return;
+    }
 
     // During lobby/finished, clicking maps in RoomModal only updates the modal's preview image
     // (zero background terrain rebuild stutter). Actual course switching happens on race start
@@ -1684,7 +1734,8 @@ class MochiRopeApp {
     }
     if (room.phase === 'finished' && this.finished && !this.roomModal.visible && !this.finishModal.visible) {
       this.showToast(
-        t('toastRoomAllFinished', { key: this.keyBindings.getPrimaryLabel('toggleRooms') }),
+        this.isTouchDevice ? t('touchRoomRoundOver') :
+          t('toastRoomAllFinished', { key: this.keyBindings.getPrimaryLabel('toggleRooms') }),
         2800
       );
     }
@@ -1711,9 +1762,13 @@ class MochiRopeApp {
     this.goBannerTimer = 0;
     this.pendingRaceGo = false;
     this.elRaceCountdown.classList.add('hidden');
+    this.elStageIntro.classList.add('hidden');
+    this.elToast.classList.add('hidden');
 
     const baseCountdownSub = allowGrenades
-      ? t('countdownSubChaos', {
+      ? this.isTouchDevice
+        ? `${t('hudRoomCode', { code: room.code })} · ${t('roomRuleBlastTitle')}`
+        : t('countdownSubChaos', {
           code: room.code,
           key: this.keyBindings.getPrimaryLabel('throwGrenade'),
         })
@@ -1796,6 +1851,7 @@ class MochiRopeApp {
   }
 
   private triggerCountdownGo(): void {
+    this.activeRaceStartMs = this.roomClient.room?.raceStartAtMs ?? null;
     this.countdownTargetMs = null;
     this.lastCountdownDigit = 0;
     this.goBannerTimer = 0.7;
@@ -1806,7 +1862,15 @@ class MochiRopeApp {
     this.timerRunning = true;
     this.elCornerKeys.classList.add('racing');
     this.ghostRecorder.reset();
-    this.ghostRecorder.capture(0, this.worm, true);
+    this.raceTimer = this.roomElapsedSec() ?? 0;
+    this.ghostRecorder.capture(this.raceTimer, this.worm, true);
+  }
+
+  private roomElapsedSec(): number | null {
+    const room = this.roomClient.room;
+    if (!room || !this.activeRaceStartMs || room.raceStartAtMs !== this.activeRaceStartMs ||
+        room.courseId !== this.course.id || room.phase === 'lobby') return null;
+    return Math.max(0, (Date.now() + this.roomClient.serverOffsetMs - this.activeRaceStartMs) / 1000);
   }
 
   private applySharedCrater(ev: RoomCraterEvent, playEffects: boolean): void {
@@ -1987,8 +2051,55 @@ class MochiRopeApp {
     );
   }
 
+  private handleDialogKeyDown(event: KeyboardEvent): boolean {
+    const id = this.profileSetupModal.visible ? 'profile-setup-modal'
+      : this.keybindModal.visible ? 'keybind-modal'
+      : this.pngImportModal.visible ? 'png-modal'
+      : this.roomModal.visible ? 'room-modal'
+      : this.leaderboardModal.visible ? 'leaderboard-modal'
+      : this.courseModal.visible ? 'course-modal'
+      : this.finishModal.visible ? 'finish-modal'
+      : null;
+    if (!id) return false;
+    if (event.isComposing) return true;
+    const root = document.getElementById(id)!;
+    const code = event.code;
+    if (code === 'Tab') {
+      cycleFocus(root, event);
+      return true;
+    }
+    if (code === 'Escape') {
+      event.preventDefault();
+      if (!event.repeat) this.handleEscape();
+      return true;
+    }
+    if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea')) {
+      return true;
+    }
+    if (id === 'course-modal' && this.courseModal.navigate(event)) return true;
+    if (code === 'Space' || code === 'Enter') {
+      // The focused button owns activation, including a non-primary results action.
+      if (root.contains(document.activeElement) && document.activeElement instanceof HTMLButtonElement) {
+        if (event.repeat) event.preventDefault();
+        return true;
+      }
+      if (id === 'finish-modal') return false;
+      event.preventDefault();
+      return true;
+    }
+    // Keep explicit menu shortcuts, but never queue moves or toggle ghosts behind a dialog.
+    if (id === 'finish-modal' && this.keyBindings.matches('reset', code)) return false;
+    if (['course-modal', 'leaderboard-modal', 'room-modal', 'finish-modal'].includes(id)) {
+      if (this.keyBindings.matches('toggleRooms', code) ||
+          this.keyBindings.matches('toggleLeaderboard', code) ||
+          this.keyBindings.matches('toggleCourses', code)) return false;
+    }
+    return true;
+  }
+
   private handleEscape(): void {
     if (this.profileSetupModal.visible) {
+      this.pendingInviteCode = null;
       this.profileSetupModal.hide();
       return;
     }
@@ -2221,6 +2332,7 @@ class MochiRopeApp {
       btn.addEventListener('click', () => {
         this.sound.unlock();
         this.sound.playUiClick();
+        this.setTitleMenuIndex(idx);
         this.activateTitleMenuItem(idx);
         btn.blur();
       });
@@ -2643,6 +2755,7 @@ class MochiRopeApp {
     this.currentSplits = {};
     this.falls = 0;
     this.raceTimer = 0;
+    this.activeRaceStartMs = null;
     this.timerRunning = false;
     this.finished = false;
     this.splashRespawnDelay = 0;
@@ -2742,9 +2855,10 @@ class MochiRopeApp {
         return;
       }
       const id = Number(n.dataset.cp ?? 0);
-      const reached = id <= this.activeCheckpointId || this.finished;
+      const reached = id === 0 || this.visitedCheckpointIds.has(id);
       const isCurrent = !this.finished && id === this.activeCheckpointId;
       n.classList.toggle('reached', reached);
+      n.classList.toggle('skipped', !reached && (id < this.activeCheckpointId || this.finished));
       n.classList.toggle('current', isCurrent);
     });
 
@@ -2986,10 +3100,18 @@ class MochiRopeApp {
       this.roomModal.visible ||
       this.keybindModal.visible ||
       this.pngImportModal.visible ||
+      this.profileSetupModal.visible ||
       this.countdownTargetMs !== null ||
       this.isPortraitBlocked();
 
     this.touchControls.setActive(this.isTouchDevice && !blocked && !this.finishModal.visible);
+
+    // A room clock continues under menus and catches up after a throttled
+    // mobile tab. Solo timing remains deterministic at 120 physics steps/s.
+    const onlineTime = this.roomElapsedSec();
+    if (onlineTime !== null && this.timerRunning && !this.finished) {
+      this.raceTimer = Math.max(this.raceTimer, onlineTime);
+    }
 
     if (blocked) {
       this.input.pollPhysicsInput();
@@ -3052,7 +3174,7 @@ class MochiRopeApp {
       this.rivalGhostPlayer.resetCursor();
     }
 
-    if (this.timerRunning && !this.finished) {
+    if (this.timerRunning && !this.finished && onlineTime === null) {
       this.raceTimer += dt;
     }
 
@@ -3113,12 +3235,15 @@ class MochiRopeApp {
                 ? t('popSplashAbyss')
                 : t('popSplashWater');
           this.interactive.spawnPopup(pos.x, pos.y - 16, splashVerb, '#ff7b82', 1.0);
+          if (!this.roomClient.inRoom) this.touchControls.hintRetry();
           this.showToast(
-            t('toastSplashReturn', {
-              verb: splashVerb,
-              cp: cpLabel,
-              key: this.keyBindings.getPrimaryLabel('reset'),
-            }),
+            this.isTouchDevice || this.roomClient.inRoom
+              ? t('toastSplashResume', { verb: splashVerb, cp: cpLabel })
+              : t('toastSplashReturn', {
+                  verb: splashVerb,
+                  cp: cpLabel,
+                  key: this.keyBindings.getPrimaryLabel('reset'),
+                }),
             1900
           );
         },
@@ -3276,32 +3401,20 @@ class MochiRopeApp {
         const finishTime = this.raceTimer;
         const submitFrames = this.ghostRecorder.getFrames();
 
-        if (this.roomClient.inRoom && this.roomClient.room) {
-          // Optimistically record local finish into room snapshot so podium renders immediately
-          const meInRoom = this.roomClient.room.players.find(
-            (p) => p.playerId === this.roomClient.sessionPlayerId
-          );
-          if (meInRoom && !meInRoom.finished) {
-            const doneCount = this.roomClient.room.players.filter((p) => p.finished).length;
-            meInRoom.finished = true;
-            meInRoom.finishTimeSec = finishTime;
-            meInRoom.place = doneCount + 1;
-            meInRoom.progress = 1;
-            meInRoom.stars = starsGot;
-            meInRoom.falls = this.falls;
-          }
+        // A warmup, or an arrival after the room's time limit, still earns a
+        // personal result. Only the server assigns places for the current race.
+        const room = this.roomClient.room;
+        const sessionPlayerId = this.roomClient.sessionPlayerId;
+        const inRace = room?.phase === 'racing' && room.courseId === finishCourseId &&
+          this.activeRaceStartMs !== null && this.activeRaceStartMs === room.raceStartAtMs &&
+          room.players.some(p => p.playerId === sessionPlayerId && !p.finished);
+        if (inRace) {
           this.roomClient.sendPlayerFinish(finishTime, starsGot, this.falls);
-          this.renderRoomLadder();
         }
 
-        const roomMatch =
-          this.roomClient.inRoom && this.roomClient.room
-            ? {
-                room: this.roomClient.room,
-                sessionPlayerId: this.roomClient.sessionPlayerId,
-                isHost: this.roomClient.isHost,
-              }
-            : null;
+        const roomMatch = room
+          ? { room, sessionPlayerId, isHost: this.roomClient.isHost, personalOnly: !inRace }
+          : null;
 
         this.finishModal.show({
           course: this.course,
@@ -3650,7 +3763,9 @@ class MochiRopeApp {
       timerRunning: this.timerRunning,
       showDebug: this.showDebug,
       showMinimap: !this.inTitleScreen,
-      compactMobile: this.isTouchDevice,
+      compactMobile: this.compactLayout,
+      safeInsets: this.safeInsets,
+      ropePrompt: this.ropePrompt,
       maxRopeLength: this.config.maxRopeLength,
       multiplayerRoomCode: this.roomClient.room?.code ?? null,
       multiplayerMapBadge: this.roomClient.inRoom ? t('hudMpMapBadge') : null,
@@ -3665,14 +3780,8 @@ class MochiRopeApp {
     const m = this.course.medals;
     this.elTimer.textContent = formatRaceTime(raceTime);
 
-    const paceTier: MedalTier | 'free' =
-      raceTime <= m.gold
-        ? 'gold'
-        : raceTime <= m.silver
-          ? 'silver'
-          : raceTime <= m.bronze
-            ? 'bronze'
-            : 'free';
+    const pace = evaluateMedal(raceTime, m);
+    const paceTier = pace === 'none' ? 'free' : pace;
 
     if (paceTier !== this.lastPaceTier) {
       this.lastPaceTier = paceTier;

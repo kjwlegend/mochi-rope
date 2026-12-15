@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GhostFrame, LeaderboardStore, sanitizeNickname } from '../leaderboardStore';
+import { RaceStorage, evaluateMedal } from '../../src/game/RaceStorage';
+import { OFFICIAL_COURSE_RULES } from '../../shared/courseRules';
 import { PlayerProfile, cleanNicknameInput } from '../../src/game/PlayerProfile';
 
 const tempDirs: string[] = [];
@@ -195,4 +197,34 @@ describe('LeaderboardStore & Ghost Replay Persistence', () => {
     expect(profile.setColorHex('#06B6D4')).toBe('#06B6D4');
     expect(profile.setColorHex('#INVALID')).toBe('#E11D48');
   });
+});
+
+describe('Finish, course record and leaderboard scoring', () => {
+  const silverRuns = [
+    [0, 0, 'A'], [1, 0, 'A'], [2, 0, 'A'], [3, 0, 'A'],
+    [0, 1, 'B'], [1, 1, 'B'], [2, 1, 'A'], [3, 1, 'A'],
+  ] as const;
+  it.each(silverRuns)('14.50s with %i stars and %i falls earns %s in all three places', (stars, falls, expected) => {
+    const courseId = 'track_01_valley';
+    const timeSec = 14.5;
+    const local = new RaceStorage();
+    const run = local.saveCompletion(courseId, timeSec, {}, OFFICIAL_COURSE_RULES[courseId].medals, [], stars, 3, falls);
+    const store = new LeaderboardStore(createTempDataDir());
+    const playerId = 'p_grade';
+    // Send an intentionally wrong grade: the server still validates the result.
+    store.submitRun({ courseId, timeSec, playerId, nickname: 'Grade', stars, falls, totalStars: 1, rank: 'S', medal: 'gold' });
+    const entry = store.getBoard(courseId, 10, playerId).myEntry;
+    expect(run.medalEarned).toBe('silver');
+    expect(run.rankEarned).toBe(expected);
+    expect(local.getRecord(courseId).bestRank).toBe(expected);
+    expect(entry).toMatchObject({ medal: 'silver', rank: expected, stars, falls, totalStars: 3 });
+  });
+
+  it.each([[13, 'gold'], [20, 'silver'], [32, 'bronze']] as const)(
+    'uses leaderboard millisecond precision at the %i second cutoff', (cutoff, expected) => {
+      const medals = OFFICIAL_COURSE_RULES.track_01_valley.medals;
+      expect(evaluateMedal(cutoff + 1e-9, medals)).toBe(expected);
+      expect(evaluateMedal(cutoff + 0.001, medals)).not.toBe(expected);
+    }
+  );
 });
