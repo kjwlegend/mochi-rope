@@ -7,12 +7,15 @@ import { WormBody, type WormInputState } from '../../engine/physics/WormBody';
 import { Grenade } from '../../game/Grenade';
 import { InteractiveWorld } from '../../game/InteractiveWorld';
 import { COURSE_CATALOG, getLinkedCourse } from '../OfficialCourses';
+import type { CourseData } from '../SandboxMap';
 import { SWITCHBACK_ROUTES } from '../switchbacks/routes';
 import recordedRuns from './switchbackInputs.json';
+import recordedSprints from './switchbackSprintInputs.json';
 
 const dt = 1 / 120;
 const config = PHYSICS_PRESETS.waClassic;
 const inputs: Record<string, string> = recordedRuns;
+const sprints: Record<string, string> = recordedSprints;
 
 // Input-only replays. Each token is a tick count followed by held controls.
 // Right is the default, X neutral, L left, U/D up/down. F fires the rope,
@@ -30,6 +33,35 @@ function controls(keys: string, press = false): WormInputState {
   };
 }
 
+function replay(c: CourseData, sequence: string) {
+  const world = new InteractiveWorld();
+  world.load(c.stars!, c.pads!, c.rings!);
+  const worm = new WormBody(c.spawn);
+  worm.facing = c.spawnFacing;
+  const reached = new Set<number>();
+  let ticks = 0;
+  let started = false;
+  for (const token of sequence.split(' ')) {
+    const match = /^(\d+)([LXUDFJHB]*)$/.exec(token);
+    if (!match) throw new Error(`Bad input ${token}`);
+    const [, length, keys] = match;
+    for (let i = 0; i < Number(length); i++) {
+      const input = controls(keys, i === 0);
+      started ||= input.left || input.right || input.firePressed || input.forwardJumpPressed ||
+        input.highJumpPressed || input.backflipPressed;
+      if (started) ticks++;
+      worm.step(dt, input, c.terrain, config);
+      world.step(dt, worm, config.maxSpeed);
+      if (worm.isSplashed) throw new Error(`Splash at tick ${ticks}`);
+      for (const cp of c.checkpoints) {
+        if (dist(worm.pos, cp.pos) <= cp.radius) reached.add(cp.id);
+      }
+      if (dist(worm.pos, c.finishPos) <= c.finishRadius) return { worm, world, reached, ticks };
+    }
+  }
+  throw new Error(`Did not finish ${c.id} after ${ticks} ticks`);
+}
+
 describe('Switchback courses', () => {
   const stages = COURSE_CATALOG.filter(m => m.order >= 47 && m.order <= 86);
 
@@ -43,6 +75,7 @@ describe('Switchback courses', () => {
   it('covers forty stages across all ten biomes', () => {
     expect(stages).toHaveLength(40);
     expect(stages.map(m => m.code)).toEqual(Object.keys(inputs));
+    expect(Object.keys(sprints)).toEqual(Object.keys(inputs));
     const biomes = new Set(stages.map(m => m.biome));
     expect(biomes.size).toBe(10);
     for (const biome of biomes) expect(stages.filter(m => m.biome === biome)).toHaveLength(4);
@@ -77,7 +110,7 @@ describe('Switchback courses', () => {
   });
 
   for (const meta of stages) {
-    it(`${meta.code} · ${meta.name} clears every flag and star without explosions or respawns`, () => {
+    it(`${meta.code} · ${meta.name} clears the full route and a faster line without explosions or respawns`, () => {
       const c = meta.build(true);
       const line = c.raceLine!;
       const flags = c.checkpoints.map(cp => line.project(cp.pos));
@@ -89,36 +122,17 @@ describe('Switchback courses', () => {
         expect(f).toBeLessThan(0.95);
       }
       const t = c.terrain;
-      const world = new InteractiveWorld();
-      world.load(c.stars!, c.pads!, c.rings!);
-      const worm = new WormBody(c.spawn);
-      worm.facing = c.spawnFacing;
-      const reached = new Set<number>();
-      let ticks = 0;
-      let started = false;
-      for (const token of inputs[meta.code].split(' ')) {
-        const match = /^(\d+)([LXUDFJHB]*)$/.exec(token);
-        if (!match) throw new Error(`Bad input ${token}`);
-        const [, length, keys] = match;
-        for (let i = 0; i < Number(length); i++) {
-          const input = controls(keys, i === 0);
-          started ||= input.left || input.right || input.firePressed || input.forwardJumpPressed ||
-            input.highJumpPressed || input.backflipPressed;
-          if (started) ticks++;
-          worm.step(dt, input, t, config);
-          world.step(dt, worm, config.maxSpeed);
-          if (worm.isSplashed) throw new Error(`Splash at tick ${ticks}`);
-          for (const cp of c.checkpoints) {
-            if (dist(worm.pos, cp.pos) <= cp.radius) reached.add(cp.id);
-          }
-        }
-      }
+      const { worm, world, reached, ticks } = replay(c, inputs[meta.code]);
       expect([...reached]).toEqual(c.checkpoints.map(cp => cp.id));
       expect(world.collectedStarsCount).toBe(3);
-      expect(dist(worm.pos, c.finishPos)).toBeLessThanOrEqual(c.finishRadius);
       const rule = OFFICIAL_COURSE_RULES[c.id];
       expect(ticks * dt).toBeGreaterThanOrEqual(rule.minTimeSec);
       expect(ticks * dt).toBeLessThanOrEqual(rule.medals.gold);
+      // The optional racing line must also be accepted by the server. Count
+      // only the inputs before first contact with the finish, as in the game.
+      const sprint = replay(c, sprints[meta.code]);
+      expect(sprint.ticks).toBeLessThan(ticks);
+      expect(sprint.ticks * dt).toBeGreaterThanOrEqual(rule.minTimeSec);
       expect(rule.medals.silver).toBeGreaterThan(rule.medals.gold);
       expect(rule.medals.bronze).toBeGreaterThan(rule.medals.silver);
       for (const ring of world.rings) expect(t.collideCircle(ring.x, ring.y, ring.radius).hit).toBe(false);
