@@ -80,7 +80,7 @@ describe('i18n 4-language completeness & integrity', () => {
     ];
 
     for (const loc of locales) {
-      // Courses (01..06 + sandbox)
+      // Every official stage and the sandbox
       for (const meta of COURSE_CATALOG) {
         const entry = COURSE_I18N[loc][meta.id];
         expect(entry, `missing COURSE_I18N[${loc}][${meta.id}]`).toBeDefined();

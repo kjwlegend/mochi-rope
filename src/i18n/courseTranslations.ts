@@ -1,4 +1,6 @@
 import type { LocaleId } from './translations';
+import { SWITCHBACK_ROUTES } from '../maps/switchbacks/routes';
+import { LANDMARKS, ROUTE_TEXT } from './switchbackText';
 
 export const COURSE_I18N: Record<
   LocaleId,
@@ -733,3 +735,16 @@ export const CHECKPOINT_I18N: Record<LocaleId, Record<string, string>> = {
     'sandbox:3': 'CP 3 · Cima del Pozo',
   },
 };
+
+for (const { id, line } of SWITCHBACK_ROUTES) {
+  for (const locale of Object.keys(COURSE_I18N) as LocaleId[]) {
+    const [name, desc] = ROUTE_TEXT[id][locale];
+    COURSE_I18N[locale][id] = { name, desc };
+    let index = 0;
+    for (const [, , , stop] of line) {
+      if (!stop || stop === 'star') continue;
+      index++;
+      CHECKPOINT_I18N[locale][`${id}:${index}`] = `CP ${index} · ${LANDMARKS[stop][locale]}`;
+    }
+  }
+}

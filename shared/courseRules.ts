@@ -3,6 +3,8 @@
  * used by both the frontend catalog and the Node leaderboard/room server.
  */
 
+import { SWITCHBACK_RULES } from './switchbackRules.ts';
+
 export interface OfficialCourseRule {
   minTimeSec: number;
   medals: { gold: number; silver: number; bronze: number };
@@ -67,6 +69,8 @@ export const OFFICIAL_COURSE_RULES: Record<string, OfficialCourseRule> = {
   track_x07_sandstorm_tomb: { minTimeSec: 12.5, medals: { gold: 40, silver: 57, bronze: 84 }, totalStars: 3 },
   track_x08_neon_matrix: { minTimeSec: 13.0, medals: { gold: 42, silver: 60, bronze: 88 }, totalStars: 3 },
   track_x09_abyssal_reef: { minTimeSec: 12.8, medals: { gold: 41, silver: 58, bronze: 86 }, totalStars: 3 },
+
+  ...SWITCHBACK_RULES,
 
   // Training Sandbox
   sandbox: { minTimeSec: 3.5, medals: { gold: 24, silver: 36, bronze: 54 }, totalStars: 3 },

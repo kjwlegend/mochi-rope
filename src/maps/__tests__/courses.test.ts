@@ -7,6 +7,7 @@ import {
   COURSE_CATALOG,
   OFFICIAL_DIFFICULTY_TIERS,
   getCoursesByDifficulty,
+  getNextOfficialCourse,
 } from '../OfficialCourses';
 import { findAutoStartAndFinish, snapToNearestAir } from '../PngMapLoader';
 
@@ -99,7 +100,7 @@ function hasAirPath(
 describe('Official Courses & Sandbox Geometry Verification', () => {
   const cfg = cloneConfig(PHYSICS_PRESETS.waClassic);
 
-  it('provides 5 difficulty tiers with 6 unique courses each and 100% server rule parity', () => {
+  it('keeps the 86 stages in order, with one sandbox and identical server rules', () => {
     const ids = new Set<string>();
     for (const meta of COURSE_CATALOG) {
       expect(ids.has(meta.id), `duplicate course id ${meta.id}`).toBe(false);
@@ -108,10 +109,15 @@ describe('Official Courses & Sandbox Geometry Verification', () => {
       expect(rule, `missing server rule for ${meta.id}`).toBeDefined();
       expect(rule.medals).toEqual(meta.medals);
     }
-    for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
-      const list = getCoursesByDifficulty(tier);
-      expect(list.length, `tier ${tier} should have 5..10 maps`).toBeGreaterThanOrEqual(5);
-      expect(list.length, `tier ${tier} should have 5..10 maps`).toBeLessThanOrEqual(10);
+    expect([...ids].sort()).toEqual(Object.keys(OFFICIAL_COURSE_RULES).sort());
+    expect(OFFICIAL_DIFFICULTY_TIERS.map(tier => getCoursesByDifficulty(tier).length))
+      .toEqual([9, 10, 21, 23, 23]);
+    expect(COURSE_CATALOG.filter(m => !m.order).map(m => m.id)).toEqual(['sandbox']);
+    const official = COURSE_CATALOG.filter(m => m.order);
+    for (const [index, meta] of official.entries()) {
+      expect(meta.order).toBe(index + 1);
+      expect(meta.code).toBe(String(index + 1).padStart(2, '0'));
+      expect(getNextOfficialCourse(meta.id)).toBe(official[index + 1] ?? null);
     }
   });
 

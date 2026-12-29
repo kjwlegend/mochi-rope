@@ -125,6 +125,7 @@ export const ZH_CN = {
   coursePngSub: '点击选取或随时直接拖入窗口 · 自动识别地形与 PB 幽灵',
   courseCustomDesc: '自定义透明 PNG 关卡 · {count} 个检查点 · 支持 PB 幽灵回放',
   courseTierAll: '全部赛道',
+  courseTierNew: '新关',
   courseTierCustom: '自定义 PNG',
   courseBombTip: '支持绳上手雷爆破 ({key})',
 
@@ -567,6 +568,7 @@ export const EN: TranslationDict = {
   coursePngSub: 'Click to pick or drag-and-drop anytime · Auto terrain & PB ghost support',
   courseCustomDesc: 'Custom PNG Stage · {count} Checkpoints · PB Ghost Supported',
   courseTierAll: 'All Stages',
+  courseTierNew: 'NEW',
   courseTierCustom: 'Custom PNG',
   courseBombTip: 'Grenade blasting enabled ({key})',
 
@@ -998,6 +1000,7 @@ export const JA: TranslationDict = {
   coursePngSub: 'クリック選択またはウィンドウにドラッグ＆ドロップ・PB ゴースト対応',
   courseCustomDesc: 'カスタム PNG コース・チェックポイント {count} 箇所・PB ゴースト対応',
   courseTierAll: '全コース',
+  courseTierNew: '新着',
   courseTierCustom: '自作 PNG',
   courseBombTip: 'ロープ手榴弾爆破対応 ({key})',
 
@@ -1429,6 +1432,7 @@ export const ES: TranslationDict = {
   coursePngSub: 'Haz clic o arrastra un PNG a la ventana · Detección automática y fantasma PB',
   courseCustomDesc: 'Mapa PNG Propio · {count} Checkpoints · Soporta Fantasma PB',
   courseTierAll: 'Todas',
+  courseTierNew: 'NUEVAS',
   courseTierCustom: 'PNG Propio',
   courseBombTip: 'Granadas destructibles activas ({key})',
 

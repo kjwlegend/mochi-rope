@@ -54,8 +54,10 @@ import {
   COURSE_CATALOG,
   CourseMeta,
   getCourseMetaById,
+  getLinkedCourse,
   getNextOfficialCourse,
 } from './maps/OfficialCourses';
+import { canPrebakeThumbnails } from './maps/CourseThumbnail';
 import {
   CustomPngBlueprint,
   buildCourseFromPngBlueprint,
@@ -130,6 +132,7 @@ class MochiRopeApp {
   private pngImportModal: PngImportModal;
   private profileSetupModal: ProfileSetupModal;
   private pendingInviteCode: string | null = null;
+  private pendingStageLink = false;
   private roomPressUntilMs = 0;
   private input: KeyboardInput;
   private touchControls: TouchControls;
@@ -159,6 +162,7 @@ class MochiRopeApp {
   private timerRunning = false;
   private finished = false;
   private activeCheckpointId = 0;
+  private routeProgress = 0;
   private visitedCheckpointIds = new Set<number>();
   private finishBlockNoticeCooldown = 0;
   private wasFinishLocked = false;
@@ -359,7 +363,9 @@ class MochiRopeApp {
       typeof localStorage !== 'undefined'
         ? localStorage.getItem(ACTIVE_COURSE_STORAGE_KEY)
         : null;
-    const initialMeta = (savedId && getCourseMetaById(savedId)) || COURSE_CATALOG[0];
+    const linked = getLinkedCourse(window.location.search);
+    this.pendingStageLink = !!linked;
+    const initialMeta = linked || (savedId && getCourseMetaById(savedId)) || COURSE_CATALOG[0];
     this.activeSource = { kind: 'official', meta: initialMeta };
 
     this.roomClient = new RoomClient({
@@ -555,6 +561,9 @@ class MochiRopeApp {
             nickname: this.profile.nickname,
             colorHex: this.profile.colorHex,
           }).then(ok => { if (!ok && this.roomModal.visible) this.roomModal.showError(t('toastRoomConnectFail')); });
+        } else if (this.pendingStageLink) {
+          this.pendingStageLink = false;
+          this.exitTitleScreen(false);
         } else {
           const colorPreset = getHeadbandColorPreset(hex);
           this.showToast(
@@ -795,8 +804,8 @@ class MochiRopeApp {
   /**
    * Real multi-stage async startup pipeline:
    * 1) Displays the animated MOCHI ROPE Logo & localized pro tip immediately on frame 0
-   * 2) Builds the active 2800×1260 procedural PixelTerrain & starts the 120Hz live canvas loop
-   * 3) Pre-bakes all 7 Stage Select panoramic terrain thumbnails across animation frames (0ms UI stutter later!)
+   * 2) Builds the active PixelTerrain & starts the 120Hz live canvas loop
+   * 3) Warms available stage thumbnails across animation frames
    * 4) Smoothly dissolves into the live animated Title Screen (or auto-joins ?room=XXXX invite link)
    */
   private async runBootSequence(): Promise<void> {
@@ -825,9 +834,13 @@ class MochiRopeApp {
     );
     loop.start();
 
-    // Stage 2: Pre-bake all official + sandbox panoramic thumbnails in compact 5-per-frame batches
-    // so all 47 stage previews finish in ~10 frames (~165ms) while keeping 60fps silky-smooth!
-    const totalStages = COURSE_CATALOG.length;
+    // Warm only the initial gallery. Production includes sampled masks for all
+    // tiers, so subsequent tabs can render without building full-size terrains.
+    const tier = getCourseMetaById(this.course.id)?.difficulty;
+    const initialStages = !this.pendingStageLink && canPrebakeThumbnails()
+      ? COURSE_CATALOG.filter(m => m.difficulty === tier || !m.order)
+      : [];
+    const totalStages = initialStages.length;
     const PREBAKE_BATCH = 5;
     for (let i = 0; i < totalStages; i += PREBAKE_BATCH) {
       const end = Math.min(totalStages, i + PREBAKE_BATCH);
@@ -835,7 +848,7 @@ class MochiRopeApp {
       this.setBootProgress(pct, t('loadStagePreviews', { done: end, total: totalStages }));
       await this.nextFrame();
       for (let k = i; k < end; k++) {
-        this.courseModal.prebakeThumbnail(COURSE_CATALOG[k]);
+        this.courseModal.prebakeThumbnail(initialStages[k]);
       }
     }
 
@@ -884,6 +897,9 @@ class MochiRopeApp {
           this.profileSetupModal.open(true);
         }
       }, 240);
+    } else if (this.pendingStageLink) {
+      this.pendingStageLink = false;
+      this.exitTitleScreen(false);
     }
   }
 
@@ -1437,7 +1453,8 @@ class MochiRopeApp {
 
     const cpHtml = this.course.checkpoints
       .map((cp) => {
-        const pct = Math.max(8, Math.min(92, Math.round(((cp.pos.x - startX) / span) * 100)));
+        const fraction = this.course.raceLine?.flags[cp.id - 1] ?? (cp.pos.x - startX) / span;
+        const pct = Math.max(8, Math.min(92, Math.round(fraction * 100)));
         const reached = this.visitedCheckpointIds.has(cp.id);
         return `<span class="mp-rail-cp${reached ? ' reached' : ''}" style="left:${pct}%"></span>`;
       })
@@ -1945,6 +1962,10 @@ class MochiRopeApp {
   }
 
   private computeLocalProgress(): number {
+    if (this.course.raceLine) {
+      this.routeProgress = this.course.raceLine.project(this.worm.pos, this.routeProgress);
+      return Math.min(0.99, this.routeProgress);
+    }
     // Waypoint polyline progress across [spawn -> CP1 -> CP2 -> ... -> finish]
     // so U-turn switchbacks, 3-deck spirals, and vertical towers all track 0% -> 100% accurately!
     const waypoints = [
@@ -2112,6 +2133,7 @@ class MochiRopeApp {
   private handleEscape(): void {
     if (this.profileSetupModal.visible) {
       this.pendingInviteCode = null;
+      this.pendingStageLink = false;
       this.profileSetupModal.hide();
       return;
     }
@@ -2768,6 +2790,7 @@ class MochiRopeApp {
     this.appliedCraterIds.clear();
     this.particles.clear();
     this.activeCheckpointId = 0;
+    this.routeProgress = 0;
     this.visitedCheckpointIds.clear();
     this.finishBlockNoticeCooldown = 0;
     this.wasFinishLocked = this.getFinishLockStatus().locked;
@@ -3009,6 +3032,7 @@ class MochiRopeApp {
     const targetPos = cp ? cp.pos : this.course.spawn;
     const facing = cp ? cp.facing : this.course.spawnFacing;
     this.worm.respawn(targetPos, facing);
+    this.routeProgress = cp ? this.course.raceLine?.flags[cp.id - 1] ?? 0 : 0;
     this.splashRespawnDelay = 0;
     if (reason) {
       this.showToast(reason, 1800);

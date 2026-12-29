@@ -24,6 +24,7 @@ import {
   DifficultyTag,
   OFFICIAL_DIFFICULTY_TIERS,
   OfficialDifficultyTier,
+  SWITCHBACK_COURSES,
   getCourseMetaById,
   getCoursesByDifficulty,
 } from '../maps/OfficialCourses';
@@ -51,16 +52,22 @@ const DIFF_CLASS: Record<DifficultyTag, string> = {
   自定义: 'diff-custom',
 };
 
-const TIER_ACCENT: Record<OfficialDifficultyTier | '训练', string> = {
+type RoomTierTab = OfficialDifficultyTier | '训练' | 'new';
+const TIER_ACCENT: Record<RoomTierTab, string> = {
   简单: '#4ade80',
   容易: '#38bdf8',
   中级: '#fbbf24',
   高级: '#fb7185',
   地狱: '#c084fc',
   训练: '#94a3b8',
+  new: '#4de9ca',
 };
 
-type RoomTierTab = OfficialDifficultyTier | '训练';
+function roomCourses(tier: RoomTierTab) {
+  if (tier === 'new') return SWITCHBACK_COURSES;
+  if (tier === '训练') return COURSE_CATALOG.filter(c => c.order === 0);
+  return getCoursesByDifficulty(tier);
+}
 
 function phaseLabel(phase: RoomSnapshot['phase']): string {
   switch (phase) {
@@ -673,21 +680,18 @@ export class RoomModal {
         </div>
       `;
 
-      // 5-Tier Difficulty Switcher (+ Sandbox Training)
-      const tierList: RoomTierTab[] = canEdit ? [...OFFICIAL_DIFFICULTY_TIERS, '训练'] : [];
+      const tierList: RoomTierTab[] = canEdit ? ['new', ...OFFICIAL_DIFFICULTY_TIERS, '训练'] : [];
       this.elTierTabs.innerHTML = '';
       for (const tier of tierList) {
-        const count =
-          tier === '训练'
-            ? COURSE_CATALOG.filter((c) => c.order === 0).length
-            : getCoursesByDifficulty(tier).length;
+        const count = roomCourses(tier).length;
+        const label = tier === 'new' ? t('courseTierNew') : tDifficulty(tier);
         const tabBtn = document.createElement('button');
         tabBtn.type = 'button';
         tabBtn.role = 'tab';
         tabBtn.setAttribute('aria-selected', String(this.selectedTier === tier));
         tabBtn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
         tabBtn.style.setProperty('--tier-accent', TIER_ACCENT[tier]);
-        tabBtn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${this.escapeHtml(tDifficulty(tier))}</span><span class="tier-tab-count mono">${count}</span>`;
+        tabBtn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${this.escapeHtml(label)}</span><span class="tier-tab-count mono">${count}</span>`;
         tabBtn.addEventListener('click', () => {
           if (this.selectedTier === tier) return;
           this.selectedTier = tier;
@@ -698,10 +702,7 @@ export class RoomModal {
         this.elTierTabs.appendChild(tabBtn);
       }
 
-      // Visual Mini-Map Selector Grid (shows the 6 maps of the chosen difficulty tier!)
-      const visibleCourses = !canEdit ? [] : this.selectedTier === '训练'
-          ? COURSE_CATALOG.filter((c) => c.order === 0)
-          : getCoursesByDifficulty(this.selectedTier);
+      const visibleCourses = canEdit ? roomCourses(this.selectedTier) : [];
       this.elCoursePills.innerHTML = '';
       for (const meta of visibleCourses) {
         const theme = BIOME_THEMES[meta.biome];

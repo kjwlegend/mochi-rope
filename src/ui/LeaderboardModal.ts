@@ -167,6 +167,14 @@ export class LeaderboardModal {
     btns.forEach((b) => {
       b.classList.toggle('active', b.dataset.courseId === this.selectedCourseId);
     });
+    // The selected stage can be the 23rd entry on a phone. Center just this
+    // strip, without stealing focus or scrolling the results dialog itself.
+    const active = this.elTabs.querySelector<HTMLElement>('.active');
+    if (active && this.elTabs.scrollWidth > this.elTabs.clientWidth) {
+      const tab = active.getBoundingClientRect();
+      const strip = this.elTabs.getBoundingClientRect();
+      this.elTabs.scrollLeft += tab.left + tab.width / 2 - strip.left - strip.width / 2;
+    }
   }
 
   private renderColorSwatches(): void {
@@ -274,9 +282,9 @@ export class LeaderboardModal {
     this.buildTierTabs();
     this.buildCourseTabs();
     this.renderColorSwatches();
-    this.syncTabActiveState();
     this.renderRivalStrip();
     this.root.classList.remove('hidden');
+    this.syncTabActiveState();
     void this.refreshBoard();
 
     if (focusNickname) {

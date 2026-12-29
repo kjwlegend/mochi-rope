@@ -657,3 +657,40 @@
 @media (max-height: 600px), (max-width: 350px) {
   #room-browser-view .room-card-desc { display: none; }
 }
+
+/* New releases share the existing gallery filters. Keep two rows at phone
+   widths, including the optional eighth tab for a player's imported stages. */
+#app :is(#course-tier-tabs, #room-tier-tabs) .tier-tab-btn:first-child:not(.active) {
+  color: #74f1d8;
+  border-color: #4de9ca55;
+  background: #4de9ca10;
+}
+@media (max-width: 760px) {
+  #app #course-modal #course-tier-tabs,
+  #app #room-modal #room-tier-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #app :is(#course-tier-tabs, #room-tier-tabs) > :first-child:nth-last-child(7) {
+    grid-column: span 2;
+  }
+  #app :is(#course-tier-tabs, #room-tier-tabs) .tier-tab-btn {
+    min-width: 0;
+    padding-inline: 1px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 510px), (orientation: landscape) and (max-height: 560px) {
+  #app :is(#course-tier-tabs, #room-tier-tabs) .tier-tab-dot,
+  #app :is(#course-tier-tabs, #room-tier-tabs) .tier-tab-btn:not(:first-child) .tier-tab-count {
+    display: none;
+  }
+  #app :is(#course-tier-tabs, #room-tier-tabs) .tier-tab-btn:first-child .tier-tab-count {
+    display: inline-flex;
+  }
+}
+@media (min-width: 761px) {
+  #app #course-tier-tabs, #app #room-tier-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}

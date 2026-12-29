@@ -3814,9 +3814,18 @@ export class Renderer {
       const mctx = this.minimapCanvas.getContext('2d');
       if (mctx && course.terrain.visualCanvas) {
         mctx.clearRect(0, 0, mw, mh);
-        mctx.fillStyle = theme.skyStops[0];
-        mctx.fillRect(0, 0, mw, mh);
         mctx.drawImage(course.terrain.visualCanvas, 0, 0, mw, mh);
+        mctx.save();
+        // Small, stacked passages need a distinct silhouette in the darker biomes.
+        if (course.raceLine) {
+          mctx.globalCompositeOperation = 'source-atop';
+          mctx.fillStyle = 'rgba(130, 177, 204, 0.38)';
+          mctx.fillRect(0, 0, mw, mh);
+        }
+        mctx.globalCompositeOperation = 'destination-over';
+        mctx.fillStyle = course.raceLine ? '#050d19' : theme.skyStops[0];
+        mctx.fillRect(0, 0, mw, mh);
+        mctx.restore();
         const waterY = (course.terrain.waterLevel / course.terrain.height) * mh;
         mctx.fillStyle = theme.liquidStops[0];
         mctx.fillRect(0, waterY, mw, mh - waterY);
@@ -3837,6 +3846,22 @@ export class Renderer {
     const sy = drawH / course.terrain.height;
 
     ctx.save();
+    // Let the rope and the next anchor show through when the compact map
+    // covers the player or the current line of fire. Never move the HUD.
+    let opacity = 1;
+    if (compact && course.raceLine) {
+      const px = viewW / 2 + (worm.pos.x - state.camera.x) * state.camera.zoom;
+      const py = viewH / 2 + (worm.pos.y - state.camera.y) * state.camera.zoom;
+      const aim = worm.getAimDir();
+      const reach = Math.min(190, state.maxRopeLength * state.camera.zoom);
+      for (let i = 0; i <= 6; i++) {
+        const ax = px + aim.x * reach * i / 6;
+        const ay = py + aim.y * reach * i / 6;
+        const gap = Math.hypot(Math.max(x - ax, ax - x - drawW, 0), Math.max(y - ay, ay - y - drawH, 0));
+        opacity = Math.min(opacity, (i === 0 ? 0.12 : 0.34) + gap / 58);
+      }
+      ctx.globalAlpha = opacity;
+    }
     // Subtle dark drop backdrop + crisp framed tactical casing
     ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
     ctx.shadowBlur = compact ? 10 : 18;
@@ -3884,9 +3909,9 @@ export class Renderer {
       ctx.textAlign = 'left';
     }
 
-    ctx.globalAlpha = compact ? 0.82 : 0.92;
+    ctx.globalAlpha = (compact ? 0.82 : 0.92) * opacity;
     ctx.drawImage(this.minimapCanvas, x, y, drawW, drawH);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = opacity;
 
     // Live Camera Viewport Frame inside minimap so players instantly see map scale & context
     const camHalfW = viewW / (2 * Math.max(0.3, state.camera.zoom));
@@ -3938,6 +3963,13 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(startX, startY, 2.5, 0, Math.PI * 2);
     ctx.fill();
+
+    if (course.raceLine) {
+      ctx.fillStyle = '#ffe775';
+      for (const star of state.interactive.stars) {
+        if (!star.collected) ctx.fillRect(x + star.x * sx - 1, y + star.y * sy - 1, 2, 2);
+      }
+    }
 
     // Checkpoint diamond nodes
     for (const cp of course.checkpoints) {

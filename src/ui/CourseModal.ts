@@ -16,6 +16,7 @@ import {
   DifficultyTag,
   OFFICIAL_DIFFICULTY_TIERS,
   OfficialDifficultyTier,
+  SWITCHBACK_COURSES,
   getCourseMetaById,
   getCoursesByDifficulty,
 } from '../maps/OfficialCourses';
@@ -38,7 +39,8 @@ const DIFF_CLASS: Record<DifficultyTag, string> = {
   自定义: 'diff-custom',
 };
 
-const TIER_ACCENT: Record<OfficialDifficultyTier | 'all' | 'custom', string> = {
+type CourseFilterTier = OfficialDifficultyTier | 'all' | 'custom' | 'new';
+const TIER_ACCENT: Record<CourseFilterTier, string> = {
   简单: '#4ade80',
   容易: '#38bdf8',
   中级: '#fbbf24',
@@ -46,9 +48,8 @@ const TIER_ACCENT: Record<OfficialDifficultyTier | 'all' | 'custom', string> = {
   地狱: '#c084fc',
   all: '#ffe066',
   custom: '#facc15',
+  new: '#4de9ca',
 };
-
-type CourseFilterTier = OfficialDifficultyTier | 'all' | 'custom';
 
 export class CourseModal {
   private root: HTMLElement;
@@ -258,6 +259,7 @@ export class CourseModal {
       this.tierTabsEl.appendChild(btn);
     };
 
+    makeTab('new', t('courseTierNew'), String(SWITCHBACK_COURSES.length));
     for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
       const list = getCoursesByDifficulty(tier);
       const cleared = list.filter((m) => this.storage.getRecord(m.id).bestMedal !== 'none').length;
@@ -338,8 +340,9 @@ export class CourseModal {
       this.sandboxSlotEl.appendChild(sb);
     }
 
-    // Render Official Stages matching selected difficulty tier (6 cards = crisp 3x2 grid!)
+    // Keep the expansion in release order, across difficulty boundaries.
     const visibleOfficial =
+      this.selectedTier === 'new' ? SWITCHBACK_COURSES :
       this.selectedTier === 'custom'
         ? []
         : this.selectedTier === 'all'

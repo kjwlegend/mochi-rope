@@ -1,16 +1,30 @@
 import { TerrainMat } from '../engine/physics/PixelTerrain';
 import { BIOME_THEMES } from './BiomeTheme';
 import { CourseMeta } from './OfficialCourses';
+import { CAP, THUMB_HEIGHT, THUMB_WIDTH, sampleThumbnail, type ThumbnailData } from './ThumbnailData';
 
 const thumbnailCache = new Map<string, string>();
+let previews: Record<string, ThumbnailData> | undefined;
+
+// Let the game start even if the optional gallery data is slow or unavailable.
+// The normal sampling path also covers an open tab spanning a deployment.
+if (import.meta.env.PROD) {
+  void import('virtual:course-previews')
+    .then(module => { previews = module.default; })
+    .catch(() => { /* Sample only the maps the player actually opens. */ });
+}
+
+export function canPrebakeThumbnails(): boolean {
+  return previews !== undefined || import.meta.env.DEV;
+}
 
 /**
  * Generates a crisp miniature panoramic terrain preview directly from a course's
  * real headless PixelTerrain mask & biome palette (<4ms per course, cached forever).
  */
 export function generateCourseThumbnail(meta: CourseMeta): string {
-  const tw = 320;
-  const th = 112;
+  const tw = THUMB_WIDTH;
+  const th = THUMB_HEIGHT;
   const canvas = document.createElement('canvas');
   canvas.width = tw;
   canvas.height = th;
@@ -18,8 +32,7 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
   if (!ctx) return '';
 
   const theme = BIOME_THEMES[meta.biome];
-  const course = meta.build(true);
-  const t = course.terrain;
+  const preview = previews?.[meta.id] ?? sampleThumbnail(meta);
 
   // 1. Biome atmospheric sky gradient
   const sky = ctx.createLinearGradient(0, 0, 0, th);
@@ -46,18 +59,17 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
   // 2. Sample real terrain pixels into crisp ImageData overlay
   const img = ctx.getImageData(0, 0, tw, th);
   const data = img.data;
-  const mask = t.mask;
-  const w = t.width;
-  const h = t.height;
-  const sx = w / tw;
-  const sy = h / th;
+  const mask = new Uint8Array(tw * th);
+  let offset = 0;
+  for (const run of preview.runs) {
+    const next = offset + (run >> 3);
+    mask.fill(run & 7, offset, next);
+    offset = next;
+  }
 
   for (let py = 0; py < th; py++) {
-    const wy = Math.min(h - 1, Math.floor(py * sy));
-    const rowW = wy * w;
     for (let px = 0; px < tw; px++) {
-      const wx = Math.min(w - 1, Math.floor(px * sx));
-      const mat = mask[rowW + wx] as TerrainMat;
+      const mat = mask[py * tw + px];
       if (mat === TerrainMat.Air) continue;
 
       const idx = (py * tw + px) * 4;
@@ -72,9 +84,7 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
         data[idx + 2] = 62;
         data[idx + 3] = 255;
       } else {
-        const aboveY = Math.max(0, wy - Math.ceil(sy * 1.4));
-        const isTop = mask[aboveY * w + wx] === TerrainMat.Air;
-        if (isTop) {
+        if (mat === CAP) {
           data[idx] = theme.capHighlight.r;
           data[idx + 1] = theme.capHighlight.g;
           data[idx + 2] = theme.capHighlight.b;
@@ -91,7 +101,7 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
   ctx.putImageData(img, 0, 0);
 
   // 3. Liquid pool strip along bottom
-  const waterY = (t.waterLevel / h) * th;
+  const waterY = preview.water;
   const liq = ctx.createLinearGradient(0, waterY, 0, th);
   liq.addColorStop(0, theme.liquidFoamTop);
   liq.addColorStop(0.25, theme.liquidStops[0]);
@@ -100,20 +110,20 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
   ctx.fillRect(0, waterY, tw, th - waterY);
 
   // 4. Tiny glowing star & start/finish beacons on panorama
-  for (const s of course.stars ?? []) {
+  for (const [x, y] of preview.stars) {
     ctx.fillStyle = '#ffe566';
     ctx.beginPath();
-    ctx.arc((s.x / w) * tw, (s.y / h) * th, 2.2, 0, Math.PI * 2);
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = '#4ade80';
   ctx.beginPath();
-  ctx.arc((course.spawn.x / w) * tw, (course.spawn.y / h) * th, 2.8, 0, Math.PI * 2);
+  ctx.arc(preview.start[0], preview.start[1], 2.8, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#ffe066';
   ctx.beginPath();
-  ctx.arc((course.finishPos.x / w) * tw, (course.finishPos.y / h) * th, 3.2, 0, Math.PI * 2);
+  ctx.arc(preview.end[0], preview.end[1], 3.2, 0, Math.PI * 2);
   ctx.fill();
 
   return canvas.toDataURL('image/png');
