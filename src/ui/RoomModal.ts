@@ -24,7 +24,7 @@ import {
   DifficultyTag,
   OFFICIAL_DIFFICULTY_TIERS,
   OfficialDifficultyTier,
-  SWITCHBACK_COURSES,
+  NEW_COURSES,
   getCourseMetaById,
   getCoursesByDifficulty,
 } from '../maps/OfficialCourses';
@@ -64,7 +64,7 @@ const TIER_ACCENT: Record<RoomTierTab, string> = {
 };
 
 function roomCourses(tier: RoomTierTab) {
-  if (tier === 'new') return SWITCHBACK_COURSES;
+  if (tier === 'new') return NEW_COURSES;
   if (tier === '训练') return COURSE_CATALOG.filter(c => c.order === 0);
   return getCoursesByDifficulty(tier);
 }
@@ -715,7 +715,7 @@ export class RoomModal {
         tile.disabled = !canEdit;
         tile.innerHTML = `
           <div class="room-map-tile-thumb">
-            <img src="${thumb}" alt="" loading="lazy" />
+            <img class="${meta.skyPreview ? 'sky-thumb' : ''}" src="${thumb}" alt="" loading="lazy" />
             <span class="room-map-tile-code mono">${this.escapeHtml(meta.code)}</span>
             ${isSelected ? `<span class="room-map-tile-check">${renderUiIcon('check', 11)}</span>` : ''}
           </div>

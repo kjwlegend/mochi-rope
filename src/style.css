@@ -1251,6 +1251,42 @@ body,
   background: linear-gradient(90deg, transparent, #ffe066, transparent);
 }
 
+.stage-intro.sky-intro {
+  width: min(430px, 90vw);
+  top: 18%;
+  text-wrap: balance;
+  background: radial-gradient(ellipse closest-side at 50% 38%, #050b19b8 24%, transparent 145%);
+}
+
+.sky-intro .stage-intro-title { letter-spacing: 1px; line-height: 1.12; text-shadow: 0 1px 4px #03081a, 0 2px 12px #03081a; }
+.sky-intro .stage-intro-kicker { letter-spacing: 2px; }
+.sky-intro.hidden { transition-duration: 0.16s; }
+
+#stage-intro-hint:not(:empty) {
+  margin-top: 8px;
+  padding: 5px 10px;
+  background: linear-gradient(90deg, transparent, #050b19cd 12% 88%, transparent);
+  color: #f0f8ff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.48;
+  text-shadow: 0 1px 3px #061120;
+}
+
+@media (max-width: 650px), (max-height: 520px) {
+  .stage-intro.sky-intro { top: 19%; }
+  .sky-intro .stage-intro-title { font-size: 23px; }
+  .sky-intro .stage-intro-kicker { font-size: 10px; }
+  .sky-intro .stage-intro-rule { margin-top: 5px; }
+  #stage-intro-hint:not(:empty) { font-size: 12px; margin-top: 3px; line-height: 1.3; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage-intro.sky-intro { top: max(52px, 15%); width: min(54vw, 400px); }
+  .sky-intro .stage-intro-title { font-size: 20px; margin-top: 0; }
+  .sky-intro .stage-intro-rule { display: none; }
+}
+
 /* Bottom-Center: Borderless Tapered Flow Wing-Gauge */
 .hud-flow-gauge {
   position: fixed;
@@ -4796,6 +4832,15 @@ body,
   transition: transform 0.22s ease;
 }
 
+.stage-thumb-img.sky-thumb,
+.room-map-tile-thumb img.sky-thumb {
+  object-fit: fill;
+}
+
+.sky-thumb + .stage-thumb-scrim {
+  background: linear-gradient(180deg, #060c1840 0%, transparent 38%, #060c1833 88%, #060c1870);
+}
+
 .room-map-tile:hover:not(:disabled) .room-map-tile-thumb img {
   transform: scale(1.06);
 }
@@ -5662,6 +5707,8 @@ button.mochi-seat.is-nudgeable:hover {
 #app.mode-touch {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   touch-action: none;
   overscroll-behavior: none;
   -webkit-touch-callout: none;

@@ -16,7 +16,7 @@ import {
   DifficultyTag,
   OFFICIAL_DIFFICULTY_TIERS,
   OfficialDifficultyTier,
-  SWITCHBACK_COURSES,
+  NEW_COURSES,
   getCourseMetaById,
   getCoursesByDifficulty,
 } from '../maps/OfficialCourses';
@@ -259,7 +259,7 @@ export class CourseModal {
       this.tierTabsEl.appendChild(btn);
     };
 
-    makeTab('new', t('courseTierNew'), String(SWITCHBACK_COURSES.length));
+    makeTab('new', t('courseTierNew'), String(NEW_COURSES.length));
     for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
       const list = getCoursesByDifficulty(tier);
       const cleared = list.filter((m) => this.storage.getRecord(m.id).bestMedal !== 'none').length;
@@ -342,7 +342,7 @@ export class CourseModal {
 
     // Keep the expansion in release order, across difficulty boundaries.
     const visibleOfficial =
-      this.selectedTier === 'new' ? SWITCHBACK_COURSES :
+      this.selectedTier === 'new' ? NEW_COURSES :
       this.selectedTier === 'custom'
         ? []
         : this.selectedTier === 'all'
@@ -376,10 +376,10 @@ export class CourseModal {
 
       card.innerHTML = `
         <div class="stage-thumb-wrap">
-          <img class="stage-thumb-img" src="${thumbUrl}" alt="${localizedName}" />
+          <img class="stage-thumb-img${meta.skyPreview ? ' sky-thumb' : ''}" src="${thumbUrl}" alt="${localizedName}" />
           <div class="stage-thumb-scrim"></div>
           <div class="stage-thumb-badges">
-            <span class="stage-code-tag mono">STAGE ${meta.code}</span>
+            <span class="stage-code-tag mono"><span class="stage-code-prefix">STAGE </span>${meta.code}</span>
             <span class="stage-diff-group">
               ${meta.allowGrenades ? `<span class="stage-bomb-pill" title="${t('courseBombTip', { key: 'G' })}">${renderUiIcon('grenade', 11)}<span class="stage-bomb-key"> G</span></span>` : ''}
               <span class="diff-tag ${DIFF_CLASS[meta.difficulty]}">${localizedDiff}</span>

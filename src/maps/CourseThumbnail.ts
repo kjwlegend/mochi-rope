@@ -1,7 +1,8 @@
 import { TerrainMat } from '../engine/physics/PixelTerrain';
+import { drawSkyMap } from '../engine/render/SkywayArt';
 import { BIOME_THEMES } from './BiomeTheme';
 import { CourseMeta } from './OfficialCourses';
-import { CAP, THUMB_HEIGHT, THUMB_WIDTH, sampleThumbnail, type ThumbnailData } from './ThumbnailData';
+import { CAP, THUMB_HEIGHT, THUMB_WIDTH, sampleThumbnail, thumbnailInset, type ThumbnailData } from './ThumbnailData';
 
 const thumbnailCache = new Map<string, string>();
 let previews: Record<string, ThumbnailData> | undefined;
@@ -89,7 +90,7 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
           data[idx + 1] = theme.capHighlight.g;
           data[idx + 2] = theme.capHighlight.b;
         } else {
-          const depthDark = 0.72 + ((px ^ py) & 3) * 0.03;
+          const depthDark = (meta.skyPreview ? 1.24 : 0.72) + ((px ^ py) & 3) * 0.03;
           data[idx] = Math.round(theme.rockBase.r * depthDark);
           data[idx + 1] = Math.round(theme.rockBase.g * depthDark);
           data[idx + 2] = Math.round(theme.rockBase.b * depthDark);
@@ -108,6 +109,12 @@ export function generateCourseThumbnail(meta: CourseMeta): string {
   liq.addColorStop(1, theme.liquidStops[2]);
   ctx.fillStyle = liq;
   ctx.fillRect(0, waterY, tw, th - waterY);
+
+  if (meta.skyPreview) {
+    const { width, height, field } = meta.skyPreview;
+    const inset = thumbnailInset(meta);
+    drawSkyMap(ctx, field, 0, inset, 0, (tw - 2 * inset) / width, th / height);
+  }
 
   // 4. Tiny glowing star & start/finish beacons on panorama
   for (const [x, y] of preview.stars) {

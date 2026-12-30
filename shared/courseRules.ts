@@ -3,6 +3,7 @@
  * used by both the frontend catalog and the Node leaderboard/room server.
  */
 
+import { SKY_RULES } from './skyRules.ts';
 import { SWITCHBACK_RULES } from './switchbackRules.ts';
 
 export interface OfficialCourseRule {
@@ -71,6 +72,7 @@ export const OFFICIAL_COURSE_RULES: Record<string, OfficialCourseRule> = {
   track_x09_abyssal_reef: { minTimeSec: 12.8, medals: { gold: 41, silver: 58, bronze: 86 }, totalStars: 3 },
 
   ...SWITCHBACK_RULES,
+  ...SKY_RULES,
 
   // Training Sandbox
   sandbox: { minTimeSec: 3.5, medals: { gold: 24, silver: 36, bronze: 54 }, totalStars: 3 },

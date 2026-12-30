@@ -10,6 +10,7 @@ import { BIOME_THEMES, BiomeTheme } from '../../maps/BiomeTheme';
 import { CourseData } from '../../maps/SandboxMap';
 import { Camera } from './Camera';
 import { ParticleSystem } from './Particles';
+import { drawSkyBodies, drawSkyMap, drawSkyTracks } from './SkywayArt';
 import { WaterSystem } from './WaterSystem';
 
 export interface GhostRenderItem {
@@ -171,6 +172,9 @@ export class Renderer {
     this.drawMidgroundAtmosphere(ctx, state.course, state.camera, minVisX, maxVisX, state.timeSec, theme);
     this.drawWaterfalls(ctx, state.course, state.water, minVisX, maxVisX, state.timeSec, theme);
     this.drawTimberBeams(ctx, state.course, minVisX, maxVisX, theme);
+    const sky = state.course.sky;
+    const view = { left: minVisX, top: minVisY, right: maxVisX, bottom: maxVisY };
+    if (sky) drawSkyTracks(ctx, sky, view, state.interactive.raceTime, state.timeSec);
 
     // 5. Match the launch prompt to the live binding or touch button.
     if (state.ropePrompt && state.showMinimap && !state.timerRunning && !state.finished && state.activeCheckpointId === 0) {
@@ -184,6 +188,7 @@ export class Renderer {
 
     // 7. Swaying living cave flora (grass, flowers, mushrooms, bushes, vines, crystals, icicles)
     this.drawTerrainDecor(ctx, state.course.terrain.decor, minVisX, maxVisX, minVisY, maxVisY, state.timeSec);
+    if (sky) drawSkyBodies(ctx, sky, view, state.interactive.raceTime, theme.accentHex);
 
     // 8. Cozy wooden directional arrow posts & flickering cavern lanterns
     this.drawArrowPosts(ctx, state.course, minVisX, maxVisX);
@@ -3837,8 +3842,11 @@ export class Renderer {
     const compact = Boolean(state.compactMobile);
     const portrait = compact && viewH > viewW;
     const isMp = Boolean(state.multiplayerRoomCode);
-    const drawW = portrait ? Math.round(mw * 0.5) : compact ? Math.round(mw * 0.62) : mw;
-    const drawH = portrait ? Math.round(mh * 0.5) : compact ? Math.round(mh * 0.62) : mh;
+    const scale = portrait ? 0.5 : compact ? 0.62 : 1;
+    const aspect = course.terrain.width / course.terrain.height;
+    const mapWidth = course.sky ? Math.min(mw, Math.max(88, mh * aspect * 1.08)) : mw;
+    const drawW = Math.round(mapWidth * scale);
+    const drawH = Math.round(mh * scale);
     const headerH = compact ? 0 : isMp ? 20 : 0;
     const x = viewW - drawW - (portrait ? 12 : compact ? 14 : 20) - (state.safeInsets?.right ?? 0);
     const y = compact ? (portrait ? 114 : 49) + (state.safeInsets?.top ?? 0) : viewH - drawH - 20;
@@ -3898,20 +3906,22 @@ export class Renderer {
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       const badgeText = state.multiplayerMapBadge ?? 'LIVE MAP';
-      ctx.fillText(`${badgeText} · ${state.multiplayerRoomCode}`, x + 17, y - headerH / 2 + 0.5);
+      const roomText = drawW < 190 ? state.multiplayerRoomCode! : `${badgeText} · ${state.multiplayerRoomCode}`;
+      ctx.fillText(roomText, x + 17, y - headerH / 2 + 0.5, drawW - (drawW < 148 ? 23 : 88));
 
       // Rule indicator chip on right of minimap header
       const blastsOn = Boolean(state.allowGrenades);
       ctx.textAlign = 'right';
       ctx.font = '900 9px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = blastsOn ? '#ffb074' : '#7dd3fc';
-      ctx.fillText(blastsOn ? 'BLAST ON' : 'PURE ROPE', x + drawW - 8, y - headerH / 2 + 0.5);
+      if (drawW >= 148) ctx.fillText(blastsOn ? 'BLAST ON' : 'PURE ROPE', x + drawW - 8, y - headerH / 2 + 0.5);
       ctx.textAlign = 'left';
     }
 
     ctx.globalAlpha = (compact ? 0.82 : 0.92) * opacity;
     ctx.drawImage(this.minimapCanvas, x, y, drawW, drawH);
     ctx.globalAlpha = opacity;
+    if (course.sky) drawSkyMap(ctx, course.sky, state.interactive.raceTime, x, y, sx, sy);
 
     // Live Camera Viewport Frame inside minimap so players instantly see map scale & context
     const camHalfW = viewW / (2 * Math.max(0.3, state.camera.zoom));

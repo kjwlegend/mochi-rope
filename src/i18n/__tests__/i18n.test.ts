@@ -71,7 +71,25 @@ describe('i18n 4-language completeness & integrity', () => {
     }
   });
 
-  it('translates every official course, biome, difficulty, BGM song, volume preset, keybind action, headband color & checkpoint', () => {
+  // Build each terrain once, then check its actual checkpoints in all languages.
+  it.each(COURSE_CATALOG)('translates $id and its checkpoints', (meta) => {
+    const { checkpoints } = meta.build(true);
+    for (const loc of locales) {
+      const entry = COURSE_I18N[loc][meta.id];
+      expect(entry, `missing COURSE_I18N[${loc}][${meta.id}]`).toBeDefined();
+      expect(entry.name.trim().length).toBeGreaterThan(0);
+      expect(entry.desc.trim().length).toBeGreaterThan(0);
+      for (const cp of checkpoints) {
+        const cpKey = `${meta.id}:${cp.id}`;
+        expect(
+          CHECKPOINT_I18N[loc][cpKey]?.trim().length,
+          `missing CHECKPOINT_I18N[${loc}][${cpKey}]`
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('translates every biome, difficulty, BGM song, volume preset, keybind action & headband color', () => {
     const difficulties = ['训练', '简单', '容易', '中级', '高级', '地狱', '自定义'];
     const allHeadbands = [
       ...HEADBAND_COLORS.map((c) => c.hex),
@@ -80,23 +98,6 @@ describe('i18n 4-language completeness & integrity', () => {
     ];
 
     for (const loc of locales) {
-      // Every official stage and the sandbox
-      for (const meta of COURSE_CATALOG) {
-        const entry = COURSE_I18N[loc][meta.id];
-        expect(entry, `missing COURSE_I18N[${loc}][${meta.id}]`).toBeDefined();
-        expect(entry.name.trim().length).toBeGreaterThan(0);
-        expect(entry.desc.trim().length).toBeGreaterThan(0);
-
-        const built = meta.build(true);
-        for (const cp of built.checkpoints) {
-          const cpKey = `${meta.id}:${cp.id}`;
-          expect(
-            CHECKPOINT_I18N[loc][cpKey]?.trim().length,
-            `missing CHECKPOINT_I18N[${loc}][${cpKey}]`
-          ).toBeGreaterThan(0);
-        }
-      }
-
       // Biomes
       for (const biomeId of Object.keys(BIOME_THEMES)) {
         expect(BIOME_I18N[loc][biomeId]?.trim().length, `biome ${loc}.${biomeId}`).toBeGreaterThan(0);

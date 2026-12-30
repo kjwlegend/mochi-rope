@@ -72,4 +72,26 @@ describe('Mobile TouchControls & Responsive Camera', () => {
     expect(iphonePortrait).toBeGreaterThanOrEqual(0.5);
     expect(iphonePortrait).toBeLessThan(0.62);
   });
+
+  it('keeps reverse starts and low landings clear of the touch controls', () => {
+    const camera = new Camera();
+    for (const [width, height, left, right, bottom] of [
+      [568, 320, 0, 0, 0], [844, 390, 47, 47, 21], [320, 568, 0, 0, 0], [390, 844, 0, 0, 34],
+    ]) {
+      const safe = { top: 0, left, right, bottom };
+      const center = { x: 700, y: 600 };
+      camera.snapTo(center, width, height);
+      camera.keepClearOfControls(center, width, height, safe);
+      expect([camera.x, camera.y]).toEqual([center.x, center.y]);
+      const edge = { x: 1500, y: 1650 };
+      camera.keepClearOfControls(edge, width, height, safe);
+      const x = width / 2 + (edge.x - camera.x) * camera.zoom;
+      const y = height / 2 + (edge.y - camera.y) * camera.zoom;
+      if (width > height) expect(x).toBeLessThan(width - 214 - right);
+      else expect(y).toBeLessThan(height - 206 - bottom);
+      const settled = [camera.x, camera.y];
+      camera.keepClearOfControls(edge, width, height, safe);
+      expect([camera.x, camera.y]).toEqual(settled);
+    }
+  });
 });

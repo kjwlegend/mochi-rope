@@ -45,6 +45,7 @@ import {
   tBgmTitle,
   tBgmVolLabel,
   tBiomeLabel,
+  tCourseDesc,
   tCourseDisplayTitle,
   tCourseName,
   tHeadbandColor,
@@ -94,6 +95,7 @@ function getStateLabel(loco: WormBody['locomotion']): string {
 }
 
 const ACTIVE_COURSE_STORAGE_KEY = 'mochi_rope_last_course_v1';
+const PHYSICS_HZ = 120;
 
 class MochiRopeApp {
   private appRoot = document.getElementById('app')!;
@@ -138,7 +140,7 @@ class MochiRopeApp {
   private touchControls: TouchControls;
   private isTouchDevice = detectTouchDevice();
   private compactLayout = false;
-  private safeInsets = { top: 0, right: 0 };
+  private safeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
   private customBlueprints: CustomPngBlueprint[] = [];
   private activeSource:
@@ -253,6 +255,7 @@ class MochiRopeApp {
   private elStageIntro = document.getElementById('stage-intro')!;
   private elStageIntroKicker = document.getElementById('stage-intro-kicker')!;
   private elStageIntroTitle = document.getElementById('stage-intro-title')!;
+  private elStageIntroHint = document.getElementById('stage-intro-hint')!;
   private elFlowBar = document.getElementById('hud-bottom-speed')!;
   private ropePrompt = '';
   private elSpeed = document.getElementById('hud-speed')!;
@@ -396,7 +399,7 @@ class MochiRopeApp {
         if (typeof ev.fireServerMs === 'number' && this.course) {
           const serverNowMs = Date.now() + this.roomClient.serverOffsetMs;
           const elapsedSec = Math.max(0, Math.min(0.45, (serverNowMs - ev.fireServerMs) / 1000));
-          const stepDt = 1 / 120;
+          const stepDt = 1 / PHYSICS_HZ;
           let rem = elapsedSec;
           while (rem > 0.0005 && g.alive) {
             const dtStep = Math.min(stepDt, rem);
@@ -746,6 +749,8 @@ class MochiRopeApp {
       const style = getComputedStyle(this.appRoot);
       this.safeInsets.top = parseFloat(style.getPropertyValue('--safe-top')) || 0;
       this.safeInsets.right = parseFloat(style.getPropertyValue('--safe-right')) || 0;
+      this.safeInsets.bottom = parseFloat(style.getPropertyValue('--safe-bottom')) || 0;
+      this.safeInsets.left = parseFloat(style.getPropertyValue('--safe-left')) || 0;
     }
     // Keep the same speed readout across rotations. The lower half of a
     // vertical course must remain clear even when the camera hits a map edge.
@@ -828,7 +833,7 @@ class MochiRopeApp {
     this.applyLocale();
 
     const loop = new FixedLoop(
-      120,
+      PHYSICS_HZ,
       (dt) => this.step(dt),
       (_alpha, frameDt) => this.render(frameDt)
     );
@@ -2187,6 +2192,11 @@ class MochiRopeApp {
 
     this.elStageIntroKicker.textContent = `${codePart} · ${localizedBiome}`;
     this.elStageIntroTitle.textContent = titlePart;
+    // Narrow cards have no description. Show the route tip before the first
+    // input, never over a room countdown or a race already in progress.
+    const showHint = this.course.sky && !this.roomClient.inRoom && !this.timerRunning;
+    this.elStageIntro.classList.toggle('sky-intro', !!showHint);
+    this.elStageIntroHint.textContent = showHint ? tCourseDesc(this.course.id, this.course.description) : '';
     this.elStageIntro.classList.remove('hidden');
 
     if (this.stageIntroTimer !== null) {
@@ -2195,7 +2205,7 @@ class MochiRopeApp {
     this.stageIntroTimer = window.setTimeout(() => {
       this.elStageIntro.classList.add('hidden');
       this.stageIntroTimer = null;
-    }, 2000);
+    }, showHint ? 3800 : 2000);
   }
 
   private exitTitleScreen(suppressIntro: boolean): void {
@@ -2778,7 +2788,8 @@ class MochiRopeApp {
     this.interactive.load(
       this.course.stars ?? [],
       this.course.pads ?? [],
-      this.course.rings ?? []
+      this.course.rings ?? [],
+      this.course.sky
     );
     this.water = new WaterSystem(
       this.course.terrain.width,
@@ -3159,6 +3170,8 @@ class MochiRopeApp {
     const onlineTime = this.roomElapsedSec();
     if (onlineTime !== null && this.timerRunning && !this.finished) {
       this.raceTimer = Math.max(this.raceTimer, onlineTime);
+      // The room keeps moving while this player views a menu or respawns.
+      this.interactive.raceTime = this.raceTimer;
     }
 
     if (blocked) {
@@ -3226,7 +3239,12 @@ class MochiRopeApp {
       this.raceTimer += dt;
     }
 
+    // Solo replays use an integer tick clock, rooms the server start time.
+    const courseTime = onlineTime === null ? Math.round(this.raceTimer * PHYSICS_HZ) / PHYSICS_HZ : this.raceTimer;
     if (this.splashRespawnDelay > 0) {
+      // Collision processing is suspended during the splash, but moving
+      // obstacles must stay in motion until the racer returns to the flag.
+      this.interactive.raceTime = courseTime;
       this.splashRespawnDelay -= dt;
       this.sound.updateWind(0);
       this.worm.stepSubmerged(dt);
@@ -3338,13 +3356,18 @@ class MochiRopeApp {
           this.particles.spawnWallBounce(pos, normal, power, true);
           this.camera.addShake(4.2);
         },
+        onMoverHit: (pos, normal, speed) => {
+          this.sound.playWallBounce(speed, true);
+          this.particles.spawnWallBounce(pos, normal, speed, true);
+          this.camera.addShake(Math.min(4, speed / 130));
+        },
         onBoostRing: (pos) => {
           this.sound.playBoostRing();
           this.particles.spawnStarBurst(pos, '#5ef4ff', '#ffffff');
           this.camera.addShake(4.6);
           this.hitStopTimer = 0.014;
         },
-      });
+      }, courseTime);
 
       if (speed > 380) {
         this.speedTrailTimer += dt;
@@ -3707,6 +3730,9 @@ class MochiRopeApp {
       viewH,
       this.inTitleScreen
     );
+    if (this.course.sky && this.isTouchDevice && !this.inTitleScreen) {
+      this.camera.keepClearOfControls(this.worm.pos, viewW, viewH, this.safeInsets);
+    }
 
     // Strictly single-ghost mode (hidden during live multiplayer rooms so screen shows live racers cleanly!)
     const ghosts: GhostRenderItem[] = [];
@@ -3810,7 +3836,8 @@ class MochiRopeApp {
       finished: this.finished,
       timerRunning: this.timerRunning,
       showDebug: this.showDebug,
-      showMinimap: !this.inTitleScreen,
+      showMinimap: !this.inTitleScreen && !(this.course.sky && this.compactLayout && viewH > viewW &&
+        !this.elStageIntro.classList.contains('hidden')),
       compactMobile: this.compactLayout,
       safeInsets: this.safeInsets,
       ropePrompt: this.ropePrompt,

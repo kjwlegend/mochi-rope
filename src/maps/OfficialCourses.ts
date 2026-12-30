@@ -2,6 +2,8 @@ import { PixelTerrain, TerrainMat } from '../engine/physics/PixelTerrain';
 import { BiomeId } from './BiomeTheme';
 import { buildCavernShell } from './CourseBuilderUtils';
 import { CourseData, buildSandboxCourse } from './SandboxMap';
+import { skyMeta } from './skyways/build';
+import { SKY_ROUTES } from './skyways/routes';
 import { courseMeta } from './switchbacks/layout';
 import { SWITCHBACK_ROUTES } from './switchbacks/routes';
 import {
@@ -82,6 +84,7 @@ export interface CourseMeta {
   description: string;
   allowGrenades: boolean;
   medals: { gold: number; silver: number; bronze: number };
+  skyPreview?: { field: NonNullable<CourseData['sky']>; width: number; height: number };
   build: (headless?: boolean) => CourseData;
 }
 
@@ -842,7 +845,8 @@ export function buildTrack06AbyssalGauntlet(headless = false): CourseData {
   };
 }
 
-export const SWITCHBACK_COURSES = SWITCHBACK_ROUTES.map(courseMeta);
+const SWITCHBACK_COURSES = SWITCHBACK_ROUTES.map(courseMeta);
+export const NEW_COURSES = SKY_ROUTES.map(skyMeta);
 
 export const COURSE_CATALOG: CourseMeta[] = [
   // ======================== TIER 1 · 简单 (Simple · 01..09) ========================
@@ -1408,6 +1412,7 @@ export const COURSE_CATALOG: CourseMeta[] = [
   },
 
   ...SWITCHBACK_COURSES,
+  ...NEW_COURSES,
 
   // ======================== TRAINING SANDBOX (00) ========================
   {
@@ -1432,7 +1437,7 @@ export function getLinkedCourse(search: string): CourseMeta | undefined {
   const params = new URLSearchParams(search);
   if (params.has('room')) return;
   const stage = params.get('stage');
-  if (!stage || !/^\d{1,2}$/.test(stage)) return;
+  if (!stage || !/^(?:\d{1,2}|[1-9]\d{2})$/.test(stage)) return;
   return COURSE_CATALOG.find(m => m.order > 0 && m.order === Number(stage));
 }
 

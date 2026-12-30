@@ -100,7 +100,7 @@ function hasAirPath(
 describe('Official Courses & Sandbox Geometry Verification', () => {
   const cfg = cloneConfig(PHYSICS_PRESETS.waClassic);
 
-  it('keeps the 86 stages in order, with one sandbox and identical server rules', () => {
+  it('keeps the 126 stages in order, with one sandbox and identical server rules', () => {
     const ids = new Set<string>();
     for (const meta of COURSE_CATALOG) {
       expect(ids.has(meta.id), `duplicate course id ${meta.id}`).toBe(false);
@@ -111,7 +111,7 @@ describe('Official Courses & Sandbox Geometry Verification', () => {
     }
     expect([...ids].sort()).toEqual(Object.keys(OFFICIAL_COURSE_RULES).sort());
     expect(OFFICIAL_DIFFICULTY_TIERS.map(tier => getCoursesByDifficulty(tier).length))
-      .toEqual([9, 10, 21, 23, 23]);
+      .toEqual([9, 10, 33, 37, 37]);
     expect(COURSE_CATALOG.filter(m => !m.order).map(m => m.id)).toEqual(['sandbox']);
     const official = COURSE_CATALOG.filter(m => m.order);
     for (const [index, meta] of official.entries()) {

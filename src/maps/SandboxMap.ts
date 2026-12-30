@@ -4,6 +4,7 @@ import { BoostRingDef, BouncePadDef, StarDef } from '../game/InteractiveWorld';
 import { CourseMedals } from '../game/RaceStorage';
 import { BiomeId } from './BiomeTheme';
 import type { CourseLine } from './switchbacks/progress';
+import type { SkyField } from '../game/SkyMechanics';
 
 export interface CheckpointDef {
   id: number;
@@ -59,6 +60,7 @@ export interface CourseData {
   spawnFacing: -1 | 1;
   checkpoints: CheckpointDef[];
   raceLine?: CourseLine;
+  sky?: SkyField;
   finishPos: Vec2;
   finishRadius: number;
   signs: ZoneSign[];

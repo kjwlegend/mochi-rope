@@ -1,4 +1,6 @@
 import type { LocaleId } from './translations';
+import { SKY_ROUTES } from '../maps/skyways/routes';
+import { SKY_TEXT } from './skyText';
 import { SWITCHBACK_ROUTES } from '../maps/switchbacks/routes';
 import { LANDMARKS, ROUTE_TEXT } from './switchbackText';
 
@@ -736,12 +738,14 @@ export const CHECKPOINT_I18N: Record<LocaleId, Record<string, string>> = {
   },
 };
 
-for (const { id, line } of SWITCHBACK_ROUTES) {
+const expansionText = { ...ROUTE_TEXT, ...SKY_TEXT };
+for (const { id, line } of [...SWITCHBACK_ROUTES, ...SKY_ROUTES]) {
   for (const locale of Object.keys(COURSE_I18N) as LocaleId[]) {
-    const [name, desc] = ROUTE_TEXT[id][locale];
+    const [name, desc] = expansionText[id][locale];
     COURSE_I18N[locale][id] = { name, desc };
     let index = 0;
-    for (const [, , , stop] of line) {
+    for (const point of line) {
+      const stop = typeof point[2] === 'number' ? point[3] : point[2];
       if (!stop || stop === 'star') continue;
       index++;
       CHECKPOINT_I18N[locale][`${id}:${index}`] = `CP ${index} · ${LANDMARKS[stop][locale]}`;

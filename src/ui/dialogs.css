@@ -91,8 +91,29 @@
 
 @media (max-width: 380px) {
   #app .tier-tab-dot, #app .tier-tab-count { display: none; }
+  #app #course-modal .stage-code-prefix { display: none; }
   #app #course-modal .stage-foot .stage-pb-col { flex-basis: 100%; flex-direction: row; justify-content: space-between; }
   #app #course-modal .stage-gold-hint { display: none; }
+}
+
+/* Allow the translated name to wrap beside three-digit stage numbers. */
+@media (max-width: 510px) and (orientation: portrait) {
+  #app.mode-compact.mode-portrait #course-grid .stage-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.22;
+    letter-spacing: 0;
+  }
+}
+
+/* Keep one complete row in view even at 568 by 320. */
+@media (orientation: landscape) and (max-height: 360px) {
+  #app #course-modal-title { font-size: 15px; letter-spacing: 0; }
+  #app #course-modal .stage-thumb-wrap { height: 55px; }
+  #app #course-modal .stage-body { padding: 5px 8px; gap: 2px; }
+  #app #course-modal .stage-name { font-size: 13px; line-height: 1.2; letter-spacing: 0; }
+  #app #course-modal .stage-biome-sub { font-size: 10px; letter-spacing: 0; }
+  #app #course-modal .stage-foot { padding-top: 3px; }
 }
 
 @media (max-height: 560px) and (orientation: landscape) {

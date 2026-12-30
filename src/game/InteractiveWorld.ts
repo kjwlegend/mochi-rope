@@ -1,5 +1,6 @@
 import { Vec2 } from '../engine/math/Vec2';
 import { WormBody } from '../engine/physics/WormBody';
+import { stepSky, type SkyField } from './SkyMechanics';
 
 export interface StarDef {
   id: number;
@@ -40,6 +41,7 @@ export interface InteractiveEvents {
   onStarCollect?: (pos: Vec2, count: number, total: number) => void;
   onBouncePad?: (pos: Vec2, normal: Vec2, power: number) => void;
   onBoostRing?: (pos: Vec2, dir: Vec2) => void;
+  onMoverHit?: (pos: Vec2, normal: Vec2, speed: number) => void;
 }
 
 interface LiveStar extends StarDef {
@@ -74,7 +76,14 @@ export class InteractiveWorld {
   readonly rings: LiveBoostRing[] = [];
   readonly popups: FloatingPopup[] = [];
 
-  load(stars: StarDef[], pads: BouncePadDef[], rings: BoostRingDef[]): void {
+  private sky?: SkyField;
+  private lastImpact = -Infinity;
+  raceTime = 0;
+
+  load(stars: StarDef[], pads: BouncePadDef[], rings: BoostRingDef[], sky?: SkyField): void {
+    this.sky = sky;
+    this.lastImpact = -Infinity;
+    this.raceTime = 0;
     this.stars.length = 0;
     this.pads.length = 0;
     this.rings.length = 0;
@@ -136,7 +145,20 @@ export class InteractiveWorld {
     });
   }
 
-  step(dt: number, worm: WormBody, maxSpeed: number, events?: InteractiveEvents): void {
+  step(dt: number, worm: WormBody, maxSpeed: number, events?: InteractiveEvents,
+    raceTime = this.raceTime + dt): void {
+    if (this.sky) {
+      this.raceTime = raceTime;
+      stepSky(this.sky, worm, dt, raceTime, maxSpeed, (pos, normal, speed) => {
+        // A taut rope can hold a player against a moving bar for several ticks.
+        // Resolve every contact, but play a single hit until they separate.
+        if (raceTime - this.lastImpact > 0.09) {
+          worm.triggerJellyWobble(Math.min(0.62, speed / 890), Math.atan2(normal.y, normal.x));
+          events?.onMoverHit?.(pos, normal, speed);
+        }
+        this.lastImpact = raceTime;
+      });
+    }
     // 1. Stars collection
     for (const s of this.stars) {
       if (s.collected) {

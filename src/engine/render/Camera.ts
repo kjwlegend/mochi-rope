@@ -33,6 +33,23 @@ export class Camera {
     this.baseZoom = clamp(this.baseZoom + delta, 0.68, 1.42);
   }
 
+  /** Near outer walls, a right-to-left start can sit behind Retry, and a
+   * landing near the waterline can disappear beneath the thumb buttons.
+   * Move the framing only by the amount the player overlaps a control zone. */
+  keepClearOfControls(pos: Vec2, w: number, h: number,
+    safe: { top: number; right: number; bottom: number; left: number }) {
+    if (w <= 0 || h <= 0) return;
+    const portrait = h > w;
+    const left = portrait ? 35 : Math.min(158 + safe.left, w * 0.36);
+    const right = w - (portrait ? 35 : Math.min(226 + safe.right, w * 0.44));
+    const top = Math.min(h * 0.4, (portrait ? 130 : 75) + safe.top);
+    const bottom = h - Math.min((portrait ? 220 : 112) + safe.bottom, h * 0.44);
+    const px = w / 2 + (pos.x - this.x) * this.zoom;
+    const py = h / 2 + (pos.y - this.y) * this.zoom;
+    this.x += (px - clamp(px, left, right)) / this.zoom;
+    this.y += (py - clamp(py, top, bottom)) / this.zoom;
+  }
+
   update(
     dt: number,
     targetPos: Vec2,
