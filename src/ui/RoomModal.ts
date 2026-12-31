@@ -1,12 +1,13 @@
 import { PlayerProfile } from '../game/PlayerProfile';
 import { formatRaceTime } from '../game/RaceStorage';
-import {
+import type {
   PublicRoomSummary,
-  RoomClient,
   RoomNudgeEvent,
   RoomPlayerSnapshot,
   RoomSnapshot,
 } from '../game/RoomClient';
+import type { Rooms } from '../platform/contracts';
+import { online } from '../platform/online';
 import {
   getLocale,
   onLocaleChange,
@@ -145,7 +146,7 @@ export class RoomModal {
 
   constructor(
     private readonly profile: PlayerProfile,
-    private readonly client: RoomClient,
+    private readonly client: Rooms,
     private readonly callbacks: RoomModalCallbacks
   ) {
     this.root = document.getElementById('room-modal')!;
@@ -260,8 +261,8 @@ export class RoomModal {
     this.btnCopyLink.addEventListener('click', () => {
       const room = this.client.room;
       if (!room) return;
-      const url = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      const url = online.roomLink(room.code);
+      if (url && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         void navigator.clipboard
           .writeText(url)
           .then(() => this.callbacks.onNotify(t('toastRoomCopied', { code: room.code }), 2000))
@@ -417,6 +418,10 @@ export class RoomModal {
   }
 
   open(currentCourseId: string): void {
+    if (this.client.unavailableReason) {
+      this.callbacks.onNotify(this.client.unavailableReason(), 3000);
+      return;
+    }
     this.currentCourseId = currentCourseId;
     this.elBrowserMessage.textContent = '';
     this.visible = true;

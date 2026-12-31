@@ -21,9 +21,11 @@ import { WaterSystem } from './engine/render/WaterSystem';
 import { GhostPlayer, GhostRecorder } from './game/GhostSystem';
 import { Grenade } from './game/Grenade';
 import { InteractiveWorld } from './game/InteractiveWorld';
-import { LeaderboardClient, RivalGhostChallenge } from './game/LeaderboardClient';
+import type { RivalGhostChallenge } from './game/LeaderboardClient';
 import { PlayerProfile, getHeadbandColorPreset } from './game/PlayerProfile';
-import { RoomClient, RoomCraterEvent, RoomNudgeEvent, RoomSnapshot } from './game/RoomClient';
+import type { RoomCraterEvent, RoomNudgeEvent, RoomSnapshot } from './game/RoomClient';
+import type { Rooms } from './platform/contracts';
+import { online } from './platform/online';
 import type { WireRopeState } from '../shared/netCodec';
 import {
   CourseRecord,
@@ -109,8 +111,8 @@ class MochiRopeApp {
   private storage = new RaceStorage();
   private profile = new PlayerProfile();
   private keyBindings = new KeyBindings();
-  private leaderboardClient = new LeaderboardClient();
-  private roomClient: RoomClient;
+  private leaderboardClient = online.leaderboards();
+  private roomClient: Rooms;
   private activeRaceStartMs: number | null = null;
   private lastNetAnchorCount = 0;
   private lastNetRopeState: WireRopeState = 0;
@@ -371,7 +373,7 @@ class MochiRopeApp {
     const initialMeta = linked || (savedId && getCourseMetaById(savedId)) || COURSE_CATALOG[0];
     this.activeSource = { kind: 'official', meta: initialMeta };
 
-    this.roomClient = new RoomClient({
+    this.roomClient = online.rooms({
       onConnectionChanged: (connected) => {
         this.roomModal?.setConnectionState(connected);
         this.syncRoomHud();
@@ -860,8 +862,7 @@ class MochiRopeApp {
     // Stage 3: Finalize audio/HUD sync & optional ?room=XXXX deep-link
     this.setBootProgress(94, t('loadStageAudio'));
     await this.nextFrame();
-    const inviteCode = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
-    const validInvite = inviteCode && /^[A-Z0-9]{4}$/.test(inviteCode) ? inviteCode : null;
+    const validInvite = online.readRoomInvite(window.location.search);
     if (validInvite && this.profile.hasCompletedOnboarding) {
       this.roomModal.open(this.course.id);
       void this.roomClient.joinRoom({

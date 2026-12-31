@@ -1,9 +1,9 @@
-import {
+import type {
   CourseBoardResponse,
-  LeaderboardClient,
   LeaderboardEntry,
   RivalGhostChallenge,
 } from '../game/LeaderboardClient';
+import type { Leaderboards } from '../platform/contracts';
 import { HEADBAND_COLORS, PlayerProfile } from '../game/PlayerProfile';
 import { formatRaceTime } from '../game/RaceStorage';
 import { onLocaleChange, t, tCourseName, tDifficulty, tHeadbandColor } from '../i18n/i18n';
@@ -65,7 +65,7 @@ export class LeaderboardModal {
 
   constructor(
     private readonly profile: PlayerProfile,
-    private readonly client: LeaderboardClient,
+    private readonly client: Leaderboards,
     private readonly callbacks: LeaderboardModalCallbacks
   ) {
     this.root = document.getElementById('leaderboard-modal')!;
@@ -273,6 +273,10 @@ export class LeaderboardModal {
   }
 
   open(courseId: string, focusNickname = false): void {
+    if (this.client.unavailableReason) {
+      this.callbacks.onNotify(this.client.unavailableReason(), 3000);
+      return;
+    }
     const meta = getCourseMetaById(courseId) ?? COURSE_CATALOG[0];
     this.selectedCourseId = meta.id;
     this.selectedTier =
