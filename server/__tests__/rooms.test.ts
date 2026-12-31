@@ -174,8 +174,7 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
 
   it('supports room create, public list, 2-player join, state relay, shared craters, finish podium & host migration', async () => {
     const { port } = await startTestRoomServer();
-    const host = await connectClient(port);
-    const guest = await connectClient(port);
+    const [host, guest] = await Promise.all([connectClient(port), connectClient(port)]);
 
     // 1. Host creates room
     host.send({
@@ -300,7 +299,7 @@ describe('Real-Time Multiplayer WebSocket Rooms & Shared Terrain Destruction', (
       (m) => m.type === 'room_state' && (m.room as { hostPlayerId: string }).hostPlayerId === joined.assignedPlayerId
     );
     expect((migrated.room as { players: unknown[] }).players.length).toBe(1);
-  });
+  }, 9000); // Includes the real race countdown, as in the rematch test below.
 
   it('keeps warmups out of standings, preserves places on departure and resets a rematch', async () => {
     const { port } = await startTestRoomServer();
