@@ -1,4 +1,4 @@
-import { moverPose, type Mover, type MoverPose, type SkyField, type Wind } from '../../game/SkyMechanics';
+import { moverPose, type Mover, type MoverPose, type SkyField, type Wind, type WindBend } from '../../game/SkyMechanics';
 
 type Context = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -88,6 +88,50 @@ function current(ctx: Context, w: Wind, t: number) {
   ctx.restore();
 }
 
+function curvedCurrent(ctx: Context, b: WindBend, t: number) {
+  const { radius: r, halfWidth: h, sweep } = b;
+  const length = r * Math.abs(sweep);
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.start);
+  if (sweep < 0) ctx.scale(1, -1);
+  const fill = ctx.createRadialGradient(0, 0, r - h, 0, 0, r + h);
+  fill.addColorStop(0, 'rgba(56,225,247,0)');
+  fill.addColorStop(0.5, 'rgba(80,240,211,0.25)');
+  fill.addColorStop(1, 'rgba(56,225,247,0)');
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.abs(sweep));
+  ctx.lineWidth = 2 * h;
+  ctx.strokeStyle = fill;
+  ctx.stroke();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let lane = -2; lane <= 2; lane++) {
+    const radius = r + lane * h * 0.34;
+    const step = lane ? 125 : 155;
+    const speed = lane ? 142 + 23 * lane : 74;
+    for (let s = (t * speed + (lane + 2) * 73) % step; s < length; s += step) {
+      ctx.globalAlpha = Math.min(1, s / 44, (length - s) / 44);
+      ctx.beginPath();
+      if (lane) {
+        ctx.arc(0, 0, radius, Math.max(0, (s - 42 - lane * 7) / r), s / r);
+        stroke(ctx, 2.3, 'rgba(157,255,248,.65)');
+      } else {
+        ctx.save();
+        ctx.rotate(s / r);
+        for (const dy of [0, 12]) {
+          ctx.moveTo(r - 13, dy - 8);
+          ctx.lineTo(r, dy);
+          ctx.lineTo(r + 13, dy - 8);
+        }
+        stroke(ctx, 8, 'rgba(21,116,158,.52)');
+        stroke(ctx, 3.5, '#c5fff6');
+        ctx.restore();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function rivet(ctx: Context, x: number, y: number, r: number) {
   disc(ctx, x, y, r, ink);
   disc(ctx, x, y, r * 0.72, '#b56e39');
@@ -110,6 +154,12 @@ function track(ctx: Context, m: Mover, p: MoverPose) {
       break;
     case 'orbit':
       ctx.ellipse(x, y, m.rx, m.ry, 0, 0, TAU);
+      break;
+    case 'weave':
+      for (let i = 0; i <= 64; i++) {
+        const knot = moverPose(m, m.period * (i / 64 - m.phase));
+        ctx.lineTo(knot.x, knot.y);
+      }
       break;
     case 'rotor':
       ctx.arc(x, y, m.length, 0, TAU);
@@ -135,12 +185,15 @@ function track(ctx: Context, m: Mover, p: MoverPose) {
 
 export function drawSkyTracks(ctx: Context, field: SkyField, v: SkyView, seconds: number, time: number) {
   ctx.save();
+  for (const b of field.bends ?? []) {
+    if (!outside(v, b.x, b.y, b.radius + b.halfWidth)) curvedCurrent(ctx, b, time);
+  }
   for (const w of field.winds) {
     if (!outside(v, w.x + w.w / 2, w.y + w.h / 2, w.w / 2, w.h / 2)) current(ctx, w, time);
   }
   ctx.lineCap = 'round';
   for (const m of field.movers) {
-    const span = m.kind === 'orbit' ? Math.max(m.rx, m.ry)
+    const span = m.kind === 'orbit' || m.kind === 'weave' ? Math.max(m.rx, m.ry)
       : m.kind === 'rail' ? Math.max(Math.abs(m.dx), Math.abs(m.dy)) : m.length;
     if (!outside(v, m.x, m.y, span + 20)) track(ctx, m, moverPose(m, seconds));
   }
@@ -240,6 +293,15 @@ export function drawSkyMap(ctx: Context, field: SkyField, seconds: number,
   ctx.save();
   ctx.fillStyle = 'rgba(83,239,253,.23)';
   for (const w of field.winds) ctx.fillRect(x + w.x * sx, y + w.y * sy, w.w * sx, w.h * sy);
+  for (const b of field.bends ?? []) {
+    ctx.save();
+    ctx.translate(x + b.x * sx, y + b.y * sy);
+    ctx.scale(sx, sy);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius, b.start, b.start + b.sweep, b.sweep < 0);
+    stroke(ctx, 2 * b.halfWidth, 'rgba(98,255,217,.29)');
+    ctx.restore();
+  }
   for (const p of field.pins) disc(ctx, x + p.x * sx, y + p.y * sy, Math.max(0.9, p.radius * sx), '#a2f7fb');
   ctx.lineCap = 'round';
   for (const m of field.movers) {

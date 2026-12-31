@@ -50,8 +50,7 @@
 }
 #app #course-modal .gallery-utility-row { margin-top: 0; }
 
-/* All six filters fit without a horizontal swipe. The optional seventh
-   (imported stages) gets its own slot. */
+/* Lay out tier filters in a grid on narrow screens. */
 @media (max-width: 760px) {
   #app :is(.course-tier-tabs, .room-tier-tabs, .lb-tier-tabs) {
     display: grid;
@@ -101,7 +100,7 @@
   #app.mode-compact.mode-portrait #course-grid .stage-name {
     white-space: normal;
     overflow-wrap: anywhere;
-    line-height: 1.22;
+    line-height: 1.4;
     letter-spacing: 0;
   }
 }
@@ -128,6 +127,8 @@
     gap: 3px;
   }
   #app #course-modal .tier-tab-btn { padding: 3px 6px; min-height: 32px; flex: 1; justify-content: center; }
+  /* The first filter includes the new course count even on short screens. */
+  #app #course-modal #course-tier-tabs .tier-tab-btn:first-child { flex-grow: 1.2; }
 }
 
 /* Give the cards the height on short screens. Both utilities stay clickable. */
@@ -163,6 +164,7 @@
   touch-action: pan-y;
   overscroll-behavior: contain;
 }
+#app.mode-compact #lb-course-tabs .lb-tab-btn:last-child { margin-inline-end: 8px; }
 #app.mode-compact #leaderboard-modal .lb-container {
   min-width: 0;
   max-width: 100%;

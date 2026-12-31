@@ -7,6 +7,7 @@ import {
   COURSE_CATALOG,
   OFFICIAL_DIFFICULTY_TIERS,
   getCoursesByDifficulty,
+  getLinkedCourse,
   getNextOfficialCourse,
 } from '../OfficialCourses';
 import { findAutoStartAndFinish, snapToNearestAir } from '../PngMapLoader';
@@ -100,7 +101,7 @@ function hasAirPath(
 describe('Official Courses & Sandbox Geometry Verification', () => {
   const cfg = cloneConfig(PHYSICS_PRESETS.waClassic);
 
-  it('keeps the 126 stages in order, with one sandbox and identical server rules', () => {
+  it('keeps the 206 stages in order, with one sandbox and identical server rules', () => {
     const ids = new Set<string>();
     for (const meta of COURSE_CATALOG) {
       expect(ids.has(meta.id), `duplicate course id ${meta.id}`).toBe(false);
@@ -111,13 +112,19 @@ describe('Official Courses & Sandbox Geometry Verification', () => {
     }
     expect([...ids].sort()).toEqual(Object.keys(OFFICIAL_COURSE_RULES).sort());
     expect(OFFICIAL_DIFFICULTY_TIERS.map(tier => getCoursesByDifficulty(tier).length))
-      .toEqual([9, 10, 33, 37, 37]);
+      .toEqual([25, 26, 49, 53, 53]);
     expect(COURSE_CATALOG.filter(m => !m.order).map(m => m.id)).toEqual(['sandbox']);
     const official = COURSE_CATALOG.filter(m => m.order);
     for (const [index, meta] of official.entries()) {
       expect(meta.order).toBe(index + 1);
       expect(meta.code).toBe(String(index + 1).padStart(2, '0'));
       expect(getNextOfficialCourse(meta.id)).toBe(official[index + 1] ?? null);
+    }
+  });
+
+  it('rejects out-of-range and malformed stage links', () => {
+    for (const bad of ['087', '0126', '0206', '207', '120.5', '123abc']) {
+      expect(getLinkedCourse('?stage=' + bad)).toBeUndefined();
     }
   });
 

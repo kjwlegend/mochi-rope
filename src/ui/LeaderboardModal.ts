@@ -86,6 +86,12 @@ export class LeaderboardModal {
     this.renderColorSwatches();
     this.bindEvents();
 
+    // Loading the standings can add a scrollbar after a long strip has
+    // already scrolled to its last course. Keep the tab visible on resize.
+    new ResizeObserver(() => {
+      if (this.visible) this.centerCourseTab();
+    }).observe(this.elTabs);
+
     onLocaleChange(() => {
       this.buildTierTabs();
       this.buildCourseTabs();
@@ -167,8 +173,10 @@ export class LeaderboardModal {
     btns.forEach((b) => {
       b.classList.toggle('active', b.dataset.courseId === this.selectedCourseId);
     });
-    // The selected stage can be the 23rd entry on a phone. Center just this
-    // strip, without stealing focus or scrolling the results dialog itself.
+    this.centerCourseTab();
+  }
+
+  private centerCourseTab(): void {
     const active = this.elTabs.querySelector<HTMLElement>('.active');
     if (active && this.elTabs.scrollWidth > this.elTabs.clientWidth) {
       const tab = active.getBoundingClientRect();

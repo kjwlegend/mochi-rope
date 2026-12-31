@@ -1,7 +1,9 @@
 import type { SkyId } from '../../shared/skyRules';
 import type { LocaleId } from './translations';
+import { EXPEDITION_TEXT } from './expeditionText';
 
 export const SKY_TEXT: Record<SkyId, Record<LocaleId, [name: string, hint: string]>> = {
+  ...EXPEDITION_TEXT,
   track_87_leapfrog: {
     'zh-CN': ['云上跳房子', '头顶没有天花板。瞄准发亮的圆钉，松绳跳过两座小岛。'],
     en: ['Sky Hopscotch', 'No ceiling here. Hook the glowing studs and swing between the little islands.'],

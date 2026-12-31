@@ -14,7 +14,7 @@ describe('Switchback courses', () => {
 
   it('resolves valid stage links without overriding room invitations', () => {
     for (const meta of stages) expect(getLinkedCourse(`?stage=${meta.code}`)).toBe(meta);
-    for (const value of ['0', '127', '999', '47.5', '4e1', '-1', '47&room=ABCD']) {
+    for (const value of ['0', '207', '999', '47.5', '4e1', '-1', '47&room=ABCD']) {
       expect(getLinkedCourse(`?stage=${value}`)).toBeUndefined();
     }
   });

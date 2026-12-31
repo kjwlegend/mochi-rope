@@ -1,6 +1,6 @@
 import type { SkyId } from '../../../shared/skyRules';
 import { type PixelTerrain, TerrainMat } from '../../engine/physics/PixelTerrain';
-import type { Mover, Wind } from '../../game/SkyMechanics';
+import type { Mover, Wind, WindBend } from '../../game/SkyMechanics';
 import type { Landmark } from '../../i18n/switchbackText';
 import type { BiomeId } from '../BiomeTheme';
 
@@ -17,6 +17,7 @@ export interface SkyRoute {
   pins: [x: number, y: number, radius?: number][];
   movers?: Mover[];
   winds?: Wind[];
+  bends?: WindBend[];
   rings?: [x: number, y: number, angle: number, impulse?: number][];
   pads?: [x: number, y: number, face: 'floor' | 'left' | 'right', angle: number, power?: number][];
   gates?: [x: number, y: number, w: number, h: number][];
@@ -97,4 +98,14 @@ export function rotor(x: number, y: number, length: number, period: number,
 
 export function wind(x: number, y: number, w: number, h: number, ax: number, ay: number): Wind {
   return { x, y, w, h, ax, ay };
+}
+
+export function bend(x: number, y: number, radius: number, halfWidth: number,
+  from: number, to: number, thrust = 680): WindBend {
+  return { x, y, radius, halfWidth, start: from * rad, sweep: (to - from) * rad, thrust };
+}
+
+export function weave(x: number, y: number, rx: number, ry: number, period: number,
+  phase: number, radius: number, vertical = false): Mover {
+  return { kind: 'weave', x, y, rx, ry, period, phase, radius, vertical };
 }

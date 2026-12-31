@@ -13,6 +13,7 @@ export type Mover = Mechanism & (
   | { kind: 'rail'; dx: number; dy: number; halfX: number; halfY: number }
   | { kind: 'bob'; length: number; swing: number }
   | { kind: 'orbit'; rx: number; ry: number }
+  | { kind: 'weave'; rx: number; ry: number; vertical: boolean }
   | { kind: 'rotor'; length: number }
 );
 
@@ -23,10 +24,20 @@ export interface Wind extends Vec2 {
   ay: number;
 }
 
+/** A finite current. Positive sweep is clockwise in screen space. */
+export interface WindBend extends Vec2 {
+  radius: number;
+  halfWidth: number;
+  start: number;
+  sweep: number;
+  thrust: number;
+}
+
 export interface SkyField {
   pins: (Vec2 & { radius: number })[];
   movers: Mover[];
   winds: Wind[];
+  bends?: WindBend[];
 }
 
 const tau = Math.PI * 2;
@@ -64,6 +75,15 @@ export function moverPose(m: Mover, seconds: number) {
       vx = -m.rx * rate * sn;
       vy = m.ry * rate * cs;
       break;
+    case 'weave': {
+      // Cross the centre twice per lap, with a different velocity each time.
+      const sx = m.vertical ? 2 : 1, sy = m.vertical ? 1 : 2;
+      x += m.rx * Math.sin(angle * sx);
+      y += m.ry * Math.sin(angle * sy);
+      vx = m.rx * rate * sx * Math.cos(angle * sx);
+      vy = m.ry * rate * sy * Math.cos(angle * sy);
+      break;
+    }
     case 'rotor':
       hx = m.length * cs;
       hy = m.length * sn;
@@ -85,6 +105,16 @@ export function contactPoint(p: Vec2, pose: MoverPose) {
 export function windWeight(p: Vec2, w: Wind): number {
   const edge = Math.min(p.x - w.x, w.x + w.w - p.x, p.y - w.y, w.y + w.h - p.y);
   return Math.min(1, Math.max(0, edge / 36));
+}
+
+export function bendWeight(p: Vec2, b: WindBend): number {
+  const dx = p.x - b.x, dy = p.y - b.y;
+  const depth = b.halfWidth - Math.abs(Math.hypot(dx, dy) - b.radius);
+  if (depth <= 0) return 0;
+  const angle = (Math.atan2(dy, dx) - b.start) * Math.sign(b.sweep);
+  const along = ((angle % tau) + tau) % tau;
+  const edge = Math.min(along, Math.abs(b.sweep) - along) * b.radius;
+  return Math.max(0, Math.min(1, depth / 32, edge / 48));
 }
 
 type Impact = (pos: Vec2, normal: Vec2, speed: number) => void;
@@ -110,6 +140,22 @@ export function stepSky(field: SkyField, worm: WormBody, dt: number, seconds: nu
     changed = true;
   }
 
+  for (const b of field.bends ?? []) {
+    const weight = bendWeight(pos, b);
+    if (!weight) continue;
+    const dx = pos.x - b.x, dy = pos.y - b.y;
+    const r = Math.hypot(dx, dy);
+    if (!r) continue;
+    const nx = dx / r, ny = dy / r;
+    const along = ny * vel.x - nx * vel.y;
+    // A banked turn supplies centripetal force and partial lift. Players can
+    // still pull across the inside or swing out of the current at any time.
+    const bank = Math.min(2150, along * along / r) + (r - b.radius) * 4;
+    const thrust = b.thrust * Math.sign(b.sweep);
+    vel.x += (-ny * thrust - nx * bank) * weight * dt;
+    vel.y += (nx * thrust - ny * bank - 490) * weight * dt;
+    changed = true;
+  }
   for (const m of field.movers) {
     const pose = moverPose(m, seconds);
     const reach = radius + m.radius;

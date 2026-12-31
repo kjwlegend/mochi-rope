@@ -1,5 +1,5 @@
 import type { LocaleId } from './translations';
-import { SKY_ROUTES } from '../maps/skyways/routes';
+import { EXPEDITION_ROUTES, SKY_ROUTES } from '../maps/skyways/routes';
 import { SKY_TEXT } from './skyText';
 import { SWITCHBACK_ROUTES } from '../maps/switchbacks/routes';
 import { LANDMARKS, ROUTE_TEXT } from './switchbackText';
@@ -739,7 +739,7 @@ export const CHECKPOINT_I18N: Record<LocaleId, Record<string, string>> = {
 };
 
 const expansionText = { ...ROUTE_TEXT, ...SKY_TEXT };
-for (const { id, line } of [...SWITCHBACK_ROUTES, ...SKY_ROUTES]) {
+for (const { id, line } of [...SWITCHBACK_ROUTES, ...SKY_ROUTES, ...EXPEDITION_ROUTES]) {
   for (const locale of Object.keys(COURSE_I18N) as LocaleId[]) {
     const [name, desc] = expansionText[id][locale];
     COURSE_I18N[locale][id] = { name, desc };

@@ -3,7 +3,7 @@ import { PixelTerrain, TerrainMat } from '../../engine/physics/PixelTerrain';
 import type { SkyField } from '../../game/SkyMechanics';
 import { SKY_TEXT } from '../../i18n/skyText';
 import { LANDMARKS } from '../../i18n/switchbackText';
-import type { CourseMeta } from '../OfficialCourses';
+import type { CourseMeta, OfficialDifficultyTier } from '../OfficialCourses';
 import type { CourseData } from '../SandboxMap';
 import { buildCourseLine } from '../switchbacks/progress';
 import { shelf, type SkyRoute } from './geometry';
@@ -80,7 +80,7 @@ function buildSkyway(r: SkyRoute, sky: SkyField, height: number, headless: boole
   };
 }
 
-export function skyMeta(route: SkyRoute): CourseMeta {
+export function skyMeta(route: SkyRoute, difficulty: OfficialDifficultyTier): CourseMeta {
   const { id, biome } = route;
   const code = codeOf(route), order = Number(code);
   const [name, description] = SKY_TEXT[id]['zh-CN'];
@@ -89,10 +89,11 @@ export function skyMeta(route: SkyRoute): CourseMeta {
     pins: route.pins.map(([x, y, radius = 33]) => ({ x, y, radius })),
     movers: route.movers ?? [],
     winds: route.winds ?? [],
+    bends: route.bends,
   };
   return {
     id, code, order, name, description, biome,
-    difficulty: order < 99 ? '中级' : order < 113 ? '高级' : '地狱',
+    difficulty,
     medals: { ...SKY_RULES[id].medals }, allowGrenades: !!route.gates?.length,
     skyPreview: { field, width: route.width, height },
     build: (headless = false) => buildSkyway(route, field, height, headless),

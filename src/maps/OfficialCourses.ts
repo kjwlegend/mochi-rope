@@ -3,7 +3,7 @@ import { BiomeId } from './BiomeTheme';
 import { buildCavernShell } from './CourseBuilderUtils';
 import { CourseData, buildSandboxCourse } from './SandboxMap';
 import { skyMeta } from './skyways/build';
-import { SKY_ROUTES } from './skyways/routes';
+import { EXPEDITION_TIERS, SKY_ROUTES } from './skyways/routes';
 import { courseMeta } from './switchbacks/layout';
 import { SWITCHBACK_ROUTES } from './switchbacks/routes';
 import {
@@ -846,7 +846,12 @@ export function buildTrack06AbyssalGauntlet(headless = false): CourseData {
 }
 
 const SWITCHBACK_COURSES = SWITCHBACK_ROUTES.map(courseMeta);
-export const NEW_COURSES = SKY_ROUTES.map(skyMeta);
+export const SKY_COURSES = SKY_ROUTES.map(route => {
+  const order = Number(route.id.split('_')[1]);
+  return skyMeta(route, order < 99 ? '中级' : order < 113 ? '高级' : '地狱');
+});
+export const NEW_COURSES = EXPEDITION_TIERS.flatMap(([tier, routes]) =>
+  routes.map(route => skyMeta(route, tier)));
 
 export const COURSE_CATALOG: CourseMeta[] = [
   // ======================== TIER 1 · 简单 (Simple · 01..09) ========================
@@ -1412,6 +1417,7 @@ export const COURSE_CATALOG: CourseMeta[] = [
   },
 
   ...SWITCHBACK_COURSES,
+  ...SKY_COURSES,
   ...NEW_COURSES,
 
   // ======================== TRAINING SANDBOX (00) ========================

@@ -1,4 +1,5 @@
 import type { OfficialCourseRule } from './courseRules.ts';
+import { EXPEDITION_RULES } from './expeditionRules.ts';
 
 // Shared by the browser, room picker and authoritative medal calculation.
 export const SKY_RULES = {
@@ -45,6 +46,7 @@ export const SKY_RULES = {
   track_124_scissors: { minTimeSec: 6.4, medals: { gold: 43, silver: 62, bronze: 90 }, totalStars: 3 },
   track_125_ignition: { minTimeSec: 2.2, medals: { gold: 38, silver: 55, bronze: 80 }, totalStars: 3 },
   track_126_gravity: { minTimeSec: 6.5, medals: { gold: 39, silver: 57, bronze: 82 }, totalStars: 3 },
+  ...EXPEDITION_RULES,
 } satisfies Record<string, OfficialCourseRule>;
 
 export type SkyId = keyof typeof SKY_RULES;
