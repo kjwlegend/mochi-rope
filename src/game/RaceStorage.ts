@@ -1,3 +1,4 @@
+import { storageKeys } from '../platform/storageKeys';
 import type { GhostFrame } from './GhostSystem';
 import { evaluateMasteryRank, evaluateMedal } from '../../shared/raceScoring';
 import type { CourseMedals, MasteryRank, MedalTier } from '../../shared/raceScoring';
@@ -33,7 +34,7 @@ export function rankOrder(rank: MasteryRank | null): number {
   }
 }
 
-const STORAGE_KEY = 'mochi_rope_records_v1';
+const STORAGE_KEY = storageKeys.records;
 
 export function medalRank(tier: MedalTier): number {
   switch (tier) {

@@ -1,3 +1,4 @@
+import { storageKeys } from '../../platform/storageKeys';
 import { t } from '../../i18n/i18n';
 import { WormInputState } from '../physics/WormBody';
 import type { RopeControlMode } from './KeyBindings';
@@ -20,7 +21,7 @@ export interface JoystickAxesResult {
 
 export const TOUCH_OPACITY_PRESETS = [0.58, 0.78, 0.94] as const;
 
-const TOUCH_PREFS_STORAGE_KEY = 'mochi_rope_touch_v1';
+const TOUCH_PREFS_STORAGE_KEY = storageKeys.touch;
 const DOUBLE_TAP_MS = 240;
 const JOY_MAX_RADIUS = 46;
 

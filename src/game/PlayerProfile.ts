@@ -1,3 +1,4 @@
+import { storageKeys } from '../platform/storageKeys';
 export interface HeadbandColorPreset {
   hex: string;
   darkHex: string;
@@ -31,7 +32,7 @@ export interface PlayerProfileData {
   onboarded: boolean;
 }
 
-const PROFILE_STORAGE_KEY = 'mochi_rope_profile_v1';
+const PROFILE_STORAGE_KEY = storageKeys.profile;
 
 function generatePlayerId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

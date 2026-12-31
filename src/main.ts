@@ -1,3 +1,4 @@
+import { storageKeys } from './platform/storageKeys';
 import { BgmSceneState } from './engine/audio/BgmSequencer';
 import { SoundEngine } from './engine/audio/SoundEngine';
 import { KeyBindings } from './engine/input/KeyBindings';
@@ -96,7 +97,7 @@ function getStateLabel(loco: WormBody['locomotion']): string {
   }
 }
 
-const ACTIVE_COURSE_STORAGE_KEY = 'mochi_rope_last_course_v1';
+const ACTIVE_COURSE_STORAGE_KEY = storageKeys.lastCourse;
 const PHYSICS_HZ = 120;
 
 class MochiRopeApp {

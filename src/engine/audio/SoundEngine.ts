@@ -1,3 +1,4 @@
+import { storageKeys } from '../../platform/storageKeys';
 import { TerrainMat } from '../physics/PixelTerrain';
 import { BiomeId } from '../../maps/BiomeTheme';
 import { BgmSceneState, BgmSequencer } from './BgmSequencer';
@@ -10,7 +11,7 @@ import {
   getBiomeDefaultTrack,
 } from './BgmSongs';
 
-const AUDIO_PREFS_STORAGE_KEY = 'mochi_rope_audio_v2';
+const AUDIO_PREFS_STORAGE_KEY = storageKeys.audio;
 
 export const BGM_VOLUME_PRESETS = [
   { value: 0.24, label: '默认 24%' },

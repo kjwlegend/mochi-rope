@@ -1,3 +1,4 @@
+import { storageKeys } from '../platform/storageKeys';
 import {
   BGM_TITLE_I18N,
   BGM_VOL_I18N,
@@ -17,7 +18,7 @@ import {
 export { LOCALE_LIST };
 export type { I18nKey, LocaleId, LocaleMeta };
 
-export const LOCALE_STORAGE_KEY = 'mochi_rope_locale_v1';
+export const LOCALE_STORAGE_KEY = storageKeys.locale;
 
 /**
  * Matches a BCP-47 / POSIX language tag (e.g. 'zh-TW', 'zh_CN', 'ja-JP', 'es-MX', 'en-GB')

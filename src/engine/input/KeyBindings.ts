@@ -1,3 +1,4 @@
+import { storageKeys } from '../../platform/storageKeys';
 export type KeyActionId =
   | 'moveLeft'
   | 'moveRight'
@@ -98,8 +99,8 @@ export const KEY_PRESETS: Record<KeyPresetId, KeyBindingMap> = {
   },
 };
 
-const STORAGE_KEY = 'mochi_rope_keybindings_v1';
-const ROPE_MODE_STORAGE_KEY = 'mochi_rope_control_mode_v1';
+const STORAGE_KEY = storageKeys.bindings;
+const ROPE_MODE_STORAGE_KEY = storageKeys.ropeMode;
 
 const RESERVED_CODES = new Set(['Escape', 'F1', 'F5', 'F11', 'F12']);
 
