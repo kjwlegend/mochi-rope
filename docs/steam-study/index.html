@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>团子飞索 · Steam 版联机与排行榜评估</title>
+<style>
+:root{--ink:#14273b;--dim:#506475;--muted:#617586;--base:#f5f6f2;--paper:#fff;--line:#d6dedc;--soft:#e8eeeb;--accent:#007c6d;--green:#7cf0c8;--red:#b23c25;--navy:#102337;--yellow:#ffcb70;--num:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:26px}body{margin:0;background:var(--base);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:16px;line-height:1.72;-webkit-font-smoothing:antialiased}a{color:var(--accent);text-underline-offset:4px}button,input,select{font:inherit;color:inherit}button,a,summary{touch-action:manipulation}button{cursor:pointer}button{background:transparent;border:0}button:disabled{cursor:default;opacity:.4}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #ec9246;outline-offset:4px}p,h1,h2,h3,ul,ol,figure,dl,dd{margin:0}picture,img{display:block;max-width:100%}b,strong,h2,h3{font-weight:700}em{font-style:normal}small{font-size:13px}blockquote{margin:0}::selection{background:#9df4da;color:#14273b}.wrap{width:min(1184px,calc(100% - 100px));margin-inline:auto}.dark{color:#f8fbff;background:var(--navy)}.dark a{color:var(--green)}.nav{display:flex;align-items:center;gap:30px;padding:20px 0;border-bottom:1px solid #ffffff27;font-size:14px}.nav .brand{display:flex;align-items:center;gap:10px;color:white;font-weight:760;font-size:17px}.nav .brand span{color:#93aabd;margin-left:3px;font-size:11px;letter-spacing:1.8px;font-weight:600}.nav .brand svg{width:36px;height:36px}.nav nav{display:flex;gap:24px;align-items:center;margin-left:auto}.nav a{text-decoration:none;color:#c5d5e3}.nav a:hover{color:white;text-decoration:underline}.nav .brief{border:1px solid #8aabbb66;padding:6px 14px;border-radius:7px;color:var(--green);font-weight:600;white-space:nowrap}.intro{padding:50px 0 42px;display:grid;grid-template-columns: .87fr 1.3fr;align-items:center;gap:48px}.eyebrow,.section-n{letter-spacing:1.8px;font-size:12px;font-weight:700;line-height:1.5;color:var(--accent)}.intro .eyebrow{display:flex;align-items:center;gap:10px;color:var(--green)}.intro .eyebrow:before{content:"";height:2px;width:24px;background:currentColor}.intro h1{margin:14px 0 20px;font-size:clamp(38px,4.5vw,64px);letter-spacing:-.04em;font-weight:780;line-height:1.16}.intro p{color:#c3d5e4;font-size:17px;line-height:1.85}.intro .summary{margin-top:26px;display:inline-flex;gap:36px;align-items:center;color:#0b382f;background:var(--green);border-radius:8px;text-decoration:none;padding:11px 20px;font-size:15px;font-weight:670}.intro .summary:hover{background:#abf9de}.intro figure{min-width:0}.intro img{width:100%;border-radius:14px;border:1px solid #cee5eb38;box-shadow:0 10px 40px #0003}.intro figcaption,.source{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;line-height:1.5;color:#b0c4d5}.meter{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:26px 0 32px;border-top:1px solid #ffffff28}.meter a{display:flex;align-items:center;gap:14px;padding:0 24px;border-left:1px solid #ffffff26;text-decoration:none;color:white}.meter a:hover span{text-decoration:underline;color:var(--green)}.meter a:first-child{padding-left:0;border:0}.meter a:last-child{padding-right:0}.meter b{font:650 clamp(27px,2.8vw,36px)/1.3 var(--num);white-space:nowrap;letter-spacing:-1px}.meter span{line-height:1.53;font-size:13px;color:#c2d5e0}.meter a:last-child b{color:var(--yellow)}.section{padding-block:66px;border-bottom:1px solid var(--line)}.section-n{margin-bottom:8px;display:flex;align-items:center;gap:10px}.section-n i{font:650 13px var(--num);letter-spacing:.04em}.section-n i:after{content:"/";margin-left:10px;color:#91afa8}h2{font-size:clamp(26px,2.8vw,37px);line-height:1.32;letter-spacing:-.03em}.lead{max-width:850px;color:var(--dim);margin-top:13px;line-height:1.85;font-size:16px}.capture{display:grid;grid-template-columns:1.45fr 1fr;align-items:center;gap:38px;margin-top:28px}.capture .shot{display:block;padding:0;overflow:hidden;border-radius:12px;border:1px solid #10233726;width:100%;position:relative;background:var(--navy)}.shot img{width:100%;aspect-ratio:1.6}.zoom{font-size:12px;position:absolute;top:12px;right:12px;color:#fcffff;background:#101f37df;border:1px solid #ffffff44;padding:4px 11px;border-radius:6px}.capture figcaption{font-size:13px;color:var(--muted);margin-top:9px;line-height:1.6}.steps{display:flex;flex-direction:column;gap:6px}.stage{display:grid;grid-template-columns:35px 1fr;gap:10px;text-align:left;padding:18px 16px;border:1px solid transparent;border-radius:12px;align-items:start}.stage:hover{background:#eaf0eb}.stage b{display:block;font-size:17px;line-height:1.6}.stage small{font-size:14px;color:var(--dim);display:block;margin-top:5px;line-height:1.75}.stage i{font:700 14px/29px var(--num);color:var(--accent);border:1px solid #b7cec8;width:29px;text-align:center;border-radius:50%}.stage[aria-pressed=true]{background:#fff;border-color:#b8cdc6;box-shadow:0 6px 14px #1b3f4710}.stage[aria-pressed=true] i{background:var(--accent);color:white;border-color:var(--accent)}.audit{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;border-top:1px solid var(--line);padding-top:26px;margin-top:32px}.audit article{min-width:0}.audit .num{font:700 clamp(18px,1.8vw,25px)/1.4 var(--num);letter-spacing:-.6px;color:var(--red)}.audit h3{font-size:17px;margin:4px 0}.audit p{font-size:14px;color:var(--dim);line-height:1.8}.picker{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);margin-top:26px}.picker button{border-bottom:3px solid transparent;color:var(--dim);padding:11px 20px;font-weight:600;line-height:1.45}.picker button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}.picker button:hover{background:var(--soft)}.diagram{display:grid;grid-template-columns:repeat(3,1fr);gap:34px;margin-top:24px}.node{padding:22px 22px 24px;position:relative;border:1px solid var(--line);background:var(--paper);border-radius:11px}.node:not(:last-child):after{content:"→";color:#588077;position:absolute;right:-27px;top:44%;font:550 19px var(--num)}.node em{display:block;color:var(--accent);font-size:12px;font-weight:670;letter-spacing:1px}.node h3{margin:5px 0 6px;font-size:19px}.node p{font-size:15px;line-height:1.8;color:var(--dim)}.boundary{margin-top:20px;background:#e5eeea;padding:16px 22px;color:#214839;border-left:3px solid var(--accent);font-size:15px}.text-links{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;margin-top:18px}.recommend{margin:25px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:30px}.recommend h3{font-size:19px}.recommend p{color:var(--dim);font-size:15px;margin-top:6px}.catalog,.calculator{margin-top:26px;border:1px solid #cfdad7;background:white;border-radius:13px;overflow:hidden}.filters{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:20px}.filters label{font-size:14px;color:var(--dim)}.filters input,.filters select{font-size:14px;border:1px solid #b5c6c5;background:#fff;border-radius:8px;padding:9px 12px;height:43px;margin-left:6px}.filters input{width:252px;max-width:100%}.example{font-size:13px;border:1px solid #91b8b0;border-radius:7px;padding:7px 11px;color:var(--accent)}.example:hover{background:#edf4f1}.filters output{margin-left:auto;color:var(--accent);font-size:14px;font-weight:650}.scroller{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;white-space:nowrap}th,td{padding:11px 19px;border-bottom:1px solid #e1e7e4}th{background:#eef3f0;color:#475b63;font-weight:600;font-size:13px}td.name{font-weight:670;min-width:150px}td.name span{font:600 13px var(--num);margin-right:10px;color:var(--accent)}td.slot{font:13px var(--num);color:#566772}td.t,th.t{text-align:right;font-variant-numeric:tabular-nums}td.warn{color:var(--red)}td.empty{padding:24px;color:var(--dim)}.count{padding:14px 20px;display:flex;gap:12px;align-items:center;justify-content:flex-end;font-size:14px}.count button,.close{border:1px solid #c3ceca;border-radius:7px;padding:5px 12px}.count button:not(:disabled):hover,.close:hover{background:var(--soft)}.count a{margin-right:auto}.catalog-note{font-size:13px;color:var(--dim);margin-top:12px}.calculator{display:grid;grid-template-columns:1.25fr 1fr}.calc-in{padding:30px 34px;display:grid;align-content:center;gap:20px}.calc-in label{display:block}.calc-in label span{float:right;font:700 19px var(--num);color:var(--accent)}.calc-in input{width:100%;accent-color:var(--accent);display:block;margin:13px 0 5px}.calc-result{padding:30px 35px;background:var(--navy);color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:start}.calc-result b{font:680 clamp(42px,5vw,58px)/1.38 var(--num);letter-spacing:-2px;color:var(--green)}.calc-result em{font:520 17px var(--num);margin-left:9px;color:var(--green)}.calc-result p{color:#c5d5e3;font-size:14px}.calc-result .calc-hr{width:100%;padding-top:14px;margin-top:18px;border-top:1px solid #ffffff37}.calc-result .calc-hr strong{font-weight:650;color:#fff}.phases{margin:24px 0 0;list-style:none;padding:0;border-top:2px solid var(--ink)}.phases li{display:grid;grid-template-columns:200px 112px 1fr;align-items:baseline;gap:22px;padding:17px 0;border-bottom:1px solid var(--line)}.phases b{font-size:17px}.phases i{font:600 13px var(--num);color:var(--accent);margin-right:14px}.phases em{font-weight:650;font-variant-numeric:tabular-nums;color:var(--accent)}.phases p{color:var(--dim);font-size:15px}.end{font-size:14px;padding:36px 0 50px}.end h3{font-size:19px;color:#fff;margin-bottom:10px}.end .wrap{display:flex;justify-content:space-between;gap:45px}.end p{max-width:710px;color:#c9d9e5;line-height:1.9}.end .more{display:grid;align-content:start;gap:5px;white-space:nowrap}.end small{display:block;margin-top:15px;color:#b2c8d8}dialog{padding:0;max-width:min(95vw,1280px);border:0;border-radius:14px;background:#fff;max-height:95vh}dialog::backdrop{background:#041322df}dialog img{width:auto;max-width:100%;max-height:80vh;margin:auto}dialog footer{display:flex;align-items:center;gap:20px;padding:12px 16px;font-size:14px}dialog .close{margin-left:auto;white-space:nowrap}
+@media(max-width:1050px){.wrap{width:calc(100% - 64px)}.intro{grid-template-columns:.9fr 1.1fr;gap:30px}.meter a{padding-inline:18px}.intro p{font-size:16px}.meter b{font-size:26px}.capture{grid-template-columns:1.24fr 1fr;gap:18px}.stage{padding:12px;grid-template-columns:30px 1fr}.nav .brand span{display:none}.diagram{gap:25px}.node{padding:18px}.node:not(:last-child):after{right:-22px}.phases li{grid-template-columns:176px 90px 1fr;gap:12px}.stage small{font-size:13px}.nav nav{gap:15px}}
+@media(max-width:800px){.wrap{width:calc(100% - 40px)}.nav{gap:15px;justify-content:space-between;padding:14px 0}.nav nav{display:none}.intro{grid-template-columns:1fr;gap:26px;padding:34px 0 23px}.intro h1{font-size:clamp(33px,6.3vw,43px);line-height:1.23;margin-block:12px}.intro .summary{margin-top:17px;padding:8px 15px}.meter{grid-template-columns:1fr 1fr;row-gap:19px;padding:20px 0 24px}.meter a{gap:12px;padding:0 0 0 16px}.meter a:nth-child(odd){border:none;padding:0}.meter b{font-size:25px}.meter span{font-size:12px}.capture,.audit,.recommend,.diagram,.calculator{grid-template-columns:1fr}.capture{margin-top:18px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.stage{padding:8px;display:block;text-align:center;border-radius:7px}.stage i{display:none}.stage b{font-size:14px}.stage small{display:none}.section{padding:42px 0}.lead{font-size:15px}.audit{gap:22px}.audit article{padding-left:14px;border-left:2px solid #eac4b9}.audit .num{font-size:21px}.picker button{padding:10px 12px;font-size:15px}.node:not(:last-child):after{content:"↓";top:100%;left:49%;right:auto;font-size:22px}.diagram{gap:27px}.recommend{gap:17px}.filters input{width:218px}.filters{padding:15px;gap:10px}.filters output{margin-left:0}.phases li{grid-template-columns:1fr auto;gap:3px}.phases p{grid-column:1/-1}.end .wrap{flex-direction:column;gap:22px}.end .more{white-space:normal;display:flex;gap:10px 20px;flex-wrap:wrap}.calc-in,.calc-result{padding:24px}.calc-result b{font-size:38px}.count{padding:12px;gap:8px;flex-wrap:wrap}.count button{padding:5px 9px}td,th{padding:10px 12px}.count a{font-size:13px}.shot .zoom{font-size:11px;padding:2px 6px}.intro figcaption{font-size:11px}.intro h1 br{display:block}}
+@media(max-width:414px){.wrap{width:calc(100% - 32px)}.meter a{gap:10px;padding-left:12px}.meter b{font-size:22px;letter-spacing:-1.2px}.meter span{font-size:11.5px}.intro .eyebrow,.section-n{font-size:11px;letter-spacing:1.1px}.picker{gap:0}.picker button{font-size:14px;padding-inline:9px}.filters input{width:190px}.stage{padding:9px 4px}.stage b{font-size:13px}.count a{width:100%}.intro figcaption span:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.wrap{width:100%}.nav nav,.brief,.summary,.zoom,.calculator,.catalog,.picker,.count,.stage i,.end .more{display:none!important}.dark,.end,.meter a,.meter b,.end p,.end small,.end h3,.intro p,.nav .brand,.meter span{color:#14273b!important;background:#fff}.section{padding:22px 0}.intro{padding:20px 0}.capture,.diagram,.phases li,.audit,.node{break-inside:avoid}.node{background:#fff}.end{padding:14px 0}body{font-size:12pt}.dark a{color:#007c6d}.intro h1{font-size:33px}}
+</style>
+</head>
+<body>
+<header class="dark" id="home">
+<div class="wrap">
+<div class="nav">
+<a class="brand" href="#home"><svg viewBox="0 0 42 42" aria-hidden="true"><path d="M22 22 37 4" fill="none" stroke="#ffcb70" stroke-width="2.2"/><circle cx="37" cy="4" r="3.6" fill="#ffcb70"/><path d="M3 26Q3 11 18 11Q30 11 33 24Q36 37 19 37Q3 37 3 26Z" fill="#fff8f1"/><path d="M4 20Q14 15 31 19L32 23Q13 19 3 24ZM6 20L0 14L9 17Z" fill="#ff6b66"/><g fill="#1e2b3a"><ellipse cx="15" cy="26" rx="1.65" ry="2.35"/><ellipse cx="25" cy="26" rx="1.65" ry="2.35"/></g><path d="M18 29Q20 32 22 29" fill="none" stroke="#14273b" stroke-width="1.2" stroke-linecap="round"/></svg>团子飞索 <span>MOCHI ROPE</span></a>
+<nav aria-label="页内导航"><a href="#case">实测</a><a href="#plan">双端方案</a><a href="#boards">赛道榜</a><a href="#network">带宽</a><a href="#roadmap">排期</a></nav>
+<a class="brief" href="README.md">技术详案 ↗</a>
+</div>
+<div class="intro"><div>
+<div class="eyebrow">STEAM 版本评估 · WEB 与 STEAM 独立运行</div>
+<h1>好友联机与<br>在线排行榜</h1>
+<p>Web 沿用自有服务器。Steam 由玩家开房，通过 Steam 网络联机。两版共用飞索物理和赛道，同步修复问题。</p>
+<a class="summary" href="#case">看第 88 关实测 <span aria-hidden="true">↓</span></a>
+</div>
+<figure><img src="frames/stage-120.jpg" alt="团子在气流和旋转障碍间挂绳摆荡" width="1280" height="800" style="height:auto">
+<figcaption><span>第 120 关 · 光速弹珠台</span><span>本机网页版输入回放 · 1280 × 800</span></figcaption></figure>
+</div>
+<div class="meter">
+<a href="#boards"><b>126</b><span>条正式赛道<br>每关一张榜</span></a>
+<a href="#network"><b>2–8</b><span>人竞速目标<br>玩家主机联机</span></a>
+<a href="#boards"><b>480</b><span>次浏览器复跑<br>结果与基线一致</span></a>
+<a href="#roadmap"><b>33–56</b><span>人日初估<br>含首轮验证</span></a>
+</div>
+</div></header>
+<main class="wrap">
+<section class="section" id="case">
+<div class="section-n"><i>01</i> Web 版实测 · 后续修复</div>
+<h2>房间还没发车，热身成绩已经上榜</h2>
+<p class="lead">在第 88 关「逆行末班车」，房主用三星路线热身，另一名玩家单人速通。他们用了不同的比赛规则，成绩却出现在同一张榜上。正式计时需要从开跑时就和房间分开。</p>
+<div class="capture">
+<figure><button type="button" class="shot" id="expand" aria-label="放大当前实测截图"><img id="evidence" src="frames/warmup.jpg" width="1280" height="800" style="height:auto" alt="第 88 关热身成绩出现在赛道榜"><span class="zoom">查看原图 ↗</span></button>
+<figcaption id="caption" aria-live="polite">房主完成热身，7.867 秒被保存为本关第一。结算页当前只显示两位小数。</figcaption></figure>
+<div class="steps" role="group" aria-label="切换实测截图">
+<button class="stage" data-shot="room" aria-pressed="false"><i>1</i><span><b>房间备战</b><small>房主与客人已准备，两人尚未发车。这关单人禁用手雷，房内共享爆破已开启。</small></span></button>
+<button class="stage" data-shot="warmup" aria-pressed="true"><i>2</i><span><b>热身结算</b><small>结算页上方写着「未计入本局」，下方却拿到本关第一名。测试只用了飞索，未投雷。</small></span></button>
+<button class="stage" data-shot="board" aria-pressed="false"><i>3</i><span><b>单人榜单</b><small>另一个档案跑了 4.783 秒。两条成绩在同一张榜，单人玩家能直接载入热身局的幽灵。</small></span></button>
+</div>
+</div>
+<div class="audit">
+<article><div class="num">13.420 s → 第 1</div><h3>晚到的 13.400 秒排第二</h3><p>模拟两个冲线消息先后抵达。房间按到达顺序授予名次，需在结算前核对本局用时。</p></article>
+<article><div class="num">101 → 100</div><h3>榜尾玩家的纪录消失</h3><p>本机提交 101 人的成绩后，最后一人无法查到名次。需要保留所有人的个人最佳，分页只影响显示。</p></article>
+<article><div class="num">12 s / 15 s</div><h3>最佳成绩与幽灵来自两局</h3><p>先保存 12 秒且不带录像，再跑 15 秒并附录像。旧成绩挂上了慢局幽灵，二者应绑定同一局编号。</p></article>
+</div>
+<div class="text-links"><a href="checks.json">查看原始测量与范围</a><a href="../../src/main.ts#L3437">完赛处理</a><a href="../../server/roomManager.ts#L1122">房间名次</a><a href="../../server/leaderboardStore.ts#L360">幽灵补写</a></div>
+</section>
+<section class="section" id="plan">
+<div class="section-n"><i>02</i> 双端方案</div>
+<h2>Web 和 Steam 各自开房</h2>
+<p class="lead">main 和 steam 已分设工作区，共用物理、赛道和界面。Steam 开发版目前可玩单人模式。下面展示原生功能接入后的设计，两端不混合组房。</p>
+<div class="picker" role="group" aria-label="选择流程">
+<button data-route="room" aria-pressed="true">Steam 好友局</button><button data-route="race" aria-pressed="false">Steam 冲榜</button><button data-route="web" aria-pressed="false">Web 版</button>
+</div>
+<div aria-live="polite"><div class="diagram" id="route"></div><div class="boundary" id="caution"></div></div>
+<div class="recommend">
+<article><h3>让玩家愿意再开一局</h3><p>结算页直接展示与好友的分段差距，选中就能追幽灵。好友房保留全队，一键换图再赛。后续把三张赛道串成一场小杯赛。</p></article>
+<article><h3>让手柄能走完所有流程</h3><p>从选关、邀请、准备到重赛都能只用手柄。用短练习教会挂点、最低点收绳和放手过环，训练时可以慢放、分段重试。</p></article>
+</div>
+<div class="text-links"><a href="frames/steam-local.png">查看 Steam 本地开发版</a><a href="../../AGENTS.md">双端维护约定</a><a href="https://partner.steamgames.com/doc/features/multiplayer/matchmaking">大厅与好友邀请 ↗</a><a href="https://partner.steamgames.com/doc/api/ISteamUserStats#UploadLeaderboardScore">客户端读写榜单 ↗</a></div>
+</section>
+<section class="section" id="boards">
+<div class="section-n"><i>03</i> 赛道清单</div>
+<h2>126 张计时榜，三种查看方式</h2>
+<p class="lead">每关一张榜，按毫秒升序，提供全球、好友和「我附近」三个视图。建议先用 Steam 客户端提交个人最佳。成绩未经独立服务器复核，暂用于休闲挑战。</p>
+<div class="catalog">
+<div class="filters"><label>赛道 <input id="lookup" type="search" autocomplete="off" placeholder="输入 88、赛道名或 ID"></label>
+<label>范围 <select id="filter"><option value="all">所有关卡</option><option value="grenades">允许手雷</option><option value="plain">禁用手雷</option><option value="tested">已有两条样本</option><option value="missing">待补两条样本</option></select></label>
+<button class="example" type="button" id="demo">查看第 88 关</button><output id="stats" for="lookup filter"></output></div>
+<div class="scroller" tabindex="0" role="region" aria-label="赛道清单，可横向滚动"><table><thead><tr><th>赛道</th><th>单人规则</th><th class="t">速通样本</th><th class="t">三星样本</th><th>建议榜单名称</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="count"><a href="boards.json" download="mochi-steam-boards-draft.json">下载四语榜单草案 ↓</a><button id="prev">上一页</button><span id="range" aria-live="polite"></span><button id="next">下一页</button></div>
+</div>
+<p class="catalog-note">时间取自仓库测试路线，供验证使用。第 47–126 关各两条，三种浏览器各跑一遍，共 480 次。核对计时步数、星数、检查点顺序和落水次数。已有路线均未投雷，01–46 关待补同类样本。Steam 后台尚未建榜。</p>
+<div class="text-links"><a href="https://partner.steamgames.com/doc/features/leaderboards">Valve 榜单规则 ↗</a><a href="verify-replays.sh" download>复跑核对脚本 ↓</a></div>
+</section>
+<section class="section" id="network">
+<div class="section-n"><i>04</i> 两端带宽估算</div>
+<h2>Steam 看房主上行，Web 看服务器用量</h2>
+<p class="lead">Steam 房主向其他玩家转发位置，Web 服务器在全量中转时为所有玩家转发。调整人数和绳索点，比较同一种位置编码的发送量。两端独立运行。</p>
+<div class="calculator">
+<div class="calc-in">
+<label>同时活跃的 Web 房间 <span id="roomcount">10 间</span><input id="rooms" type="range" min="1" max="100" value="10"></label>
+<label>每房玩家 <span id="playercount">8 人</span><input id="players" type="range" min="2" max="8" value="8"></label>
+<label>每名玩家的绳索点 <span id="pointcount">1 个</span><input id="points" type="range" min="0" max="12" value="1"></label>
+</div>
+<div class="calc-result" aria-live="polite"><p>单个 Steam 房主的上行估算</p><div><b id="bandwidth">0.375</b><em>Mbit/s</em></div><p id="details">每秒 30 次更新</p>
+<p class="calc-hr">Web 服务器全部转发，约 <strong id="volume">4.28 Mbit/s</strong></p></div></div>
+<p class="catalog-note">每秒 30 次。现有编码批头 6 字节，每名玩家 23 字节，每个绳索点 8 字节。Steam 只向其余玩家各发送一批，Web 全量中转按所有人各一批计算。仅含位置净载荷，不含协议封装、事件与重传。Steam 部分是设计估算，尚未实测。</p>
+<div class="text-links"><a href="../../shared/netCodec.ts#L169">查看编码格式</a><a href="https://partner.steamgames.com/doc/features/multiplayer/networking">Steam 网络方案 ↗</a><a href="https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay">Valve 网络中继 ↗</a></div>
+</section>
+<section class="section" id="roadmap">
+<div class="section-n"><i>05</i> 工期与决策</div>
+<h2>先拿第 88 关做一次双账号测试</h2>
+<p class="lead">新方案初估 33–56 人日，含首轮验证。测试时断开自有服务器，确认两个 Steam 账号能互邀、完赛、写入测试榜并读取同局幽灵，再调整排期。</p>
+<ol class="phases">
+<li><b><i>A</i>原生接口验证</b><em>5–8 人日</em><p>两台 Windows 设备测试冷启动邀请、运行中加入、浮层、玩家主机、P2P 数据、榜单和录像。</p></li>
+<li><b><i>B</i>玩家主机与联机</b><em>8–14 人日</em><p>接入 Steam 网络中继。统一房规、发车、地形和结算，覆盖掉线与主机离开。</p></li>
+<li><b><i>C</i>两端计时与回放</b><em>6–10 人日</em><p>分开存档和模式。统一起表、投雷、回点和越线。共用问题要同步修复和回归。</p></li>
+<li><b><i>D</i>Steam 榜与幽灵</b><em>5–9 人日</em><p>各关保留最佳成绩。验证全球、好友和附近视图、同局录像、失败重试与换号。</p></li>
+<li><b><i>E</i>桌面体验</b><em>5–8 人日</em><p>手柄全流程、云存档、显示选项、基础引导、好友再挑战和四语文案。</p></li>
+<li><b><i>F</i>扩大试玩</b><em>4–7 人日</em><p>远程 2、4、8 人联测，弱网与版本更新回归，准备测试分支、监测和回退。</p></li>
+</ol>
+<div class="boundary"><strong>估算前提</strong>　由一名熟悉项目的开发者复用现有游戏内容，具备测试账号与设备。目标是能扩大试玩的 Windows 版。无缝主机迁移、赛后独立验分、多人排位、工坊、营销与审核等待另计。</div>
+</section>
+</main>
+<footer class="dark end"><div class="wrap"><div><h3>哪些结果已经验证</h3><p>两端分别通过构建和 445 项自动化测试。三个浏览器均跑通 Web 邀请与发车，也验证了 Steam 开发版单人起表、存档隔离和旧房码拦截。尚未连接真实 Steam 服务或测试 Windows、实体手柄及跨公网体验。</p>
+<small>2027 年 1 月 1 日　·　macOS arm64　·　Web 基线 2fcd546　·　两端工作树已分开</small></div>
+<div class="more"><a href="README.md">完整技术方案与上架准备 ↗</a><a href="checks.json">本地验收数据</a><a href="https://partner.steamgames.com/doc/features/playtest">Steam Playtest ↗</a><a href="#home">回到顶部 ↑</a></div></div></footer>
+<dialog id="viewer"><img src="frames/warmup.jpg" id="big" alt="实测截图"><footer><span id="caption2"></span><button class="close" id="close">关闭</button></footer></dialog>
+<script>
+'use strict';
+const courses=[[1,"绿野拱廊",false,null,null,"mr_tt_v1_track_01_valley","Green Archway"],[2,"晨露跳台",false,null,null,"mr_tt_v1_track_s02_meadow_hops","Dewdrop Bounces"],[3,"晶露滑廊",false,null,null,"mr_tt_v1_track_s03_crystal_glide","Crystal Glide"],[4,"雪铃拱桥",false,null,null,"mr_tt_v1_track_s04_snow_bridges","Snowbell Bridges"],[5,"花雨轻廊",false,null,null,"mr_tt_v1_track_s05_sakura_breeze","Petal Breeze"],[6,"萤火初爆",true,null,null,"mr_tt_v1_track_s06_ember_gate","Ember Gate"],[7,"琥珀沙廊",false,null,null,"mr_tt_v1_track_s07_amber_dunes","Amber Dunes"],[8,"竹海云径",false,null,null,"mr_tt_v1_track_s08_bamboo_mist","Bamboo Mist"],[9,"霓虹雨巷",false,null,null,"mr_tt_v1_track_s09_neon_alley","Neon Rain Alley"],[10,"晶窟蛇道",false,null,null,"mr_tt_v1_track_02_serpent","Crystal Serpent"],[11,"翠瀑双道",false,null,null,"mr_tt_v1_track_e02_twin_falls","Twin Falls Split"],[12,"冰阶天梯",false,null,null,"mr_tt_v1_track_e03_ice_steps","Glacier Stairway"],[13,"樱柱回廊",false,null,null,"mr_tt_v1_track_e04_sakura_pillars","Sakura Pillars"],[14,"熔炉跳炉",true,null,null,"mr_tt_v1_track_e05_lava_vault","Magma Vaults"],[15,"星河折返",false,null,null,"mr_tt_v1_track_e06_astral_arc","Astral Arc"],[16,"霜峰竖井",false,null,null,"mr_tt_v1_track_03_shaft","Frostbite Shafts"],[17,"熔岩工坊",true,null,null,"mr_tt_v1_track_04_blast","Magma Foundry"],[18,"晶簇齿廊",false,null,null,"mr_tt_v1_track_m04_crystal_teeth","Crystal Fangs"],[19,"珊瑚浅湾",false,null,null,"mr_tt_v1_track_e10_coral_lagoon","Coral Lagoon"],[20,"翠峡U弯",false,null,null,"mr_tt_v1_track_m03_emerald_uturn","Emerald Switchback"],[21,"樱风弹跳塔",false,null,null,"mr_tt_v1_track_m05_sakura_tower","Pagoda Ascent"],[22,"暗星裂隙",true,null,null,"mr_tt_v1_track_m06_void_rift","Astral Rift"],[23,"绯樱古窟",true,null,null,"mr_tt_v1_track_05_grand","Sakura Sanctum"],[24,"霜刃钟摆",false,null,null,"mr_tt_v1_track_a02_glacier_pendulum","Frost Pendulum"],[25,"晶宫螺旋",false,null,null,"mr_tt_v1_track_a03_crystal_spiral","Crystal Zigzag"],[26,"翠影速道",false,null,null,"mr_tt_v1_track_a04_emerald_express","Canopy Express"],[27,"焦核钢堡",true,null,null,"mr_tt_v1_track_a05_volcano_citadel","Obsidian Citadel"],[28,"暗渊孤桥",false,null,null,"mr_tt_v1_track_a06_abyss_stepping","Broken Viaduct"],[29,"炼狱之渊",false,null,null,"mr_tt_v1_track_06_abyss","Abyssal Gauntlet"],[30,"极寒绝壁",false,null,null,"mr_tt_v1_track_h02_glacier_spire","Frozen Chimneys"],[31,"熔核死廊",true,null,null,"mr_tt_v1_track_h03_magma_gauntlet","Inferno Corridor"],[32,"幽晶针眼",false,null,null,"mr_tt_v1_track_h04_crystal_needle","Needle Matrix"],[33,"血樱回旋",false,null,null,"mr_tt_v1_track_h05_sakura_labyrinth","Crimson Labyrinth"],[34,"虚空终焉",true,null,null,"mr_tt_v1_track_h06_void_omega","Omega Astral"],[35,"绝竹云崖",false,null,null,"mr_tt_v1_track_h07_bamboo_cliff","Bamboo Precipice"],[36,"深海遗城",false,null,null,"mr_tt_v1_track_h08_atlantis_abyss","Sunken Atlantis"],[37,"金字塔秘陵",true,null,null,"mr_tt_v1_track_h09_sun_pyramid","Solar Pyramid"],[38,"翠棘绞廊",false,null,null,"mr_tt_v1_track_x01_thornfang","Thornfang Labyrinth"],[39,"冰渊九重",false,null,null,"mr_tt_v1_track_x02_ninefold_frost","Ninefold Frost Spire"],[40,"晶核迷宫",false,null,null,"mr_tt_v1_track_x03_prism_labyrinth","Prism Core Labyrinth"],[41,"炎狱炼炉",true,null,null,"mr_tt_v1_track_x04_crucible_cinders","Crucible of Cinders"],[42,"冥樱死阵",false,null,null,"mr_tt_v1_track_x05_nether_sakura","Nether Sakura Citadel"],[43,"终焉神殿",true,null,null,"mr_tt_v1_track_x06_void_pantheon","Pantheon of the Void"],[44,"沙暴死殿",true,null,null,"mr_tt_v1_track_x07_sandstorm_tomb","Sandstorm Tomb"],[45,"霓虹矩阵",true,null,null,"mr_tt_v1_track_x08_neon_matrix","Neon Matrix"],[46,"海渊死礁",false,null,null,"mr_tt_v1_track_x09_abyssal_reef","Abyssal Dead Reef"],[47,"水车连跳",false,599,758,"mr_tt_v1_track_47_millrace","Millrace"],[48,"折光三棱",false,682,924,"mr_tt_v1_track_48_refraction","Prism Split"],[49,"冰槽大回转",false,912,1096,"mr_tt_v1_track_49_bobsleigh","Ice Hairpin"],[50,"炉膛回火",true,715,880,"mr_tt_v1_track_50_backdraft","Backdraft"],[51,"绯扇双开",false,652,1087,"mr_tt_v1_track_51_paperfan","Folding Fans"],[52,"暗流倒灌",false,929,1252,"mr_tt_v1_track_52_undertow","Undertow"],[53,"日晷斜切",true,766,930,"mr_tt_v1_track_53_sundial","Sundial Cut"],[54,"撑竹越涧",false,811,1160,"mr_tt_v1_track_54_bamboo_vault","Bamboo Vault"],[55,"立交夜班",false,930,1105,"mr_tt_v1_track_55_flyover","Night Flyover"],[56,"鲸息喷泉",false,814,1058,"mr_tt_v1_track_56_blowhole","Whale Spout"],[57,"河湾折返",false,1078,1155,"mr_tt_v1_track_57_oxbow","Oxbow Bend"],[58,"风铃五响",false,907,1154,"mr_tt_v1_track_58_chime","Five Chimes"],[59,"沙漏腰线",false,1343,1543,"mr_tt_v1_track_59_hourglass","Hourglass"],[60,"裂冰急坠",false,1321,1590,"mr_tt_v1_track_60_crevasse","Crevasse"],[61,"锻锤逆跳",true,1402,2477,"mr_tt_v1_track_61_forge","Hammer Forge"],[62,"灯会回廊",false,1256,1458,"mr_tt_v1_track_62_lanterns","Lantern Parade"],[63,"地底虹吸",false,1357,1648,"mr_tt_v1_track_63_siphon","Siphon"],[64,"金甲暗门",true,1198,1332,"mr_tt_v1_track_64_scarab","Scarab Doors"],[65,"弹珠街机",false,1523,1722,"mr_tt_v1_track_65_pinball","Pinball Alley"],[66,"蝠鲼滑翔",false,946,1781,"mr_tt_v1_track_66_manta","Manta Glide"],[67,"树冠天梯",false,1193,1399,"mr_tt_v1_track_67_canopy","Canopy Ladder"],[68,"竹节机关",true,1256,1461,"mr_tt_v1_track_68_bamboo_lock","Bamboo Locks"],[69,"万花镜",false,1144,1794,"mr_tt_v1_track_69_kaleidoscope","Kaleidoscope"],[70,"矿车岔道",true,1532,1791,"mr_tt_v1_track_70_switchyard","Mine Switchyard"],[71,"漩涡之眼",false,1301,1784,"mr_tt_v1_track_71_maelstrom","Eye of the Vortex"],[72,"红线换乘",false,1712,1940,"mr_tt_v1_track_72_redline","Redline Transfer"],[73,"穿针引线",false,1483,1929,"mr_tt_v1_track_73_needles","Needle Thread"],[74,"逆火铸井",true,2382,2649,"mr_tt_v1_track_74_furnace","Furnace Ascent"],[75,"雪崩断层",false,2041,2235,"mr_tt_v1_track_75_avalanche","Avalanche Fault"],[76,"倒悬云梯",false,2434,2775,"mr_tt_v1_track_76_ladder","Inverted Ladder"],[77,"鲨齿夹击",false,1631,2630,"mr_tt_v1_track_77_jaws","Shark Teeth"],[78,"王陵三折",true,1958,2249,"mr_tt_v1_track_78_catacomb","Royal Catacomb"],[79,"瀑布逆攀",false,1675,2745,"mr_tt_v1_track_79_waterfall","Falls in Reverse"],[80,"全反射",false,2243,2640,"mr_tt_v1_track_80_caustic","Total Reflection"],[81,"过载回路",true,2352,2729,"mr_tt_v1_track_81_overload","Overload Loop"],[82,"蚀月双环",false,1086,2497,"mr_tt_v1_track_82_eclipse","Eclipse Orbits"],[83,"冰塔坍落",false,1849,3298,"mr_tt_v1_track_83_serac","Icefall"],[84,"千纸鹤",false,2062,2210,"mr_tt_v1_track_84_origami","Paper Crane"],[85,"破火山口",true,2176,4028,"mr_tt_v1_track_85_caldera","Caldera"],[86,"永夜回旋",false,2815,3924,"mr_tt_v1_track_86_midnight","Midnight Spiral"],[87,"云上跳房子",false,652,954,"mr_tt_v1_track_87_leapfrog","Sky Hopscotch"],[88,"逆行末班车",false,574,944,"mr_tt_v1_track_88_last_train","Last Train Back"],[89,"借东风",false,1162,1893,"mr_tt_v1_track_89_breeze","Riding the East Wind"],[90,"冰壶开球",false,834,1003,"mr_tt_v1_track_90_curling","Ice Bowl"],[91,"鲸落",false,528,885,"mr_tt_v1_track_91_whalefall","Whale Fall"],[92,"花钟",false,502,828,"mr_tt_v1_track_92_flower_clock","Blossom Clock"],[93,"日食",false,832,1019,"mr_tt_v1_track_93_crescent","Eclipse"],[94,"三棱镜",false,575,1201,"mr_tt_v1_track_94_prism","Prism Dive"],[95,"鼓风机",false,857,1221,"mr_tt_v1_track_95_bellows","Bellows"],[96,"一线星河",false,619,1294,"mr_tt_v1_track_96_stardust","A Thread of Stars"],[97,"树屋环线",false,1237,1524,"mr_tt_v1_track_97_treehouse","Treehouse Loop"],[98,"百叶窗",false,648,933,"mr_tt_v1_track_98_shutters","Shutters"],[99,"雪崩前线",false,746,1839,"mr_tt_v1_track_99_avalanche","Avalanche Front"],[100,"破百",false,769,1270,"mr_tt_v1_track_100_century","Triple Digits"],[101,"折射庭院",false,1100,1319,"mr_tt_v1_track_101_reflections","Mirror Garden"],[102,"潮汐井",false,1077,1211,"mr_tt_v1_track_102_blowpipe","Tidal Well"],[103,"倒悬金字塔",false,895,1674,"mr_tt_v1_track_103_inversion","Inverted Pyramid"],[104,"内燃机",false,750,1874,"mr_tt_v1_track_104_pistons","Piston Engine"],[105,"断线纸鸢",false,813,2116,"mr_tt_v1_track_105_kite","Runaway Kite"],[106,"双星伴飞",false,651,1491,"mr_tt_v1_track_106_binary","Binary Stars"],[107,"峡谷秋千",false,863,1685,"mr_tt_v1_track_107_swings","Canyon Swings"],[108,"竹蜻蜓",false,1770,1824,"mr_tt_v1_track_108_dragonfly","Bamboo Copter"],[109,"裂冰湖",false,856,1163,"mr_tt_v1_track_109_iceberg","Cracked Lake"],[110,"换轨中心",true,659,2412,"mr_tt_v1_track_110_interchange","The Interchange"],[111,"水晶琴键",false,980,1814,"mr_tt_v1_track_111_keyboard","Crystal Keys"],[112,"珊瑚群岛",false,991,1392,"mr_tt_v1_track_112_archipelago","Coral Islands"],[113,"弯月双镰",false,1280,1687,"mr_tt_v1_track_113_sickle","Twin Sickles"],[114,"铸铁飞轮",false,1005,1902,"mr_tt_v1_track_114_flywheel","Iron Flywheels"],[115,"引力透镜",false,1392,2205,"mr_tt_v1_track_115_lens","Gravity Lens"],[116,"纸灯巡游",false,1549,2571,"mr_tt_v1_track_116_parade","Lantern Parade"],[117,"山巅蹦极",false,1295,1791,"mr_tt_v1_track_117_bungee","Summit Bungee"],[118,"浮冰迁徙",false,856,1311,"mr_tt_v1_track_118_drift","Ice Drift"],[119,"凌空棋局",true,529,1977,"mr_tt_v1_track_119_goban","Go in the Sky"],[120,"光速弹珠台",false,2099,3848,"mr_tt_v1_track_120_pinball","Hyper Pinball"],[121,"六芒星阵",false,1556,2748,"mr_tt_v1_track_121_hexagram","Six-Point Circuit"],[122,"深海提灯",false,775,3113,"mr_tt_v1_track_122_jellyfish","Jellyfish Lantern"],[123,"遗迹钟楼",false,1564,2852,"mr_tt_v1_track_123_belfry","The Old Belfry"],[124,"燕尾剪",false,2396,2866,"mr_tt_v1_track_124_scissors","Swallowtail Shears"],[125,"火箭分离",true,1964,2295,"mr_tt_v1_track_125_ignition","Stage Separation"],[126,"万有引力",false,1789,2167,"mr_tt_v1_track_126_gravity","Universal Gravity"]];
+const $=id=>document.getElementById(id);
+const cases={
+room:['房间备战页展示两人已准备和共享爆破选项','第 88 关单人禁用手雷，这间房允许共享爆破。两名玩家已准备，房主还未发车。'],
+warmup:['第 88 关热身成绩出现在赛道榜','房主完成热身，7.867 秒被保存为本关第一。结算页当前只显示两位小数。'],
+board:['两位玩家在同一张榜单上','另一档案单人跑了 4.783 秒，在榜单上成功载入上一条热身幽灵。']
+};
+function choose(buttons,el){for(const item of document.querySelectorAll(buttons))item.setAttribute('aria-pressed',String(item===el))}
+for(const el of document.querySelectorAll('[data-shot]'))el.onclick=()=>{
+ const key=el.dataset.shot;
+ choose('[data-shot]',el);
+ $('evidence').src='frames/'+key+'.jpg';
+ $('evidence').alt=cases[key][0];$('caption').textContent=cases[key][1];
+};
+$('expand').onclick=()=>{$('big').src=$('evidence').src;$('big').alt=$('evidence').alt;$('caption2').textContent=$('caption').textContent;$('viewer').showModal()};
+$('close').onclick=()=>$('viewer').close();
+$('viewer').onclick=e=>{if(e.target===$('viewer'))$('viewer').close()};
+const flows={
+ room:[
+ ['Steam 大厅','从好友列表邀请','受邀时游戏可以已打开，也可从 Steam 启动。检查成员身份、版本和余位。'],
+ ['玩家主机','用 Steam 网络比赛','房主负责倒计时、共享地形和本局结果。位置通过 Steam Networking Sockets 传输。'],
+ ['房内结算','同一批人换图再赛','手雷、全星和全检查点可选。房间成绩单独保存，不进入单人榜。'],
+ 'Steam 可以转交大厅所有权。游戏仍需处理计时和弹坑等状态。首版建议在主机退出时取消本局，回到大厅重开，不连 Web 房间。'
+ ],
+ race:[
+ ['本地计时','从重置起记录操作','固定物理和赛道规则。按 120 Hz 物理步计算毫秒用时，保留同局幽灵。'],
+ ['Steam 排行榜','提交更快的成绩','只对符合规则的单人局使用 KeepBest，上传失败时保留本地纪录。'],
+ ['幽灵挑战','让好友复跑这条路线','榜单关联 Steam 共享文件，下载后核对版本、时间和局号。缺失或不符时不提供挑战。'],
+ '联机不使用自有服务器。榜单草案也先走 Steam 客户端直写。这种做法防作弊能力有限。如需有奖竞技，再单独评估赛后验分。'
+ ],
+ web:[
+ ['原网页入口','继续使用访客档案','保留原网页链接、四位房码、手机触屏、昵称与已有本地进度。'],
+ ['自有服务器','现有 Web 房间','WebRTC 与 WebSocket 服务 Web 玩家。Steam 玩家使用另一套房间和网络。'],
+ ['Web 排行榜','保留已有成绩与幽灵','不迁移匿名成绩。后续计时、回放等共用问题会在两个版本分别验证。'],
+ '两版各自发布。公共代码使用同一修复提交，平台专用实现分别测试。差异检查同时覆盖已提交代码和工作区中的新文件。'
+ ]};
+function showRoute(el){
+ choose('[data-route]',el);
+ const flow=flows[el.dataset.route];
+ $('route').replaceChildren();
+ for(const [k,n,d] of flow.slice(0,3)){
+  const c=document.createElement('article'); c.className='node';
+  for(const [tag,msg] of [['em',k],['h3',n],['p',d]]){const t=document.createElement(tag);t.textContent=msg;c.append(t)}
+  $('route').append(c);
+ }
+ $('caution').textContent=flow[3];
+}
+for(const el of document.querySelectorAll('[data-route]'))el.onclick=()=>showRoute(el);
+showRoute(document.querySelector('[data-route="room"]'));
+let page=0;
+const size=7;
+const mask={all:()=>true,grenades:r=>r[2],plain:r=>!r[2],tested:r=>r[3]!=null,missing:r=>r[3]==null};
+$('demo').onclick=()=>{$('lookup').value='88';$('filter').value='all';page=0;renderTable()};
+function renderTable(){
+ const q=$('lookup').value.trim().toLowerCase();
+ const found=courses.filter(r=>mask[$('filter').value](r)&&(!q||(/^\d+$/.test(q)?r[0]===Number(q):[r[1],r[5],r[6]].some(x=>x.toLowerCase().includes(q)))));
+ const start=page*size,end=Math.min(start+size,found.length);
+ $('stats').textContent='共 '+found.length+' 关';$('range').textContent=found.length?(start+1)+'–'+end+' / '+found.length:'0 / 0';
+ $('prev').disabled=page===0;$('next').disabled=end>=found.length;
+ const rows=$('rows');rows.replaceChildren();
+ const seconds=n=>n==null?'待补样本':(Math.round(n*1000/120)/1000).toFixed(3)+' s';
+ for(const r of found.slice(start,end)){
+  const tr=rows.insertRow();
+  const td=tr.insertCell();td.className='name';
+  const no=document.createElement('span');no.textContent=String(r[0]).padStart(2,'0');
+  td.append(no,r[1]);td.title=r[6];
+  const rule=tr.insertCell();rule.textContent=r[2]?'允许手雷':'禁用手雷';if(r[2])rule.className='warn';
+  for(const n of [r[3],r[4]]){const t=tr.insertCell();t.className='t';t.textContent=seconds(n)}
+  const name=tr.insertCell();name.className='slot';name.textContent=r[5];
+ }
+ if(!found.length){const cell=rows.insertRow().insertCell();cell.colSpan=5;cell.className='empty';cell.textContent='没有匹配的赛道。请清空关键词或更换筛选范围。'}
+}
+$('prev').onclick=()=>{page--;renderTable()};$('next').onclick=()=>{page++;renderTable()};
+$('lookup').oninput=$('filter').onchange=()=>{page=0;renderTable()};
+renderTable();
+function calculate(){
+ const r=Number($('rooms').value),n=Number($('players').value),k=Number($('points').value);
+  const batch=6+(n-1)*(23+8*k);
+  const host=30*(n-1)*batch,web=30*n*batch*r;
+ $('roomcount').textContent=r+' 间';$('playercount').textContent=n+' 人';$('pointcount').textContent=k+' 个';
+  $('bandwidth').textContent=(host*8/1e6).toFixed(3);
+  $('details').textContent='本房 '+n+' 人 · 向 '+(n-1)+' 名客人发送 · 30 Hz';
+  $('volume').textContent=(web*8/1e6).toFixed(2)+' Mbit/s（'+r+' 间）';
+}
+for (const id of ['rooms','players','points'])$(id).oninput=calculate;
+calculate();
+</script></body></html>

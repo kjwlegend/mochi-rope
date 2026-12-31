@@ -1,0 +1,1779 @@
+{
+  "purpose": "proposal_only",
+  "baseline": "2fcd546",
+  "mode": "solo_time_trial",
+  "ruleVersion": 1,
+  "sort": "ascending",
+  "unit": "milliseconds",
+  "trustedWrites": false,
+  "submission": "steam_client_keep_best",
+  "independentVerification": false,
+  "friendsOnlyReads": false,
+  "policy": "KeepBest",
+  "entries": [
+    {
+      "stage": 1,
+      "courseId": "track_01_valley",
+      "internalName": "mr_tt_v1_track_01_valley",
+      "labels": {
+        "zh-CN": "绿野拱廊",
+        "en": "Green Archway",
+        "ja": "緑野のアーチ",
+        "es": "Arcos Verdes"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 2,
+      "courseId": "track_s02_meadow_hops",
+      "internalName": "mr_tt_v1_track_s02_meadow_hops",
+      "labels": {
+        "zh-CN": "晨露跳台",
+        "en": "Dewdrop Bounces",
+        "ja": "朝露の跳躍台",
+        "es": "Prado de Saltos"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 3,
+      "courseId": "track_s03_crystal_glide",
+      "internalName": "mr_tt_v1_track_s03_crystal_glide",
+      "labels": {
+        "zh-CN": "晶露滑廊",
+        "en": "Crystal Glide",
+        "ja": "晶露の滑走廊",
+        "es": "Desliz Cristal"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 4,
+      "courseId": "track_s04_snow_bridges",
+      "internalName": "mr_tt_v1_track_s04_snow_bridges",
+      "labels": {
+        "zh-CN": "雪铃拱桥",
+        "en": "Snowbell Bridges",
+        "ja": "雪鈴の三連橋",
+        "es": "Puentes de Nieve"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 5,
+      "courseId": "track_s05_sakura_breeze",
+      "internalName": "mr_tt_v1_track_s05_sakura_breeze",
+      "labels": {
+        "zh-CN": "花雨轻廊",
+        "en": "Petal Breeze",
+        "ja": "花雨の軽廊",
+        "es": "Brisa de Pétalos"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 6,
+      "courseId": "track_s06_ember_gate",
+      "internalName": "mr_tt_v1_track_s06_ember_gate",
+      "labels": {
+        "zh-CN": "萤火初爆",
+        "en": "Ember Gate",
+        "ja": "蛍火の初爆門",
+        "es": "Puerta de Brasas"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 7,
+      "courseId": "track_s07_amber_dunes",
+      "internalName": "mr_tt_v1_track_s07_amber_dunes",
+      "labels": {
+        "zh-CN": "琥珀沙廊",
+        "en": "Amber Dunes",
+        "ja": "琥珀の砂廊",
+        "es": "Galería Ámbar"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 8,
+      "courseId": "track_s08_bamboo_mist",
+      "internalName": "mr_tt_v1_track_s08_bamboo_mist",
+      "labels": {
+        "zh-CN": "竹海云径",
+        "en": "Bamboo Mist",
+        "ja": "竹海の雲径",
+        "es": "Senda de Bambú"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 9,
+      "courseId": "track_s09_neon_alley",
+      "internalName": "mr_tt_v1_track_s09_neon_alley",
+      "labels": {
+        "zh-CN": "霓虹雨巷",
+        "en": "Neon Rain Alley",
+        "ja": "ネオン雨巷",
+        "es": "Callejón Neón"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 10,
+      "courseId": "track_02_serpent",
+      "internalName": "mr_tt_v1_track_02_serpent",
+      "labels": {
+        "zh-CN": "晶窟蛇道",
+        "en": "Crystal Serpent",
+        "ja": "水晶の蛇道",
+        "es": "Serpiente de Cristal"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 11,
+      "courseId": "track_e02_twin_falls",
+      "internalName": "mr_tt_v1_track_e02_twin_falls",
+      "labels": {
+        "zh-CN": "翠瀑双道",
+        "en": "Twin Falls Split",
+        "ja": "翠瀑の双路",
+        "es": "Cascadas Gemelas"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 12,
+      "courseId": "track_e03_ice_steps",
+      "internalName": "mr_tt_v1_track_e03_ice_steps",
+      "labels": {
+        "zh-CN": "冰阶天梯",
+        "en": "Glacier Stairway",
+        "ja": "氷階の大階段",
+        "es": "Escala Glaciar"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 13,
+      "courseId": "track_e04_sakura_pillars",
+      "internalName": "mr_tt_v1_track_e04_sakura_pillars",
+      "labels": {
+        "zh-CN": "樱柱回廊",
+        "en": "Sakura Pillars",
+        "ja": "桜柱の回廊",
+        "es": "Pilares Sakura"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 14,
+      "courseId": "track_e05_lava_vault",
+      "internalName": "mr_tt_v1_track_e05_lava_vault",
+      "labels": {
+        "zh-CN": "熔炉跳炉",
+        "en": "Magma Vaults",
+        "ja": "溶炉の三連間",
+        "es": "Bóvedas de Magma"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 15,
+      "courseId": "track_e06_astral_arc",
+      "internalName": "mr_tt_v1_track_e06_astral_arc",
+      "labels": {
+        "zh-CN": "星河折返",
+        "en": "Astral Arc",
+        "ja": "星河の円弧",
+        "es": "Arco Astral"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 16,
+      "courseId": "track_03_shaft",
+      "internalName": "mr_tt_v1_track_03_shaft",
+      "labels": {
+        "zh-CN": "霜峰竖井",
+        "en": "Frostbite Shafts",
+        "ja": "霜峰の縦穴",
+        "es": "Pozos de Escarcha"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 17,
+      "courseId": "track_04_blast",
+      "internalName": "mr_tt_v1_track_04_blast",
+      "labels": {
+        "zh-CN": "熔岩工坊",
+        "en": "Magma Foundry",
+        "ja": "溶岩工房",
+        "es": "Forja de Magma"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 18,
+      "courseId": "track_m04_crystal_teeth",
+      "internalName": "mr_tt_v1_track_m04_crystal_teeth",
+      "labels": {
+        "zh-CN": "晶簇齿廊",
+        "en": "Crystal Fangs",
+        "ja": "晶簇の歯廊",
+        "es": "Colmillos de Cristal"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 19,
+      "courseId": "track_e10_coral_lagoon",
+      "internalName": "mr_tt_v1_track_e10_coral_lagoon",
+      "labels": {
+        "zh-CN": "珊瑚浅湾",
+        "en": "Coral Lagoon",
+        "ja": "珊瑚の浅湾",
+        "es": "Laguna Coral"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 20,
+      "courseId": "track_m03_emerald_uturn",
+      "internalName": "mr_tt_v1_track_m03_emerald_uturn",
+      "labels": {
+        "zh-CN": "翠峡U弯",
+        "en": "Emerald Switchback",
+        "ja": "翠峡のUターン",
+        "es": "Giro Esmeralda"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 21,
+      "courseId": "track_m05_sakura_tower",
+      "internalName": "mr_tt_v1_track_m05_sakura_tower",
+      "labels": {
+        "zh-CN": "樱风弹跳塔",
+        "en": "Pagoda Ascent",
+        "ja": "桜風の弾跳塔",
+        "es": "Torre Pagoda"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 22,
+      "courseId": "track_m06_void_rift",
+      "internalName": "mr_tt_v1_track_m06_void_rift",
+      "labels": {
+        "zh-CN": "暗星裂隙",
+        "en": "Astral Rift",
+        "ja": "暗星の裂け目",
+        "es": "Grieta Astral"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 23,
+      "courseId": "track_05_grand",
+      "internalName": "mr_tt_v1_track_05_grand",
+      "labels": {
+        "zh-CN": "绯樱古窟",
+        "en": "Sakura Sanctum",
+        "ja": "緋桜の古窟",
+        "es": "Gruta Sakura"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 24,
+      "courseId": "track_a02_glacier_pendulum",
+      "internalName": "mr_tt_v1_track_a02_glacier_pendulum",
+      "labels": {
+        "zh-CN": "霜刃钟摆",
+        "en": "Frost Pendulum",
+        "ja": "霜刃の振り子",
+        "es": "Péndulo Helado"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 25,
+      "courseId": "track_a03_crystal_spiral",
+      "internalName": "mr_tt_v1_track_a03_crystal_spiral",
+      "labels": {
+        "zh-CN": "晶宫螺旋",
+        "en": "Crystal Zigzag",
+        "ja": "晶宮の三層螺旋",
+        "es": "Zigzag de Cristal"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 26,
+      "courseId": "track_a04_emerald_express",
+      "internalName": "mr_tt_v1_track_a04_emerald_express",
+      "labels": {
+        "zh-CN": "翠影速道",
+        "en": "Canopy Express",
+        "ja": "翠影の超速道",
+        "es": "Expreso Dosel"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 27,
+      "courseId": "track_a05_volcano_citadel",
+      "internalName": "mr_tt_v1_track_a05_volcano_citadel",
+      "labels": {
+        "zh-CN": "焦核钢堡",
+        "en": "Obsidian Citadel",
+        "ja": "焦核の鋼鉄砦",
+        "es": "Ciudadela Obsidiana"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 28,
+      "courseId": "track_a06_abyss_stepping",
+      "internalName": "mr_tt_v1_track_a06_abyss_stepping",
+      "labels": {
+        "zh-CN": "暗渊孤桥",
+        "en": "Broken Viaduct",
+        "ja": "暗淵の断橋",
+        "es": "Viaducto Roto"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 29,
+      "courseId": "track_06_abyss",
+      "internalName": "mr_tt_v1_track_06_abyss",
+      "labels": {
+        "zh-CN": "炼狱之渊",
+        "en": "Abyssal Gauntlet",
+        "ja": "煉獄の深淵",
+        "es": "Abismo Infernal"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 30,
+      "courseId": "track_h02_glacier_spire",
+      "internalName": "mr_tt_v1_track_h02_glacier_spire",
+      "labels": {
+        "zh-CN": "极寒绝壁",
+        "en": "Frozen Chimneys",
+        "ja": "極寒の三連絶壁",
+        "es": "Chimeneas Heladas"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 31,
+      "courseId": "track_h03_magma_gauntlet",
+      "internalName": "mr_tt_v1_track_h03_magma_gauntlet",
+      "labels": {
+        "zh-CN": "熔核死廊",
+        "en": "Inferno Corridor",
+        "ja": "熔核の死廊",
+        "es": "Corredor Infernal"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 32,
+      "courseId": "track_h04_crystal_needle",
+      "internalName": "mr_tt_v1_track_h04_crystal_needle",
+      "labels": {
+        "zh-CN": "幽晶针眼",
+        "en": "Needle Matrix",
+        "ja": "幽晶の針穴陣",
+        "es": "Matriz Aguja"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 33,
+      "courseId": "track_h05_sakura_labyrinth",
+      "internalName": "mr_tt_v1_track_h05_sakura_labyrinth",
+      "labels": {
+        "zh-CN": "血樱回旋",
+        "en": "Crimson Labyrinth",
+        "ja": "血桜の三層回旋",
+        "es": "Laberinto Carmesí"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 34,
+      "courseId": "track_h06_void_omega",
+      "internalName": "mr_tt_v1_track_h06_void_omega",
+      "labels": {
+        "zh-CN": "虚空终焉",
+        "en": "Omega Astral",
+        "ja": "虚空の終焉",
+        "es": "Omega Astral"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 35,
+      "courseId": "track_h07_bamboo_cliff",
+      "internalName": "mr_tt_v1_track_h07_bamboo_cliff",
+      "labels": {
+        "zh-CN": "绝竹云崖",
+        "en": "Bamboo Precipice",
+        "ja": "絶竹の雲崖",
+        "es": "Risco de Bambú"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 36,
+      "courseId": "track_h08_atlantis_abyss",
+      "internalName": "mr_tt_v1_track_h08_atlantis_abyss",
+      "labels": {
+        "zh-CN": "深海遗城",
+        "en": "Sunken Atlantis",
+        "ja": "深海の遺城",
+        "es": "Atlántida Hundida"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 37,
+      "courseId": "track_h09_sun_pyramid",
+      "internalName": "mr_tt_v1_track_h09_sun_pyramid",
+      "labels": {
+        "zh-CN": "金字塔秘陵",
+        "en": "Solar Pyramid",
+        "ja": "太陽の秘陵",
+        "es": "Pirámide Solar"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 38,
+      "courseId": "track_x01_thornfang",
+      "internalName": "mr_tt_v1_track_x01_thornfang",
+      "labels": {
+        "zh-CN": "翠棘绞廊",
+        "en": "Thornfang Labyrinth",
+        "ja": "翠棘の絞廊",
+        "es": "Laberinto Espina"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 39,
+      "courseId": "track_x02_ninefold_frost",
+      "internalName": "mr_tt_v1_track_x02_ninefold_frost",
+      "labels": {
+        "zh-CN": "冰渊九重",
+        "en": "Ninefold Frost Spire",
+        "ja": "氷淵の九重塔",
+        "es": "Aguja Nueve Hielos"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 40,
+      "courseId": "track_x03_prism_labyrinth",
+      "internalName": "mr_tt_v1_track_x03_prism_labyrinth",
+      "labels": {
+        "zh-CN": "晶核迷宫",
+        "en": "Prism Core Labyrinth",
+        "ja": "晶核の五向迷宮",
+        "es": "Laberinto Prisma"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 41,
+      "courseId": "track_x04_crucible_cinders",
+      "internalName": "mr_tt_v1_track_x04_crucible_cinders",
+      "labels": {
+        "zh-CN": "炎狱炼炉",
+        "en": "Crucible of Cinders",
+        "ja": "炎獄の錬炉",
+        "es": "Crisol de Cenizas"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 42,
+      "courseId": "track_x05_nether_sakura",
+      "internalName": "mr_tt_v1_track_x05_nether_sakura",
+      "labels": {
+        "zh-CN": "冥樱死阵",
+        "en": "Nether Sakura Citadel",
+        "ja": "冥桜の死陣",
+        "es": "Ciudadela Umbría"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 43,
+      "courseId": "track_x06_void_pantheon",
+      "internalName": "mr_tt_v1_track_x06_void_pantheon",
+      "labels": {
+        "zh-CN": "终焉神殿",
+        "en": "Pantheon of the Void",
+        "ja": "終焉の神殿",
+        "es": "Panteón del Vacío"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 44,
+      "courseId": "track_x07_sandstorm_tomb",
+      "internalName": "mr_tt_v1_track_x07_sandstorm_tomb",
+      "labels": {
+        "zh-CN": "沙暴死殿",
+        "en": "Sandstorm Tomb",
+        "ja": "砂嵐の死殿",
+        "es": "Tumba Tormenta"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 45,
+      "courseId": "track_x08_neon_matrix",
+      "internalName": "mr_tt_v1_track_x08_neon_matrix",
+      "labels": {
+        "zh-CN": "霓虹矩阵",
+        "en": "Neon Matrix",
+        "ja": "ネオン・マトリクス",
+        "es": "Matriz Neón"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 46,
+      "courseId": "track_x09_abyssal_reef",
+      "internalName": "mr_tt_v1_track_x09_abyssal_reef",
+      "labels": {
+        "zh-CN": "海渊死礁",
+        "en": "Abyssal Dead Reef",
+        "ja": "海淵の死礁",
+        "es": "Fosa Arrecife"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": false
+    },
+    {
+      "stage": 47,
+      "courseId": "track_47_millrace",
+      "internalName": "mr_tt_v1_track_47_millrace",
+      "labels": {
+        "zh-CN": "水车连跳",
+        "en": "Millrace",
+        "ja": "水車の二段跳び",
+        "es": "Salto de molino"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 48,
+      "courseId": "track_48_refraction",
+      "internalName": "mr_tt_v1_track_48_refraction",
+      "labels": {
+        "zh-CN": "折光三棱",
+        "en": "Prism Split",
+        "ja": "プリズム分岐",
+        "es": "Prisma partido"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 49,
+      "courseId": "track_49_bobsleigh",
+      "internalName": "mr_tt_v1_track_49_bobsleigh",
+      "labels": {
+        "zh-CN": "冰槽大回转",
+        "en": "Ice Hairpin",
+        "ja": "氷のヘアピン",
+        "es": "Curva de hielo"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 50,
+      "courseId": "track_50_backdraft",
+      "internalName": "mr_tt_v1_track_50_backdraft",
+      "labels": {
+        "zh-CN": "炉膛回火",
+        "en": "Backdraft",
+        "ja": "炉の吹き返し",
+        "es": "Llama de retorno"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 51,
+      "courseId": "track_51_paperfan",
+      "internalName": "mr_tt_v1_track_51_paperfan",
+      "labels": {
+        "zh-CN": "绯扇双开",
+        "en": "Folding Fans",
+        "ja": "緋色の扇",
+        "es": "Abanicos rojos"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 52,
+      "courseId": "track_52_undertow",
+      "internalName": "mr_tt_v1_track_52_undertow",
+      "labels": {
+        "zh-CN": "暗流倒灌",
+        "en": "Undertow",
+        "ja": "逆流の縦穴",
+        "es": "Contracorriente"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 53,
+      "courseId": "track_53_sundial",
+      "internalName": "mr_tt_v1_track_53_sundial",
+      "labels": {
+        "zh-CN": "日晷斜切",
+        "en": "Sundial Cut",
+        "ja": "日時計の斜面",
+        "es": "Reloj de sol"
+      },
+      "grenades": true,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 54,
+      "courseId": "track_54_bamboo_vault",
+      "internalName": "mr_tt_v1_track_54_bamboo_vault",
+      "labels": {
+        "zh-CN": "撑竹越涧",
+        "en": "Bamboo Vault",
+        "ja": "竹林の大跳躍",
+        "es": "Salto de bambú"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 55,
+      "courseId": "track_55_flyover",
+      "internalName": "mr_tt_v1_track_55_flyover",
+      "labels": {
+        "zh-CN": "立交夜班",
+        "en": "Night Flyover",
+        "ja": "夜の立体交差",
+        "es": "Cruce nocturno"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 56,
+      "courseId": "track_56_blowhole",
+      "internalName": "mr_tt_v1_track_56_blowhole",
+      "labels": {
+        "zh-CN": "鲸息喷泉",
+        "en": "Whale Spout",
+        "ja": "クジラの潮吹き",
+        "es": "Soplo de ballena"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 57,
+      "courseId": "track_57_oxbow",
+      "internalName": "mr_tt_v1_track_57_oxbow",
+      "labels": {
+        "zh-CN": "河湾折返",
+        "en": "Oxbow Bend",
+        "ja": "川の大蛇行",
+        "es": "Meandro"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 58,
+      "courseId": "track_58_chime",
+      "internalName": "mr_tt_v1_track_58_chime",
+      "labels": {
+        "zh-CN": "风铃五响",
+        "en": "Five Chimes",
+        "ja": "五つの風鈴",
+        "es": "Cinco campanas"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 59,
+      "courseId": "track_59_hourglass",
+      "internalName": "mr_tt_v1_track_59_hourglass",
+      "labels": {
+        "zh-CN": "沙漏腰线",
+        "en": "Hourglass",
+        "ja": "砂時計のくびれ",
+        "es": "Reloj de arena"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 60,
+      "courseId": "track_60_crevasse",
+      "internalName": "mr_tt_v1_track_60_crevasse",
+      "labels": {
+        "zh-CN": "裂冰急坠",
+        "en": "Crevasse",
+        "ja": "氷裂の急降下",
+        "es": "Grieta helada"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 61,
+      "courseId": "track_61_forge",
+      "internalName": "mr_tt_v1_track_61_forge",
+      "labels": {
+        "zh-CN": "锻锤逆跳",
+        "en": "Hammer Forge",
+        "ja": "鍛冶場の三段跳び",
+        "es": "Martillo de forja"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 62,
+      "courseId": "track_62_lanterns",
+      "internalName": "mr_tt_v1_track_62_lanterns",
+      "labels": {
+        "zh-CN": "灯会回廊",
+        "en": "Lantern Parade",
+        "ja": "灯りの回廊",
+        "es": "Desfile de faroles"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 63,
+      "courseId": "track_63_siphon",
+      "internalName": "mr_tt_v1_track_63_siphon",
+      "labels": {
+        "zh-CN": "地底虹吸",
+        "en": "Siphon",
+        "ja": "地底のサイフォン",
+        "es": "Sifón subterráneo"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 64,
+      "courseId": "track_64_scarab",
+      "internalName": "mr_tt_v1_track_64_scarab",
+      "labels": {
+        "zh-CN": "金甲暗门",
+        "en": "Scarab Doors",
+        "ja": "黄金の隠し扉",
+        "es": "Puertas ocultas"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 65,
+      "courseId": "track_65_pinball",
+      "internalName": "mr_tt_v1_track_65_pinball",
+      "labels": {
+        "zh-CN": "弹珠街机",
+        "en": "Pinball Alley",
+        "ja": "ピンボール横丁",
+        "es": "Calle del pinball"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 66,
+      "courseId": "track_66_manta",
+      "internalName": "mr_tt_v1_track_66_manta",
+      "labels": {
+        "zh-CN": "蝠鲼滑翔",
+        "en": "Manta Glide",
+        "ja": "マンタの滑空",
+        "es": "Vuelo de manta"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 67,
+      "courseId": "track_67_canopy",
+      "internalName": "mr_tt_v1_track_67_canopy",
+      "labels": {
+        "zh-CN": "树冠天梯",
+        "en": "Canopy Ladder",
+        "ja": "樹冠のはしご",
+        "es": "Escalera de copas"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 68,
+      "courseId": "track_68_bamboo_lock",
+      "internalName": "mr_tt_v1_track_68_bamboo_lock",
+      "labels": {
+        "zh-CN": "竹节机关",
+        "en": "Bamboo Locks",
+        "ja": "竹の節の仕掛け",
+        "es": "Esclusas de bambú"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 69,
+      "courseId": "track_69_kaleidoscope",
+      "internalName": "mr_tt_v1_track_69_kaleidoscope",
+      "labels": {
+        "zh-CN": "万花镜",
+        "en": "Kaleidoscope",
+        "ja": "万華鏡",
+        "es": "Caleidoscopio"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 70,
+      "courseId": "track_70_switchyard",
+      "internalName": "mr_tt_v1_track_70_switchyard",
+      "labels": {
+        "zh-CN": "矿车岔道",
+        "en": "Mine Switchyard",
+        "ja": "鉱山の分岐線",
+        "es": "Desvío minero"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 71,
+      "courseId": "track_71_maelstrom",
+      "internalName": "mr_tt_v1_track_71_maelstrom",
+      "labels": {
+        "zh-CN": "漩涡之眼",
+        "en": "Eye of the Vortex",
+        "ja": "渦の目",
+        "es": "Ojo del remolino"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 72,
+      "courseId": "track_72_redline",
+      "internalName": "mr_tt_v1_track_72_redline",
+      "labels": {
+        "zh-CN": "红线换乘",
+        "en": "Redline Transfer",
+        "ja": "赤線の乗り換え",
+        "es": "Transbordo rojo"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 73,
+      "courseId": "track_73_needles",
+      "internalName": "mr_tt_v1_track_73_needles",
+      "labels": {
+        "zh-CN": "穿针引线",
+        "en": "Needle Thread",
+        "ja": "針の穴",
+        "es": "Ojo de aguja"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 74,
+      "courseId": "track_74_furnace",
+      "internalName": "mr_tt_v1_track_74_furnace",
+      "labels": {
+        "zh-CN": "逆火铸井",
+        "en": "Furnace Ascent",
+        "ja": "逆火の鋳造炉",
+        "es": "Ascenso de fuego"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 75,
+      "courseId": "track_75_avalanche",
+      "internalName": "mr_tt_v1_track_75_avalanche",
+      "labels": {
+        "zh-CN": "雪崩断层",
+        "en": "Avalanche Fault",
+        "ja": "雪崩の断層",
+        "es": "Falla de nieve"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 76,
+      "courseId": "track_76_ladder",
+      "internalName": "mr_tt_v1_track_76_ladder",
+      "labels": {
+        "zh-CN": "倒悬云梯",
+        "en": "Inverted Ladder",
+        "ja": "逆さ雲梯",
+        "es": "Escalera invertida"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 77,
+      "courseId": "track_77_jaws",
+      "internalName": "mr_tt_v1_track_77_jaws",
+      "labels": {
+        "zh-CN": "鲨齿夹击",
+        "en": "Shark Teeth",
+        "ja": "サメの歯",
+        "es": "Dientes de tiburón"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 78,
+      "courseId": "track_78_catacomb",
+      "internalName": "mr_tt_v1_track_78_catacomb",
+      "labels": {
+        "zh-CN": "王陵三折",
+        "en": "Royal Catacomb",
+        "ja": "王墓の三折り",
+        "es": "Tumba real"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 79,
+      "courseId": "track_79_waterfall",
+      "internalName": "mr_tt_v1_track_79_waterfall",
+      "labels": {
+        "zh-CN": "瀑布逆攀",
+        "en": "Falls in Reverse",
+        "ja": "逆さ滝登り",
+        "es": "Cascada inversa"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 80,
+      "courseId": "track_80_caustic",
+      "internalName": "mr_tt_v1_track_80_caustic",
+      "labels": {
+        "zh-CN": "全反射",
+        "en": "Total Reflection",
+        "ja": "全反射",
+        "es": "Reflexión total"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 81,
+      "courseId": "track_81_overload",
+      "internalName": "mr_tt_v1_track_81_overload",
+      "labels": {
+        "zh-CN": "过载回路",
+        "en": "Overload Loop",
+        "ja": "過負荷回路",
+        "es": "Circuito al límite"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 82,
+      "courseId": "track_82_eclipse",
+      "internalName": "mr_tt_v1_track_82_eclipse",
+      "labels": {
+        "zh-CN": "蚀月双环",
+        "en": "Eclipse Orbits",
+        "ja": "月食の二重環",
+        "es": "Órbitas del eclipse"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 83,
+      "courseId": "track_83_serac",
+      "internalName": "mr_tt_v1_track_83_serac",
+      "labels": {
+        "zh-CN": "冰塔坍落",
+        "en": "Icefall",
+        "ja": "氷塔崩落",
+        "es": "Torres de hielo"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 84,
+      "courseId": "track_84_origami",
+      "internalName": "mr_tt_v1_track_84_origami",
+      "labels": {
+        "zh-CN": "千纸鹤",
+        "en": "Paper Crane",
+        "ja": "折り鶴",
+        "es": "Grulla de papel"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 85,
+      "courseId": "track_85_caldera",
+      "internalName": "mr_tt_v1_track_85_caldera",
+      "labels": {
+        "zh-CN": "破火山口",
+        "en": "Caldera",
+        "ja": "カルデラ",
+        "es": "Caldera"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 86,
+      "courseId": "track_86_midnight",
+      "internalName": "mr_tt_v1_track_86_midnight",
+      "labels": {
+        "zh-CN": "永夜回旋",
+        "en": "Midnight Spiral",
+        "ja": "常夜の大旋回",
+        "es": "Espiral nocturna"
+      },
+      "grenades": false,
+      "checkpoints": 4,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 87,
+      "courseId": "track_87_leapfrog",
+      "internalName": "mr_tt_v1_track_87_leapfrog",
+      "labels": {
+        "zh-CN": "云上跳房子",
+        "en": "Sky Hopscotch",
+        "ja": "雲の石けり",
+        "es": "Rayuela aérea"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 88,
+      "courseId": "track_88_last_train",
+      "internalName": "mr_tt_v1_track_88_last_train",
+      "labels": {
+        "zh-CN": "逆行末班车",
+        "en": "Last Train Back",
+        "ja": "逆走終電",
+        "es": "Último tren"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 89,
+      "courseId": "track_89_breeze",
+      "internalName": "mr_tt_v1_track_89_breeze",
+      "labels": {
+        "zh-CN": "借东风",
+        "en": "Riding the East Wind",
+        "ja": "東風に乗って",
+        "es": "Viento del este"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 90,
+      "courseId": "track_90_curling",
+      "internalName": "mr_tt_v1_track_90_curling",
+      "labels": {
+        "zh-CN": "冰壶开球",
+        "en": "Ice Bowl",
+        "ja": "氷のボウル",
+        "es": "Cuenco de hielo"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 91,
+      "courseId": "track_91_whalefall",
+      "internalName": "mr_tt_v1_track_91_whalefall",
+      "labels": {
+        "zh-CN": "鲸落",
+        "en": "Whale Fall",
+        "ja": "鯨の眠る海",
+        "es": "Caída de ballena"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 92,
+      "courseId": "track_92_flower_clock",
+      "internalName": "mr_tt_v1_track_92_flower_clock",
+      "labels": {
+        "zh-CN": "花钟",
+        "en": "Blossom Clock",
+        "ja": "花時計",
+        "es": "Reloj en flor"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 93,
+      "courseId": "track_93_crescent",
+      "internalName": "mr_tt_v1_track_93_crescent",
+      "labels": {
+        "zh-CN": "日食",
+        "en": "Eclipse",
+        "ja": "日食",
+        "es": "Eclipse"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 94,
+      "courseId": "track_94_prism",
+      "internalName": "mr_tt_v1_track_94_prism",
+      "labels": {
+        "zh-CN": "三棱镜",
+        "en": "Prism Dive",
+        "ja": "三角プリズム",
+        "es": "Prisma"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 95,
+      "courseId": "track_95_bellows",
+      "internalName": "mr_tt_v1_track_95_bellows",
+      "labels": {
+        "zh-CN": "鼓风机",
+        "en": "Bellows",
+        "ja": "ふいご",
+        "es": "Fuelles"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 96,
+      "courseId": "track_96_stardust",
+      "internalName": "mr_tt_v1_track_96_stardust",
+      "labels": {
+        "zh-CN": "一线星河",
+        "en": "A Thread of Stars",
+        "ja": "一筋の星河",
+        "es": "Hilo de estrellas"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 97,
+      "courseId": "track_97_treehouse",
+      "internalName": "mr_tt_v1_track_97_treehouse",
+      "labels": {
+        "zh-CN": "树屋环线",
+        "en": "Treehouse Loop",
+        "ja": "樹上の一周",
+        "es": "La casa del árbol"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 98,
+      "courseId": "track_98_shutters",
+      "internalName": "mr_tt_v1_track_98_shutters",
+      "labels": {
+        "zh-CN": "百叶窗",
+        "en": "Shutters",
+        "ja": "よろい戸",
+        "es": "Persianas"
+      },
+      "grenades": false,
+      "checkpoints": 2,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 99,
+      "courseId": "track_99_avalanche",
+      "internalName": "mr_tt_v1_track_99_avalanche",
+      "labels": {
+        "zh-CN": "雪崩前线",
+        "en": "Avalanche Front",
+        "ja": "雪崩の先へ",
+        "es": "Frente de alud"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 100,
+      "courseId": "track_100_century",
+      "internalName": "mr_tt_v1_track_100_century",
+      "labels": {
+        "zh-CN": "破百",
+        "en": "Triple Digits",
+        "ja": "百の大台",
+        "es": "Tres cifras"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 101,
+      "courseId": "track_101_reflections",
+      "internalName": "mr_tt_v1_track_101_reflections",
+      "labels": {
+        "zh-CN": "折射庭院",
+        "en": "Mirror Garden",
+        "ja": "反射の庭",
+        "es": "Jardín de espejos"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 102,
+      "courseId": "track_102_blowpipe",
+      "internalName": "mr_tt_v1_track_102_blowpipe",
+      "labels": {
+        "zh-CN": "潮汐井",
+        "en": "Tidal Well",
+        "ja": "潮の井戸",
+        "es": "Pozo de marea"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 103,
+      "courseId": "track_103_inversion",
+      "internalName": "mr_tt_v1_track_103_inversion",
+      "labels": {
+        "zh-CN": "倒悬金字塔",
+        "en": "Inverted Pyramid",
+        "ja": "逆さピラミッド",
+        "es": "Pirámide invertida"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 104,
+      "courseId": "track_104_pistons",
+      "internalName": "mr_tt_v1_track_104_pistons",
+      "labels": {
+        "zh-CN": "内燃机",
+        "en": "Piston Engine",
+        "ja": "四連ピストン",
+        "es": "Motor de pistones"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 105,
+      "courseId": "track_105_kite",
+      "internalName": "mr_tt_v1_track_105_kite",
+      "labels": {
+        "zh-CN": "断线纸鸢",
+        "en": "Runaway Kite",
+        "ja": "糸の切れた凧",
+        "es": "Cometa suelta"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 106,
+      "courseId": "track_106_binary",
+      "internalName": "mr_tt_v1_track_106_binary",
+      "labels": {
+        "zh-CN": "双星伴飞",
+        "en": "Binary Stars",
+        "ja": "連星飛行",
+        "es": "Estrellas binarias"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 107,
+      "courseId": "track_107_swings",
+      "internalName": "mr_tt_v1_track_107_swings",
+      "labels": {
+        "zh-CN": "峡谷秋千",
+        "en": "Canyon Swings",
+        "ja": "峡谷のブランコ",
+        "es": "Columpios del cañón"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 108,
+      "courseId": "track_108_dragonfly",
+      "internalName": "mr_tt_v1_track_108_dragonfly",
+      "labels": {
+        "zh-CN": "竹蜻蜓",
+        "en": "Bamboo Copter",
+        "ja": "竹とんぼ",
+        "es": "Hélice de bambú"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 109,
+      "courseId": "track_109_iceberg",
+      "internalName": "mr_tt_v1_track_109_iceberg",
+      "labels": {
+        "zh-CN": "裂冰湖",
+        "en": "Cracked Lake",
+        "ja": "割れた氷湖",
+        "es": "Lago agrietado"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 110,
+      "courseId": "track_110_interchange",
+      "internalName": "mr_tt_v1_track_110_interchange",
+      "labels": {
+        "zh-CN": "换轨中心",
+        "en": "The Interchange",
+        "ja": "立体交差",
+        "es": "Cambio de vía"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 111,
+      "courseId": "track_111_keyboard",
+      "internalName": "mr_tt_v1_track_111_keyboard",
+      "labels": {
+        "zh-CN": "水晶琴键",
+        "en": "Crystal Keys",
+        "ja": "水晶の鍵盤",
+        "es": "Teclas de cristal"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 112,
+      "courseId": "track_112_archipelago",
+      "internalName": "mr_tt_v1_track_112_archipelago",
+      "labels": {
+        "zh-CN": "珊瑚群岛",
+        "en": "Coral Islands",
+        "ja": "珊瑚の群島",
+        "es": "Islas de coral"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 113,
+      "courseId": "track_113_sickle",
+      "internalName": "mr_tt_v1_track_113_sickle",
+      "labels": {
+        "zh-CN": "弯月双镰",
+        "en": "Twin Sickles",
+        "ja": "双月の鎌",
+        "es": "Hoces gemelas"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 114,
+      "courseId": "track_114_flywheel",
+      "internalName": "mr_tt_v1_track_114_flywheel",
+      "labels": {
+        "zh-CN": "铸铁飞轮",
+        "en": "Iron Flywheels",
+        "ja": "鋳鉄の弾み車",
+        "es": "Volantes de hierro"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 115,
+      "courseId": "track_115_lens",
+      "internalName": "mr_tt_v1_track_115_lens",
+      "labels": {
+        "zh-CN": "引力透镜",
+        "en": "Gravity Lens",
+        "ja": "重力レンズ",
+        "es": "Lente gravitatoria"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 116,
+      "courseId": "track_116_parade",
+      "internalName": "mr_tt_v1_track_116_parade",
+      "labels": {
+        "zh-CN": "纸灯巡游",
+        "en": "Lantern Parade",
+        "ja": "提灯行列",
+        "es": "Desfile de faroles"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 117,
+      "courseId": "track_117_bungee",
+      "internalName": "mr_tt_v1_track_117_bungee",
+      "labels": {
+        "zh-CN": "山巅蹦极",
+        "en": "Summit Bungee",
+        "ja": "山頂バンジー",
+        "es": "Salto al vacío"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 118,
+      "courseId": "track_118_drift",
+      "internalName": "mr_tt_v1_track_118_drift",
+      "labels": {
+        "zh-CN": "浮冰迁徙",
+        "en": "Ice Drift",
+        "ja": "流氷の旅",
+        "es": "Hielo a la deriva"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 119,
+      "courseId": "track_119_goban",
+      "internalName": "mr_tt_v1_track_119_goban",
+      "labels": {
+        "zh-CN": "凌空棋局",
+        "en": "Go in the Sky",
+        "ja": "空の碁盤",
+        "es": "Go en el cielo"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 120,
+      "courseId": "track_120_pinball",
+      "internalName": "mr_tt_v1_track_120_pinball",
+      "labels": {
+        "zh-CN": "光速弹珠台",
+        "en": "Hyper Pinball",
+        "ja": "光速ピンボール",
+        "es": "Pinball relámpago"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 121,
+      "courseId": "track_121_hexagram",
+      "internalName": "mr_tt_v1_track_121_hexagram",
+      "labels": {
+        "zh-CN": "六芒星阵",
+        "en": "Six-Point Circuit",
+        "ja": "六芒星回廊",
+        "es": "Estrella de seis puntas"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 122,
+      "courseId": "track_122_jellyfish",
+      "internalName": "mr_tt_v1_track_122_jellyfish",
+      "labels": {
+        "zh-CN": "深海提灯",
+        "en": "Jellyfish Lantern",
+        "ja": "深海の灯り",
+        "es": "Farol abisal"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 123,
+      "courseId": "track_123_belfry",
+      "internalName": "mr_tt_v1_track_123_belfry",
+      "labels": {
+        "zh-CN": "遗迹钟楼",
+        "en": "The Old Belfry",
+        "ja": "遺跡の時計塔",
+        "es": "Campanario antiguo"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 124,
+      "courseId": "track_124_scissors",
+      "internalName": "mr_tt_v1_track_124_scissors",
+      "labels": {
+        "zh-CN": "燕尾剪",
+        "en": "Swallowtail Shears",
+        "ja": "燕尾ばさみ",
+        "es": "Tijeras de golondrina"
+      },
+      "grenades": false,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 125,
+      "courseId": "track_125_ignition",
+      "internalName": "mr_tt_v1_track_125_ignition",
+      "labels": {
+        "zh-CN": "火箭分离",
+        "en": "Stage Separation",
+        "ja": "ロケット分離",
+        "es": "Separación de etapas"
+      },
+      "grenades": true,
+      "checkpoints": 3,
+      "hasDualRouteFixture": true
+    },
+    {
+      "stage": 126,
+      "courseId": "track_126_gravity",
+      "internalName": "mr_tt_v1_track_126_gravity",
+      "labels": {
+        "zh-CN": "万有引力",
+        "en": "Universal Gravity",
+        "ja": "万有引力",
+        "es": "Gravedad universal"
+      },
+      "grenades": false,
+      "checkpoints": 4,
+      "hasDualRouteFixture": true
+    }
+  ]
+}

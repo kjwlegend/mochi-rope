@@ -1,0 +1,491 @@
+{
+  "baseline": "2fcd546a06c362843de486395e9eed42c2f475cc",
+  "testedOn": "2027-01-01 (UTC+08:00)",
+  "environment": {
+    "host": "macOS arm64",
+    "node": "v24.16.0",
+    "playwright": "1.61.1",
+    "steamConnected": false,
+    "productionContacted": false
+  },
+  "scope": "本地隔离副本与临时数据。测速路线来自项目的测试输入，房间名次使用合成完赛消息。未连接 Steam、正式服务器或公网对手。",
+  "platformIsolation": {
+    "sharedBase": "ccdae52",
+    "web": "123e325",
+    "steam": "5fcc7f7",
+    "platformTestsPerBranch": 3,
+    "unitAndIntegrationTestsPerBranch": 445,
+    "buildsPassed": true,
+    "engines": [
+      "chromium",
+      "webkit",
+      "firefox"
+    ],
+    "webInviteReadyAndStart": true,
+    "steamRendererOfflineRun": true,
+    "steamWebTrafficInSample": 0,
+    "webSaveFixturesUntouched": [
+      "profile",
+      "locale",
+      "records"
+    ],
+    "sameOriginBrowserTest": {
+      "webRevision": "0f7a3ce",
+      "steamRevision": "6986104",
+      "webLeaderboardHttpStatus": 200,
+      "enteredLiveWebRoomFromSteam": false,
+      "webPlayersBeforeAndAfter": [1, 1],
+      "steamSoloClockStarted": true,
+      "legacyWebProfileAfterReload": "preserved",
+      "passedAllThreeEngines": true
+    },
+    "crossPlay": false,
+    "steamNativeTested": false,
+    "knownScoringIssuesFixed": false
+  },
+  "pristineBuild": {
+    "tests": 442,
+    "testFiles": 18,
+    "failures": 0,
+    "tsc": true,
+    "webBuild": true,
+    "warning": "主脚本 835.77 kB，超过构建提示阈值。",
+    "interfaceCheck": [
+      "Chromium",
+      "Firefox",
+      "WebKit"
+    ]
+  },
+  "storageFixtures": {
+    "scoreWithoutReplayAccepted": true,
+    "laterRunImproved": false,
+    "retainedBestSec": 12,
+    "attachedGhostEndSec": 15,
+    "cap": {
+      "playersSubmitted": 101,
+      "retained": 100,
+      "lastAccepted": false,
+      "rankInResponse": 101,
+      "rankAfterReload": null
+    },
+    "equalFinish": {
+      "ticks": 1442,
+      "timeMs": 12017,
+      "firstPb": true,
+      "repeatShowsNewPb": true
+    },
+    "visibleTimes": [
+      {
+        "ticks": 1440,
+        "ms": 12000,
+        "game": "00:12.00"
+      },
+      {
+        "ticks": 1441,
+        "ms": 12008,
+        "game": "00:12.00"
+      }
+    ]
+  },
+  "loopback": {
+    "scope": "Loopback, synthetic 8 client WebSocket relay, no Steam, no WebRTC, no live players",
+    "distinctColors": 8,
+    "ninth": "room_full",
+    "beforeReady": "players_not_ready",
+    "sameStartEpoch": true,
+    "remoteSlotsObserved": [
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7
+    ],
+    "framesSentPerPlayer": 60,
+    "serverRelayPayloadBytes": 105256,
+    "sharedCraterReceivedBy": 7,
+    "ranking": [
+      {
+        "timeSec": 13.42,
+        "place": 1
+      },
+      {
+        "timeSec": 13.4,
+        "place": 2
+      },
+      {
+        "timeSec": 13.6,
+        "place": 3
+      },
+      {
+        "timeSec": 13.7,
+        "place": 4
+      },
+      {
+        "timeSec": 13.8,
+        "place": 5
+      },
+      {
+        "timeSec": 13.9,
+        "place": 6
+      },
+      {
+        "timeSec": 14,
+        "place": 7
+      },
+      {
+        "timeSec": 14.1,
+        "place": 8
+      }
+    ],
+    "nextHostAgreed": true,
+    "newHeatHasCleanStandings": true
+  },
+  "warmupAndSolo": {
+    "scope": "Isolated Chromium, production build with two QA handles to drive inputs and inspect current state",
+    "errors": [],
+    "prestart": {
+      "stage": "06",
+      "active": {
+        "time": 0,
+        "count": 1,
+        "started": false
+      },
+      "after": {
+        "time": 0,
+        "exploded": 0,
+        "started": false
+      }
+    },
+    "warmup": {
+      "courseId": "track_88_last_train",
+      "finished": true,
+      "elapsedMs": 7867,
+      "stars": 3,
+      "room": "lobby",
+      "allowGrenades": true,
+      "defaultRule": false,
+      "localBest": 7.867,
+      "active": "official",
+      "apiStatus": 200,
+      "accepted": true,
+      "rank": 1,
+      "boardMs": 7867,
+      "savedGhost": true
+    },
+    "solo": {
+      "courseId": "track_88_last_train",
+      "finished": true,
+      "elapsedMs": 4783,
+      "stars": 0,
+      "room": "solo",
+      "allowGrenades": false,
+      "defaultRule": false,
+      "localBest": 4.783,
+      "active": "official"
+    },
+    "mergedEntries": 2,
+    "activeRivalFromWarmup": true
+  },
+  "routeExperiment": {
+    "method": "第 47–126 关的全收集和速通各一条。Node 内的项目测试辅助函数跑两轮，浏览器构建仅暴露应用与地图表，按游戏读取动作的时机喂入测试输入，停用联网提交。比较首次抵达终点的计时步数、星数、检查点访问顺序与零落水。未比较逐帧坐标、视觉或手感。",
+    "fixtureOnly": {
+      "officialCount": 126,
+      "grenadeEnabled": [
+        "06",
+        "14",
+        "17",
+        "22",
+        "23",
+        "27",
+        "31",
+        "34",
+        "37",
+        "41",
+        "43",
+        "44",
+        "45",
+        "50",
+        "53",
+        "61",
+        "64",
+        "68",
+        "70",
+        "74",
+        "78",
+        "81",
+        "85",
+        "110",
+        "119",
+        "125"
+      ],
+      "routesPerPass": 160,
+      "passes": 2,
+      "range": [
+        47,
+        126
+      ],
+      "exactOutcomeMatches": 160,
+      "inputTextBytes": 85203,
+      "simulatedTicks": 243388,
+      "perPass": [
+        {
+          "buildMs": 3294.59,
+          "simulationMs": 702.54
+        },
+        {
+          "buildMs": 3080.22,
+          "simulationMs": 621.89
+        }
+      ]
+    },
+    "independentNodeBundle": {
+      "source": "从 courseReplay.ts 剥离测试断言，沿用项目构建方式。独立文件在无项目依赖的空目录中运行。",
+      "allCourseBuilds": 126,
+      "routesCompared": 160,
+      "matched": 160,
+      "bundleBytes": 690834,
+      "elapsedMsOneRun": 1795,
+      "serverCapacityEstimate": false
+    },
+    "browser": [
+      {
+        "engine": "chromium",
+        "total": 160,
+        "matched": 160,
+        "errors": [],
+        "progress": {
+          "storedRecords": 80,
+          "characters": 1386019
+        },
+        "ghostJsonBytes": 3366564,
+        "medianGhostBytes": 19128,
+        "simulationPauseSteps": 1512,
+        "divergences": []
+      },
+      {
+        "engine": "firefox",
+        "total": 160,
+        "matched": 160,
+        "errors": [],
+        "progress": {
+          "storedRecords": 80,
+          "characters": 1386021
+        },
+        "ghostJsonBytes": 3366554,
+        "medianGhostBytes": 19128,
+        "simulationPauseSteps": 1510,
+        "divergences": []
+      },
+      {
+        "engine": "webkit",
+        "total": 160,
+        "matched": 160,
+        "errors": [],
+        "progress": {
+          "storedRecords": 80,
+          "characters": 1386039
+        },
+        "ghostJsonBytes": 3366550,
+        "medianGhostBytes": 19128,
+        "simulationPauseSteps": 1510,
+        "divergences": []
+      }
+    ],
+    "routeFields": [
+      "stage",
+      "mode",
+      "timedTicks",
+      "stars",
+      "checkpointOrder",
+      "ASCII input length"
+    ],
+    "routes": [
+      [47,"all",758,3,"1,2",239],
+      [47,"sprint",599,0,"",211],
+      [48,"all",924,3,"1,2",270],
+      [48,"sprint",682,0,"",238],
+      [49,"all",1096,3,"1,2",365],
+      [49,"sprint",912,0,"",329],
+      [50,"all",880,3,"1,2",316],
+      [50,"sprint",715,0,"",242],
+      [51,"all",1087,3,"1,2",333],
+      [51,"sprint",652,0,"",220],
+      [52,"all",1252,3,"1,2",472],
+      [52,"sprint",929,0,"",308],
+      [53,"all",930,3,"1,2",341],
+      [53,"sprint",766,1,"",276],
+      [54,"all",1160,3,"1,2",386],
+      [54,"sprint",811,1,"",257],
+      [55,"all",1105,3,"1,2",422],
+      [55,"sprint",930,0,"",340],
+      [56,"all",1058,3,"1,2",361],
+      [56,"sprint",814,0,"",268],
+      [57,"all",1155,3,"1,2",420],
+      [57,"sprint",1078,0,"1",364],
+      [58,"all",1154,3,"1,2",365],
+      [58,"sprint",907,0,"",305],
+      [59,"all",1543,3,"1,2,3",657],
+      [59,"sprint",1343,2,"",471],
+      [60,"all",1590,3,"1,2,3",608],
+      [60,"sprint",1321,0,"",484],
+      [61,"all",2477,3,"1,2,3",780],
+      [61,"sprint",1402,0,"",533],
+      [62,"all",1458,3,"1,2,3",615],
+      [62,"sprint",1256,0,"",470],
+      [63,"all",1648,3,"1,2,3",609],
+      [63,"sprint",1357,2,"",490],
+      [64,"all",1332,3,"1,2,3",585],
+      [64,"sprint",1198,0,"",479],
+      [65,"all",1722,3,"1,2,3",693],
+      [65,"sprint",1523,0,"",468],
+      [66,"all",1781,3,"1,2,3",537],
+      [66,"sprint",946,0,"",295],
+      [67,"all",1399,3,"1,2,3",553],
+      [67,"sprint",1193,0,"",432],
+      [68,"all",1461,3,"1,2,3",583],
+      [68,"sprint",1256,0,"",449],
+      [69,"all",1794,3,"1,2,3",601],
+      [69,"sprint",1144,0,"",467],
+      [70,"all",1791,3,"1,2,3",687],
+      [70,"sprint",1532,1,"",594],
+      [71,"all",1784,3,"1,2,3",663],
+      [71,"sprint",1301,0,"",487],
+      [72,"all",1940,3,"1,2,3",789],
+      [72,"sprint",1712,1,"",636],
+      [73,"all",1929,3,"1,2,3",731],
+      [73,"sprint",1483,1,"3",568],
+      [74,"all",2649,3,"1,2,3",1113],
+      [74,"sprint",2382,2,"",892],
+      [75,"all",2235,3,"1,2,3",918],
+      [75,"sprint",2041,2,"",751],
+      [76,"all",2775,3,"1,2,3",1120],
+      [76,"sprint",2434,1,"2",1102],
+      [77,"all",2630,3,"1,2,3",1044],
+      [77,"sprint",1631,1,"",643],
+      [78,"all",2249,3,"1,2,3",839],
+      [78,"sprint",1958,2,"",851],
+      [79,"all",2745,3,"1,2,3",1082],
+      [79,"sprint",1675,0,"",588],
+      [80,"all",2640,3,"1,2,3",978],
+      [80,"sprint",2243,0,"",928],
+      [81,"all",2729,3,"1,2,3",1072],
+      [81,"sprint",2352,1,"",986],
+      [82,"all",2497,3,"1,2,3",1046],
+      [82,"sprint",1086,0,"3",493],
+      [83,"all",3298,3,"1,2,3",1341],
+      [83,"sprint",1849,0,"",618],
+      [84,"all",2210,3,"1,2,3",799],
+      [84,"sprint",2062,1,"",709],
+      [85,"all",4028,3,"1,2,3",1750],
+      [85,"sprint",2176,1,"",943],
+      [86,"all",3924,3,"1,2,3,4",1511],
+      [86,"sprint",2815,0,"3",1157],
+      [87,"all",954,3,"1,2",280],
+      [87,"sprint",652,0,"",220],
+      [88,"all",944,3,"1,2",343],
+      [88,"sprint",574,0,"",218],
+      [89,"all",1893,3,"1,2",468],
+      [89,"sprint",1162,0,"",356],
+      [90,"all",1003,3,"1,2",312],
+      [90,"sprint",834,0,"",283],
+      [91,"all",885,3,"1,2",292],
+      [91,"sprint",528,0,"1",174],
+      [92,"all",828,3,"1,2",216],
+      [92,"sprint",502,0,"",159],
+      [93,"all",1019,3,"1,2",317],
+      [93,"sprint",832,1,"2",260],
+      [94,"all",1201,3,"1,2",415],
+      [94,"sprint",575,0,"",211],
+      [95,"all",1221,3,"1,2",388],
+      [95,"sprint",857,0,"",205],
+      [96,"all",1294,3,"1,2",362],
+      [96,"sprint",619,0,"",199],
+      [97,"all",1524,3,"1,2",491],
+      [97,"sprint",1237,0,"",395],
+      [98,"all",933,3,"1,2",363],
+      [98,"sprint",648,1,"",268],
+      [99,"all",1839,3,"1,2,3",505],
+      [99,"sprint",746,0,"2",277],
+      [100,"all",1270,3,"1,2,3",380],
+      [100,"sprint",769,0,"",208],
+      [101,"all",1319,3,"1,2,3",389],
+      [101,"sprint",1100,0,"",277],
+      [102,"all",1211,3,"1,2,3",393],
+      [102,"sprint",1077,1,"",354],
+      [103,"all",1674,3,"1,2,3",554],
+      [103,"sprint",895,0,"2",317],
+      [104,"all",1874,3,"1,2,3",525],
+      [104,"sprint",750,0,"",240],
+      [105,"all",2116,3,"1,2,3",682],
+      [105,"sprint",813,0,"",352],
+      [106,"all",1491,3,"1,2,3",412],
+      [106,"sprint",651,0,"",153],
+      [107,"all",1685,3,"1,2,3",636],
+      [107,"sprint",863,0,"",297],
+      [108,"all",1824,3,"1,2,3",491],
+      [108,"sprint",1770,0,"",487],
+      [109,"all",1163,3,"1,2,3",378],
+      [109,"sprint",856,0,"1,2",274],
+      [110,"all",2412,3,"1,2,3",833],
+      [110,"sprint",659,0,"",188],
+      [111,"all",1814,3,"1,2,3",504],
+      [111,"sprint",980,0,"3",322],
+      [112,"all",1392,3,"1,2,3",417],
+      [112,"sprint",991,1,"1,2",350],
+      [113,"all",1687,3,"1,2,3",615],
+      [113,"sprint",1280,0,"",408],
+      [114,"all",1902,3,"1,2,3",554],
+      [114,"sprint",1005,0,"",369],
+      [115,"all",2205,3,"1,2,3",677],
+      [115,"sprint",1392,0,"",402],
+      [116,"all",2571,3,"1,2,3",825],
+      [116,"sprint",1549,0,"2",550],
+      [117,"all",1791,3,"1,2,3",603],
+      [117,"sprint",1295,0,"",428],
+      [118,"all",1311,3,"1,2,3",315],
+      [118,"sprint",856,0,"",315],
+      [119,"all",1977,3,"1,2,3",604],
+      [119,"sprint",529,0,"2",210],
+      [120,"all",3848,3,"1,2,3",886],
+      [120,"sprint",2099,0,"",634],
+      [121,"all",2748,3,"1,2,3",976],
+      [121,"sprint",1556,0,"",563],
+      [122,"all",3113,3,"1,2,3",881],
+      [122,"sprint",775,0,"",205],
+      [123,"all",2852,3,"1,2,3",950],
+      [123,"sprint",1564,1,"",617],
+      [124,"all",2866,3,"1,2,3",807],
+      [124,"sprint",2396,1,"",762],
+      [125,"all",2295,3,"1,2,3",757],
+      [125,"sprint",1964,0,"",502],
+      [126,"all",2167,3,"1,2,3,4",771],
+      [126,"sprint",1789,1,"3",691]
+    ]
+  },
+  "bridge": {
+    "package": "steamworks.js",
+    "version": "0.4.0",
+    "publishedArchive": "https://registry.npmjs.org/steamworks.js/-/steamworks.js-0.4.0.tgz",
+    "checked": "解包检查 client.d.ts 和 index.js，未执行第三方二进制。",
+    "publicTypesSeen": [
+      "auth.getAuthTicketForWebApi",
+      "callback.SteamCallback.GameLobbyJoinRequested",
+      "matchmaking.createLobby",
+      "matchmaking.joinLobby",
+      "Lobby.openInviteDialog"
+    ],
+    "notFoundInPublicTypes": [
+      "Leaderboard",
+      "GetLaunchCommandLine"
+    ]
+  },
+  "notCovered": [
+    "Steam 账号、邀请、排行榜、Overlay、Cloud 实机",
+    "Windows、Steam Deck、Linux 服务器、物理手柄",
+    "真实跨网网络质量和生产负载",
+    "第 01–46 关双路线、投掷、主动回点、落水复活、按住出索完整复跑"
+  ]
+}
