@@ -1,5 +1,5 @@
 // Compare the two checked-out games, including edits and newly added files.
-// --committed works with local branch refs alone. Neither mode writes a file.
+// --committed compares refs alone. --browser also tests both built clients on loopback.
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const paths = [
   'src', 'shared', 'public', 'index.html', 'tsconfig.json',
-  'AGENTS.md', 'tools/check-platform-parity.mjs',
+  'AGENTS.md', 'tools/check-platform-parity.mjs', 'tools/check-platform-pair.mjs',
   ':(exclude)src/platform/online.ts',
   ':(exclude)src/platform/web', ':(exclude)src/platform/steam',
 ];
@@ -52,8 +52,8 @@ function compareWorktrees() {
 }
 
 const args = process.argv.slice(2);
-if (args.length > 1 || (args.length && args[0] !== '--committed')) {
-  throw new Error('用法  node tools/check-platform-parity.mjs [--committed]');
+if (args.length > 1 || (args.length && !['--committed', '--browser'].includes(args[0]))) {
+  throw new Error('用法  node tools/check-platform-parity.mjs [--committed|--browser]');
 }
 const committed = args.includes('--committed');
 const differences = committed
@@ -65,4 +65,8 @@ if (differences.length) {
   process.exitCode = 1;
 } else {
   console.log('Web 和 Steam 公共文件一致（' + (committed ? '分支提交' : '工作区，含未提交文件') + '）。');
+  if (args.includes('--browser')) {
+    const { checkPair } = await import('./check-platform-pair.mjs');
+    await checkPair(checkout('main'), checkout('steam'));
+  }
 }
