@@ -171,10 +171,7 @@ export class Renderer {
     const maxVisY = state.camera.y + halfH;
 
     // 3. Biome weather particles (fireflies / spores / snowfall / rising embers / sakura petals!)
-    ctx.save();
-    ctx.globalAlpha = this.reduceMotion?.matches ? 0.28 : 0.68;
     this.drawAmbientWeather(ctx, state.course, minVisX, maxVisX, minVisY, maxVisY, state.timeSec, theme);
-    ctx.restore();
 
     // 4. Background cave architecture: waterfalls/lavafalls, recessed beams & mid-ground mist
     this.drawMidgroundAtmosphere(ctx, state.course, state.camera, minVisX, maxVisX, state.timeSec, theme);
@@ -1054,6 +1051,9 @@ export class Renderer {
     const worldW = course.terrain.width;
     const worldH = course.terrain.waterLevel;
     const colors = theme.weatherColors;
+    // A canvas globalAlpha assignment replaces the previous value. Apply the
+    // layer opacity at each draw and never leave a negative flicker value.
+    const opacity = this.reduceMotion?.matches ? 0.28 : 0.68;
 
     ctx.save();
     for (let i = 0; i < this.motes.length; i++) {
@@ -1095,7 +1095,7 @@ export class Renderer {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(time * 2.2 + m.phase);
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = opacity * 0.85;
         ctx.beginPath();
         ctx.ellipse(0, 0, m.r * 1.7, m.r * 0.85, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1105,7 +1105,7 @@ export class Renderer {
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(time * 1.7 + m.phase);
-        ctx.globalAlpha = 0.84;
+        ctx.globalAlpha = opacity * 0.84;
         ctx.beginPath();
         ctx.ellipse(0, 0, m.r * 2.5, m.r * 0.58, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1114,7 +1114,7 @@ export class Renderer {
         // Crisp diagonal electric cyberpunk neon rain streak!
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.25;
-        ctx.globalAlpha = 0.68;
+        ctx.globalAlpha = opacity * 0.68;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x - 4.5, y + 15 + m.r * 3.5);
@@ -1123,7 +1123,7 @@ export class Renderer {
         // Shimmering desert sand-spark wind streak
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.3;
-        ctx.globalAlpha = 0.52 + 0.35 * Math.sin(time * 4 + m.phase);
+        ctx.globalAlpha = opacity * (0.52 + 0.35 * Math.sin(time * 4 + m.phase));
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + 7 + m.r * 2.2, y + 1.4);
@@ -1131,7 +1131,7 @@ export class Renderer {
       } else if (theme.weatherKind === 'bubble') {
         // Rising translucent iridescent pearl ocean bubble!
         const br = Math.max(1.8, m.r * 1.25);
-        ctx.globalAlpha = 0.68;
+        ctx.globalAlpha = opacity * 0.68;
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.1;
         ctx.beginPath();
@@ -1143,13 +1143,13 @@ export class Renderer {
         ctx.fill();
       } else if (theme.weatherKind === 'ember' || theme.weatherKind === 'void') {
         const twinkle = 0.55 + 0.45 * Math.sin(time * 5 + m.phase);
-        ctx.globalAlpha = twinkle;
+        ctx.globalAlpha = opacity * Math.max(0, twinkle);
         ctx.beginPath();
         ctx.arc(x, y, m.r * 0.85, 0, Math.PI * 2);
         ctx.fill();
       } else {
         const twinkle = theme.weatherKind === 'snow' ? 0.82 : 0.45 + 0.55 * Math.sin(time * 2.1 + m.phase);
-        ctx.globalAlpha = twinkle;
+        ctx.globalAlpha = opacity * Math.max(0, twinkle);
         ctx.beginPath();
         ctx.arc(x, y, m.r, 0, Math.PI * 2);
         ctx.fill();
