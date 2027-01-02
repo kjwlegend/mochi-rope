@@ -257,9 +257,14 @@ async function room(browser) {
     assert.equal(await host.evaluate(() => document.activeElement.id), 'btn-room-change');
     if (!confirm) assert.equal(await host.locator('#room-selected-name').innerText(), initial);
   }
-  await guest.locator('#room-selected-name').filter({ hasText: '206' }).waitFor();
+  // Each socket receives its own snapshot. The guest can see the new map
+  // while the host still has the previous map and a pending settings change.
+  await Promise.all([host, guest].map(p =>
+    p.locator('#room-selected-name').filter({ hasText: '206' }).waitFor()
+  ));
   assert.match(await guest.locator('#room-notice-title').innerText(), /206.*仍已准备/);
   assert.match(await host.locator('#room-ready-summary').innerText(), /2\/2/);
+  assert.equal(await host.locator('#btn-room-primary').getAttribute('aria-busy'), 'false');
   assert(await host.locator('#btn-room-primary').isEnabled());
   assert.equal(await host.evaluate(() => window.settingsSent), sent + 1);
   // A room-list refresh must not cancel the automatic rejoin. The server
