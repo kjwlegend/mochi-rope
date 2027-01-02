@@ -1,71 +1,55 @@
-import { RaceStorage, formatRaceTime } from '../game/RaceStorage';
-import { focusInView } from './dialogKeys';
-import {
-  onLocaleChange,
-  t,
-  tBiomeLabel,
-  tCourseDesc,
-  tCourseName,
-  tDifficulty,
-} from '../i18n/i18n';
+import { RaceStorage, formatFinishTime, formatRaceTime } from '../game/RaceStorage';
+import { onLocaleChange, t, tBiomeLabel, tCourseDesc, tCourseName, tDifficulty } from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
 import { getCourseThumbnail } from '../maps/CourseThumbnail';
 import {
-  COURSE_CATALOG,
-  CourseMeta,
-  DifficultyTag,
-  OFFICIAL_DIFFICULTY_TIERS,
-  OfficialDifficultyTier,
-  NEW_COURSES,
-  getCourseMetaById,
-  getCoursesByDifficulty,
+  COURSE_CATALOG, NEW_COURSES, OFFICIAL_DIFFICULTY_TIERS, type CourseMeta,
 } from '../maps/OfficialCourses';
-import { CustomPngBlueprint } from '../maps/PngMapLoader';
-import {
-  renderMedalSvg,
-  renderRankCrestSvg,
-  renderStarRowSvg,
-  renderStarSvg,
-  renderUiIcon,
-} from './GameIcons';
+import type { CustomPngBlueprint } from '../maps/PngMapLoader';
+import { renderMedalSvg, renderStarSvg, renderUiIcon } from './GameIcons';
+import { findCourses, type CourseEntry, type CourseTier } from './courseFilter';
+import { focusInView } from './dialogKeys';
 
-const DIFF_CLASS: Record<DifficultyTag, string> = {
-  训练: 'diff-train',
-  简单: 'diff-simple',
-  容易: 'diff-easy',
-  中级: 'diff-medium',
-  高级: 'diff-hard',
-  地狱: 'diff-hell',
-  自定义: 'diff-custom',
-};
+const newIds = new Set(NEW_COURSES.map(item => item.id));
+const ordered = COURSE_CATALOG.filter(meta => meta.order > 0).sort((a, b) => a.order - b.order);
+const sandbox = COURSE_CATALOG.find(meta => meta.order === 0)!;
 
-type CourseFilterTier = OfficialDifficultyTier | 'all' | 'custom' | 'new';
-const TIER_ACCENT: Record<CourseFilterTier, string> = {
-  简单: '#4ade80',
-  容易: '#38bdf8',
-  中级: '#fbbf24',
-  高级: '#fb7185',
-  地狱: '#c084fc',
-  all: '#ffe066',
-  custom: '#facc15',
-  new: '#4de9ca',
-};
+type Choice = CourseEntry & ({ meta: CourseMeta } | { custom: CustomPngBlueprint });
+
+function official(meta: CourseMeta): Choice {
+  return {
+    id: meta.id, name: tCourseName(meta.id, meta.name), code: meta.code, meta,
+    biome: tBiomeLabel(meta.biome, BIOME_THEMES[meta.biome].label),
+    difficulty: meta.difficulty, tierLabel: tDifficulty(meta.difficulty), recent: newIds.has(meta.id),
+  };
+}
 
 export class CourseModal {
-  private root: HTMLElement;
-  private tierTabsEl: HTMLElement;
-  private gridEl: HTMLElement;
-  private sandboxSlotEl: HTMLElement;
-  private summaryEl: HTMLElement;
-  private fileInput: HTMLInputElement;
-  private dropzoneEl: HTMLElement;
-  private btnClose: HTMLButtonElement;
-  private lastActiveCourseId = '';
-  private lastCustomBlueprints: CustomPngBlueprint[] = [];
-  private selectedTier: CourseFilterTier = '简单';
+  private root = document.getElementById('course-modal')!;
+  private tabs = document.getElementById('course-tier-tabs')!;
+  private grid = document.getElementById('course-grid')!;
+  private search = document.getElementById('course-search') as HTMLInputElement;
+  private summary = document.getElementById('course-medal-summary')!;
+  private file = document.getElementById('png-file-input') as HTMLInputElement;
+  private upload = document.getElementById('png-dropzone')!;
+  private sandboxButton = document.getElementById('course-sandbox')!;
+  private close = document.getElementById('btn-course-close')!;
+  private confirm = document.getElementById('btn-course-confirm') as HTMLButtonElement;
+  private preview = document.getElementById('course-preview') as HTMLButtonElement;
+  private tip = document.getElementById('course-tip')!;
+  private tier: CourseTier = 'all';
+  private entries: Choice[] = [];
+  private filtered: Choice[] = [];
+  private selected?: Choice;
+  private currentId = '';
+  private imports: CustomPngBlueprint[] = [];
   private opener: HTMLElement | null = null;
-
+  private roomConfirm?: (meta: CourseMeta) => void;
+  private tiles = new Map<string, HTMLButtonElement>();
+  private observer?: IntersectionObserver;
   visible = false;
+
+  get pickingForRoom(): boolean { return !!this.roomConfirm; }
 
   constructor(
     private readonly storage: RaceStorage,
@@ -73,95 +57,252 @@ export class CourseModal {
     private readonly onSelectCustom: (bp: CustomPngBlueprint) => void,
     private readonly onPickPngFile: (file: File) => void
   ) {
-    this.root = document.getElementById('course-modal')!;
-    this.tierTabsEl = document.getElementById('course-tier-tabs')!;
-    this.gridEl = document.getElementById('course-grid')!;
-    this.sandboxSlotEl = document.getElementById('course-sandbox-slot')!;
-    this.summaryEl = document.getElementById('course-medal-summary')!;
-    this.fileInput = document.getElementById('png-file-input') as HTMLInputElement;
-    this.dropzoneEl = document.getElementById('png-dropzone')!;
-    this.btnClose = document.getElementById('btn-course-close') as HTMLButtonElement;
-
-    const uploadIconSlot = document.getElementById('ico-png-upload');
-    if (uploadIconSlot) uploadIconSlot.innerHTML = renderUiIcon('upload', 20);
-
-    this.bindEvents();
-    onLocaleChange(() => {
-      if (this.visible) {
-        this.renderCards(this.lastActiveCourseId, this.lastCustomBlueprints);
-      }
+    document.getElementById('ico-course-search')!.innerHTML = renderUiIcon('map', 17);
+    this.close.addEventListener('click', () => this.hide());
+    this.root.addEventListener('click', event => {
+      if (event.target === this.root) this.hide();
     });
-  }
-
-  private bindEvents(): void {
-    this.btnClose.addEventListener('click', () => {
-      this.hide();
-      this.btnClose.blur();
+    this.sandboxButton.addEventListener('click', () => this.select(official(sandbox)));
+    this.upload.addEventListener('click', () => {
+      this.file.value = '';
+      this.file.click();
     });
-
-    this.root.addEventListener('click', (e) => {
-      if (e.target === this.root) this.hide();
-    });
-
-    this.dropzoneEl.addEventListener('click', (event) => {
-      if (event.target === this.fileInput) return;
-      this.fileInput.value = '';
-      this.fileInput.click();
-    });
-
-    this.fileInput.addEventListener('change', () => {
-      const file = this.fileInput.files?.[0];
-      if (file) {
+    this.file.addEventListener('change', () => {
+      const file = this.file.files?.[0];
+      if (file && !this.roomConfirm) {
         this.hide();
         this.onPickPngFile(file);
       }
     });
-
-    this.dropzoneEl.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      this.dropzoneEl.classList.add('drag-over');
-    });
-    this.dropzoneEl.addEventListener('dragleave', () => {
-      this.dropzoneEl.classList.remove('drag-over');
-    });
-    this.dropzoneEl.addEventListener('drop', (e) => {
-      e.preventDefault();
-      this.dropzoneEl.classList.remove('drag-over');
-      const file = e.dataTransfer?.files?.[0];
-      if (file) {
-        this.hide();
-        this.onPickPngFile(file);
+    this.search.addEventListener('input', () => this.filter());
+    this.search.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        focusInView(this.grid.querySelector('button') ?? this.search);
       }
     });
-  }
-
-  open(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
-    const title = this.root.closest('.mode-title');
-    this.opener = title
-      ? title.querySelector('.game-menu-item.selected')
-      : document.getElementById('btn-courses');
-    this.visible = true;
-    const activeMeta = getCourseMetaById(activeCourseId);
-    if (activeMeta && activeMeta.order > 0) {
-      this.selectedTier = activeMeta.difficulty as OfficialDifficultyTier;
-    } else if (customBlueprints.some((bp) => bp.id === activeCourseId)) {
-      this.selectedTier = 'custom';
-    } else if (this.selectedTier === 'custom' && customBlueprints.length === 0) {
-      this.selectedTier = '简单';
+    document.getElementById('course-clear')!.addEventListener('click', () => {
+      this.search.value = '';
+      this.tier = 'all';
+      this.filter();
+      this.search.focus();
+    });
+    this.confirm.addEventListener('click', () => this.accept());
+    this.preview.addEventListener('click', () => this.setTip(this.tip.hidden));
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const tile = entry.target as HTMLButtonElement;
+          const item = this.entries.find(c => c.id === tile.dataset.id);
+          if (item && this.tiles.get(item.id) === tile) this.fillThumbnail(tile, item);
+          this.observer?.unobserve(tile);
+        }
+      }, { root: this.grid, rootMargin: '140px' });
     }
-    this.renderCards(activeCourseId, customBlueprints);
+    onLocaleChange(() => { if (this.visible) this.populate(); });
+  }
+
+  open(activeId: string, imports: CustomPngBlueprint[]): void {
+    this.opener = this.root.closest('.mode-title')?.querySelector('.game-menu-item.selected')
+      ?? document.getElementById('btn-courses');
+    this.show(activeId, imports);
+  }
+
+  openForRoom(activeId: string, opener: HTMLElement, onConfirm: (meta: CourseMeta) => void): void {
+    this.opener = opener;
+    this.roomConfirm = onConfirm;
+    this.show(activeId, []);
+  }
+
+  private show(activeId: string, imports: CustomPngBlueprint[]): void {
+    this.currentId = activeId;
+    this.imports = imports;
+    this.search.value = '';
+    this.tier = 'all';
+    this.visible = true;
     this.root.classList.remove('hidden');
-    this.root.scrollTop = 0;
-    this.gridEl.scrollTop = 0;
-    const active = this.root.querySelector<HTMLElement>('.stage-card.active, .sandbox-bar-btn.active')
-      ?? this.gridEl.querySelector<HTMLElement>('.stage-card');
-    focusInView(active ?? this.btnClose);
+    this.populate();
+    const target = activeId === sandbox.id ? this.sandboxButton : this.tiles.get(activeId);
+    focusInView(target ?? this.grid.querySelector('button') ?? this.close);
+  }
+
+  private populate(): void {
+    const preferred = this.selected?.id ?? this.currentId;
+    this.observer?.disconnect();
+    this.tiles.clear();
+    this.entries = ordered.map(official);
+    for (const custom of this.imports) {
+      this.entries.push({
+        id: custom.id, code: 'PNG', name: custom.name, custom, recent: false,
+        biome: `${custom.width}×${custom.height}`, difficulty: '自定义', tierLabel: tDifficulty('自定义'),
+      });
+    }
+    document.getElementById('course-modal-title')!.textContent = t(this.roomConfirm ? 'changeCourse' : 'pickCourse');
+    this.confirm.textContent = t(this.roomConfirm ? 'confirmCourse' : 'enterCourse');
+    this.search.setAttribute('aria-label', t('courseSearch'));
+    this.close.setAttribute('aria-label', t('btnBack'));
+    this.upload.hidden = this.pickingForRoom;
+    this.upload.innerHTML = `${renderUiIcon('upload', 17)}<span>${t('coursePngCompact')}</span>`;
+    this.sandboxButton.innerHTML = `${renderUiIcon('gamepad', 17)}<span>${t('titleSandbox')}</span>`;
+    this.upload.setAttribute('aria-label', t('coursePngCompact'));
+    this.sandboxButton.setAttribute('aria-label', t('titleSandbox'));
+    const records = ordered.map(m => this.storage.getRecord(m.id));
+    const golds = records.filter(r => r.bestMedal === 'gold').length;
+    const cleared = records.filter(r => r.bestMedal !== 'none').length;
+    const stars = records.reduce((n, r) => n + Math.min(3, r.bestStars), 0);
+    this.summary.innerHTML = `<span title="${t('tallyGold')}">${renderMedalSvg('gold', 20)}${golds}/${ordered.length}</span>
+      <span title="${t('tallyMedals')}">${renderMedalSvg('silver', 20)}${cleared}/${ordered.length}</span>
+      <span title="${t('tallyStars')}">${renderStarSvg(true, 15)}${stars}/${ordered.length * 3}</span>`;
+    this.tabs.replaceChildren();
+    const tiers: CourseTier[] = ['all', ...OFFICIAL_DIFFICULTY_TIERS, 'new'];
+    if (this.imports.length) tiers.push('自定义');
+    for (const tier of tiers) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.role = 'tab';
+      btn.dataset.tier = tier;
+      btn.setAttribute('aria-controls', 'course-grid');
+      btn.textContent = tier === 'all' ? t('courseAllShort') : tier === 'new' ? t('courseTierNew')
+        : tier === '自定义' ? t('courseTierCustom') : tDifficulty(tier);
+      const list = findCourses(this.entries, tier, '');
+      const won = list.filter(c => this.storage.getRecord(c.id).bestMedal !== 'none').length;
+      btn.title = `${btn.textContent} · ${won}/${list.length}`;
+      btn.addEventListener('click', () => {
+        this.tier = tier;
+        this.filter();
+        focusInView(btn);
+      });
+      this.tabs.append(btn);
+    }
+    this.filter(preferred);
+  }
+
+  private filter(preferred?: string): void {
+    this.filtered = findCourses(this.entries, this.tier, this.search.value);
+    for (const btn of this.tabs.querySelectorAll('button')) {
+      const selected = btn.dataset.tier === this.tier;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.tabIndex = selected ? 0 : -1;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const item of this.filtered) {
+      const tile = this.tiles.get(item.id) ?? this.makeCard(item);
+      fragment.append(tile);
+    }
+    this.grid.replaceChildren(fragment);
+    this.grid.scrollTop = 0;
+    this.grid.hidden = !this.filtered.length;
+    document.getElementById('course-empty')!.hidden = !!this.filtered.length;
+    document.getElementById('course-count')!.textContent = t('courseCount', { n: this.filtered.length });
+    const preferredItem = preferred === sandbox.id ? official(sandbox)
+      : this.filtered.find(c => c.id === preferred);
+    this.select(preferredItem ?? this.filtered[0]);
+  }
+
+  private makeCard(item: Choice): HTMLButtonElement {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'race-card';
+    tile.dataset.id = item.id;
+    tile.dataset.tier = item.difficulty;
+    tile.setAttribute('aria-current', String(item.id === this.currentId));
+    const rec = this.storage.getRecord(item.id);
+    tile.innerHTML = `<span class="card-view">
+      <span class="stage-code-tag"><span>STAGE </span>${item.code}</span>
+      ${rec.bestMedal !== 'none' ? renderMedalSvg(rec.bestMedal, 22) : ''}
+      </span><span class="card-caption"><b></b><small></small></span>`;
+    tile.querySelector('b')!.textContent = item.name;
+    tile.querySelector('small')!.textContent = item.tierLabel;
+    tile.title = `${item.code} · ${item.name} · ${item.biome} · ${item.tierLabel}`;
+    tile.addEventListener('focus', () => this.select(item));
+    tile.addEventListener('click', event => {
+      this.select(item);
+      // Keyboard navigation already previewed this tile on focus. Room changes
+      // always require an explicit confirmation, even on a keyboard.
+      if (event.detail === 0 && !this.roomConfirm) this.accept();
+    });
+    this.tiles.set(item.id, tile);
+    if (this.observer) this.observer.observe(tile);
+    else this.fillThumbnail(tile, item);
+    return tile;
+  }
+
+  private fillThumbnail(tile: HTMLButtonElement, item: Choice): void {
+    const view = tile.querySelector('.card-view')!;
+    if ('meta' in item) {
+      const thumb = new Image();
+      thumb.alt = '';
+      thumb.src = getCourseThumbnail(item.meta);
+      view.prepend(thumb);
+    } else {
+      const thumb = document.createElement('canvas');
+      thumb.width = 320;
+      thumb.height = 112;
+      thumb.getContext('2d')?.drawImage(item.custom.sourceCanvas, 0, 0, thumb.width, thumb.height);
+      view.prepend(thumb);
+    }
+  }
+
+  private setTip(open: boolean): void {
+    this.tip.hidden = !open;
+    this.preview.setAttribute('aria-expanded', String(open));
+  }
+
+  private select(item?: Choice): void {
+    this.setTip(false);
+    if (this.selected) this.tiles.get(this.selected.id)?.setAttribute('aria-pressed', 'false');
+    this.selected = item;
+    this.confirm.disabled = !item || (this.pickingForRoom && item.id === this.currentId);
+    this.preview.disabled = !item;
+    this.sandboxButton.setAttribute('aria-pressed', String(item?.id === sandbox.id));
+    const name = document.getElementById('course-preview-name')!;
+    const info = document.getElementById('course-preview-info')!;
+    if (!item) {
+      name.textContent = info.textContent = this.tip.textContent = '';
+      return;
+    }
+    this.tiles.get(item.id)?.setAttribute('aria-pressed', 'true');
+    const rec = this.storage.getRecord(item.id);
+    name.textContent = `${item.code}　${item.name}`;
+    const details = [item.biome, item.tierLabel];
+    if ('meta' in item) details.push(t('courseGoldLine', { time: formatRaceTime(item.meta.medals.gold) }));
+    if (rec.bestTimeSec != null) {
+      details.push(`PB ${formatFinishTime(rec.bestTimeSec)}`, `★ ${rec.bestStars}/3`);
+      if (rec.bestRank) details.push(rec.bestRank);
+    }
+    info.textContent = details.join(' · ');
+    this.tip.replaceChildren();
+    const heading = document.createElement('strong');
+    heading.textContent = `${name.textContent} · ${t('courseDetails')}`;
+    const description = document.createElement('p');
+    description.textContent = 'meta' in item ? tCourseDesc(item.meta.id, item.meta.description)
+      : t('courseCustomDesc', { count: item.custom.checkpoints.length });
+    this.tip.append(heading, description);
+    if (('meta' in item ? item.meta : item.custom).allowGrenades) {
+      this.tip.insertAdjacentHTML('beforeend', renderUiIcon('grenade', 15));
+    }
+    this.tip.append(info.textContent);
+  }
+
+  private accept(): void {
+    const item = this.selected;
+    if (!item || this.confirm.disabled) return;
+    const room = this.roomConfirm;
+    this.hide(!!room);
+    if ('meta' in item) (room ?? this.onSelectOfficial)(item.meta);
+    else this.onSelectCustom(item.custom);
   }
 
   hide(restoreFocus = true): void {
     if (!this.visible) return;
     this.visible = false;
     this.root.classList.add('hidden');
+    this.observer?.disconnect();
+    this.grid.replaceChildren();
+    this.tiles.clear();
+    this.selected = this.roomConfirm = undefined;
     if (restoreFocus) {
       const target = this.opener?.getClientRects().length ? this.opener : document.getElementById('btn-pause');
       target?.focus({ preventScroll: true });
@@ -170,293 +311,42 @@ export class CourseModal {
   }
 
   navigate(event: KeyboardEvent): boolean {
-    const current = document.activeElement as HTMLElement;
     const code = event.code;
-    if (current === this.dropzoneEl && (code === 'Enter' || code === 'Space')) {
-      event.preventDefault();
-      if (!event.repeat) this.dropzoneEl.click();
-      return true;
-    }
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(code)) return false;
     event.preventDefault();
-    const cards = [...this.gridEl.querySelectorAll<HTMLButtonElement>('.stage-card')];
-    const tabs = [...this.tierTabsEl.querySelectorAll<HTMLButtonElement>('button')];
-    const tab = tabs.find(btn => btn.classList.contains('active'));
-    const selected = cards.find(btn => btn.classList.contains('active')) ?? cards[0];
-    const i = cards.indexOf(current as HTMLButtonElement);
-    const j = tabs.indexOf(current as HTMLButtonElement);
+    const cards = [...this.grid.querySelectorAll('button')];
+    const tabs = [...this.tabs.querySelectorAll('button')];
+    const active = document.activeElement as HTMLButtonElement;
+    const i = cards.indexOf(active);
+    const j = tabs.indexOf(active);
     if (j >= 0) {
-      if (code === 'ArrowDown') focusInView(selected);
-      else if (code === 'ArrowUp') focusInView(this.btnClose);
+      if (code === 'ArrowDown') focusInView(cards[0] ?? this.search);
+      else if (code === 'ArrowUp') focusInView(this.search);
       else {
         const to = code === 'Home' ? 0 : code === 'End' ? tabs.length - 1
           : (j + (code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
         tabs[to].click();
       }
     } else if (i >= 0) {
-      // Read the rendered row so rotation and responsive breakpoints work mid-dialog.
-      const firstOfSecondRow = cards.findIndex(card => card.offsetTop !== cards[0].offsetTop);
-      const columns = firstOfSecondRow > 0 ? firstOfSecondRow : cards.length;
-      if (code === 'ArrowUp' && i < columns) focusInView(tab);
-      else if (code === 'ArrowDown' && Math.floor(i / columns) === Math.floor((cards.length - 1) / columns)) {
-        focusInView(this.sandboxSlotEl.querySelector('button'));
-      } else {
+      const row = cards.findIndex(card => card.offsetTop !== cards[0].offsetTop);
+      const columns = row > 0 ? row : cards.length;
+      if (code === 'ArrowUp' && i < columns) focusInView(tabs.find(tab => tab.tabIndex === 0));
+      else if (code === 'ArrowDown' && i + columns >= cards.length) focusInView(this.confirm.disabled ? this.preview : this.confirm);
+      else {
         const to = code === 'Home' ? 0 : code === 'End' ? cards.length - 1
           : i + (code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : code === 'ArrowUp' ? -columns : columns);
         focusInView(cards[Math.max(0, Math.min(cards.length - 1, to))]);
       }
-    } else if (current === this.btnClose) {
-      focusInView(tab);
-    } else if (current === this.dropzoneEl || this.sandboxSlotEl.contains(current)) {
-      if (code === 'ArrowUp') focusInView(cards.at(-1));
-      else if (code === 'ArrowLeft') focusInView(this.sandboxSlotEl.querySelector('button'));
-      else if (code === 'ArrowRight') focusInView(this.dropzoneEl);
-    } else focusInView(selected);
+    } else {
+      focusInView(this.grid.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? cards[0] ?? this.search);
+    }
     return true;
   }
 
-  toggle(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
+  toggle(activeId: string, imports: CustomPngBlueprint[]): void {
     if (this.visible) this.hide();
-    else this.open(activeCourseId, customBlueprints);
+    else this.open(activeId, imports);
   }
 
-  private getThumb(meta: CourseMeta): string {
-    return getCourseThumbnail(meta);
-  }
-
-  /**
-   * Pre-bakes a stage's panoramic terrain thumbnail during the boot loading screen
-   * so opening Stage Select later is completely instantaneous (0ms stutter).
-   */
-  prebakeThumbnail(meta: CourseMeta): void {
-    this.getThumb(meta);
-  }
-
-  private renderTierTabs(customBlueprints: CustomPngBlueprint[]): void {
-    this.tierTabsEl.innerHTML = '';
-
-    const makeTab = (
-      tier: CourseFilterTier,
-      label: string,
-      badge: string
-    ) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.role = 'tab';
-      btn.tabIndex = this.selectedTier === tier ? 0 : -1;
-      btn.setAttribute('aria-controls', 'course-grid');
-      btn.setAttribute('aria-selected', String(this.selectedTier === tier));
-      btn.className = `tier-tab-btn${this.selectedTier === tier ? ' active' : ''}`;
-      btn.style.setProperty('--tier-accent', TIER_ACCENT[tier]);
-      btn.innerHTML = `<span class="tier-tab-dot" aria-hidden="true"></span><span>${label}</span><span class="tier-tab-count mono">${badge}</span>`;
-      btn.addEventListener('click', () => {
-        if (this.selectedTier === tier) return;
-        this.selectedTier = tier;
-        this.renderCards(this.lastActiveCourseId, this.lastCustomBlueprints);
-        focusInView(this.tierTabsEl.querySelector<HTMLButtonElement>('.active'));
-        this.gridEl.scrollTop = 0;
-      });
-      this.tierTabsEl.appendChild(btn);
-    };
-
-    makeTab('new', t('courseTierNew'), String(NEW_COURSES.length));
-    for (const tier of OFFICIAL_DIFFICULTY_TIERS) {
-      const list = getCoursesByDifficulty(tier);
-      const cleared = list.filter((m) => this.storage.getRecord(m.id).bestMedal !== 'none').length;
-      makeTab(tier, tDifficulty(tier), `${cleared}/${list.length}`);
-    }
-
-    const totalOfficial = COURSE_CATALOG.filter((c) => c.order > 0).length;
-    makeTab('all', t('courseTierAll'), String(totalOfficial));
-
-    if (customBlueprints.length > 0) {
-      makeTab('custom', t('courseTierCustom'), String(customBlueprints.length));
-    }
-  }
-
-  private renderCards(activeCourseId: string, customBlueprints: CustomPngBlueprint[]): void {
-    this.lastActiveCourseId = activeCourseId;
-    this.lastCustomBlueprints = customBlueprints;
-    if (this.selectedTier === 'custom' && customBlueprints.length === 0) {
-      this.selectedTier = '简单';
-    }
-    this.gridEl.innerHTML = '';
-
-    // Medal & star tally across all 30 official stages
-    let officialCount = 0;
-    let golds = 0;
-    let totalMedals = 0;
-    let totalStarsEarned = 0;
-    for (const meta of COURSE_CATALOG) {
-      if (meta.order <= 0) continue;
-      officialCount++;
-      const rec = this.storage.getRecord(meta.id);
-      if (rec.bestMedal === 'gold') golds++;
-      if (rec.bestMedal !== 'none') totalMedals++;
-      totalStarsEarned += Math.min(3, rec.bestStars || 0);
-    }
-
-    this.summaryEl.innerHTML = `
-      <span class="tally-item">${renderMedalSvg('gold', 24)}<span>${t('tallyGold')} <b class="tally-num">${golds}/${officialCount}</b></span></span>
-      <span class="tally-item">${renderMedalSvg('silver', 24)}<span>${t('tallyMedals')} <b class="tally-num">${totalMedals}/${officialCount}</b></span></span>
-      <span class="tally-item">${renderStarSvg(true, 18)}<span>${t('tallyStars')} <b class="tally-num">${totalStarsEarned}/${officialCount * 3}</b></span></span>
-    `;
-
-    this.renderTierTabs(customBlueprints);
-
-    // Put Training Sandbox (00) into the sleek compact bottom utility bar beside PNG Import!
-    this.sandboxSlotEl.innerHTML = '';
-    const sandboxMeta = COURSE_CATALOG.find((c) => c.order === 0);
-    if (sandboxMeta) {
-      const rec = this.storage.getRecord(sandboxMeta.id);
-      const thumbUrl = this.getThumb(sandboxMeta);
-      const localizedName = tCourseName(sandboxMeta.id, sandboxMeta.name);
-      const localizedDiff = tDifficulty(sandboxMeta.difficulty);
-      const sb = document.createElement('button');
-      sb.className = `sandbox-bar-btn ${sandboxMeta.id === activeCourseId ? 'active' : ''}`;
-      const pbStr =
-        rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
-      const starCount = Math.min(3, rec.bestStars || 0);
-      sb.innerHTML = `
-        <img class="sandbox-mini-thumb" src="${thumbUrl}" alt="${localizedName}" />
-        <div class="sandbox-bar-info">
-          <div class="sandbox-bar-top">
-            <span class="stage-code-tag mono">STAGE 00</span>
-            <b>${localizedName}</b>
-            <span class="diff-tag diff-train">${localizedDiff}</span>
-          </div>
-          <div class="sandbox-bar-meta">
-            <span class="mono">PB ${pbStr}</span>
-            <span class="stage-stars-group">${renderStarRowSvg(starCount, 3, 14)}</span>
-          </div>
-        </div>
-        <span class="sandbox-bar-medal">${renderMedalSvg(rec.bestMedal, 28)}</span>
-      `;
-      sb.addEventListener('click', () => {
-        this.hide(false);
-        this.onSelectOfficial(sandboxMeta);
-        sb.blur();
-      });
-      this.sandboxSlotEl.appendChild(sb);
-    }
-
-    // Keep the expansion in release order, across difficulty boundaries.
-    const visibleOfficial =
-      this.selectedTier === 'new' ? NEW_COURSES :
-      this.selectedTier === 'custom'
-        ? []
-        : this.selectedTier === 'all'
-          ? COURSE_CATALOG.filter((c) => c.order > 0).sort((a, b) => a.order - b.order)
-          : getCoursesByDifficulty(this.selectedTier);
-
-    for (const meta of visibleOfficial) {
-      const rec = this.storage.getRecord(meta.id);
-      const theme = BIOME_THEMES[meta.biome];
-      const thumbUrl = this.getThumb(meta);
-      const localizedName = tCourseName(meta.id, meta.name);
-      const localizedDesc = tCourseDesc(meta.id, meta.description);
-      const localizedBiome = tBiomeLabel(meta.biome, theme.label);
-      const localizedDiff = tDifficulty(meta.difficulty);
-
-      const card = document.createElement('button');
-      card.className = `stage-card ${meta.id === activeCourseId ? 'active' : ''}`;
-      card.setAttribute('aria-current', String(meta.id === activeCourseId));
-      card.style.setProperty('--biome-accent', theme.accentHex);
-
-      const pbStr =
-        rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
-      const starCount = Math.min(3, rec.bestStars || 0);
-      const rankHtml = rec.bestRank
-        ? `<div class="stage-rank-float">${renderRankCrestSvg(rec.bestRank, 42)}</div>`
-        : '';
-      const medalHtml =
-        rec.bestMedal !== 'none'
-          ? renderMedalSvg(rec.bestMedal, 30)
-          : renderMedalSvg('none', 26);
-
-      card.innerHTML = `
-        <div class="stage-thumb-wrap">
-          <img class="stage-thumb-img${meta.skyPreview ? ' sky-thumb' : ''}" src="${thumbUrl}" alt="${localizedName}" />
-          <div class="stage-thumb-scrim"></div>
-          <div class="stage-thumb-badges">
-            <span class="stage-code-tag mono"><span class="stage-code-prefix">STAGE </span>${meta.code}</span>
-            <span class="stage-diff-group">
-              ${meta.allowGrenades ? `<span class="stage-bomb-pill" title="${t('courseBombTip', { key: 'G' })}">${renderUiIcon('grenade', 11)}<span class="stage-bomb-key"> G</span></span>` : ''}
-              <span class="diff-tag ${DIFF_CLASS[meta.difficulty]}">${localizedDiff}</span>
-            </span>
-          </div>
-          ${rankHtml}
-        </div>
-        <div class="stage-body">
-          <div class="stage-name-line">
-            <span class="stage-name">${localizedName}</span>
-            <span class="stage-biome-sub">${localizedBiome}</span>
-          </div>
-          <p class="stage-desc">${localizedDesc}</p>
-          <div class="stage-foot">
-            <div class="stage-pb-col">
-              <span class="stage-pb-val mono ${rec.bestTimeSec === null ? 'empty' : ''}">PB ${pbStr}</span>
-              <span class="stage-gold-hint mono">${t('courseGoldLine', { time: formatRaceTime(meta.medals.gold) })}</span>
-            </div>
-            <span class="stage-stars-group">${renderStarRowSvg(starCount, 3, 16)}</span>
-            <span>${medalHtml}</span>
-          </div>
-        </div>
-      `;
-
-      card.addEventListener('click', () => {
-        this.hide(false);
-        this.onSelectOfficial(meta);
-        card.blur();
-      });
-      this.gridEl.appendChild(card);
-    }
-
-    // Custom imported PNG stages (shown in 'all' or 'custom' tabs)
-    const visibleCustom =
-      this.selectedTier === 'all' || this.selectedTier === 'custom' ? customBlueprints : [];
-    for (const bp of visibleCustom) {
-      const rec = this.storage.getRecord(bp.id);
-      const card = document.createElement('button');
-      card.className = `stage-card ${bp.id === activeCourseId ? 'active' : ''}`;
-      card.setAttribute('aria-current', String(bp.id === activeCourseId));
-      card.style.setProperty('--biome-accent', '#4ee3ff');
-      const pbStr =
-        rec.bestTimeSec !== null ? formatRaceTime(rec.bestTimeSec) : t('courseUnfinished');
-
-      card.innerHTML = `
-        <div class="stage-thumb-wrap">
-          <div class="stage-thumb-scrim"></div>
-          <div class="stage-thumb-badges">
-            <span class="stage-code-tag mono">CUSTOM PNG</span>
-            <span class="stage-diff-group">
-              ${bp.allowGrenades ? `<span class="stage-bomb-pill">${renderUiIcon('grenade', 11)}<span class="stage-bomb-key"> G</span></span>` : ''}
-              <span class="diff-tag diff-custom">${tDifficulty('自定义')}</span>
-            </span>
-          </div>
-          ${rec.bestRank ? `<div class="stage-rank-float">${renderRankCrestSvg(rec.bestRank, 40)}</div>` : ''}
-        </div>
-        <div class="stage-body">
-          <div class="stage-name-line">
-            <span class="stage-name">${bp.name}</span>
-            <span class="stage-biome-sub">${bp.width}×${bp.height}</span>
-          </div>
-          <p class="stage-desc">${t('courseCustomDesc', { count: bp.checkpoints.length })}</p>
-          <div class="stage-foot">
-            <div class="stage-pb-col">
-              <span class="stage-pb-val mono ${rec.bestTimeSec === null ? 'empty' : ''}">PB ${pbStr}</span>
-            </div>
-            <span>${renderMedalSvg(rec.bestMedal, 26)}</span>
-          </div>
-        </div>
-      `;
-
-      card.addEventListener('click', () => {
-        this.hide(false);
-        this.onSelectCustom(bp);
-        card.blur();
-      });
-      this.gridEl.appendChild(card);
-    }
-  }
+  prebakeThumbnail(meta: CourseMeta): void { getCourseThumbnail(meta); }
 }

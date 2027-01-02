@@ -92,6 +92,51 @@ async function keyboard(browser) {
   await p.context().close();
 }
 
+async function browseCourses(browser) {
+  const page = await screen(browser, 320, 480, true);
+  await fits(page, '#btn-title-settings', '#btn-title-play', '#btn-title-profile', '#btn-title-courses');
+  await page.locator('#btn-title-settings').tap();
+  await page.locator('#pause-modal:not(.hidden)').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#pause-modal.hidden').waitFor({ state: 'attached' });
+  await page.locator('#btn-title-courses').tap();
+  await page.locator('.race-card img').first().waitFor();
+  assert.equal(await page.locator('.race-card').count(), 206);
+  await fits(page, '#course-search', '#btn-course-confirm', '#btn-course-close', '#course-sandbox', '#png-dropzone');
+  assert(await page.locator('.race-card').first().evaluate(card => card.clientHeight >= 70));
+  await page.locator('#course-search').fill('不存在的关卡');
+  assert(await page.locator('#btn-course-confirm').isDisabled());
+  await page.locator('#course-clear').tap();
+  await page.locator('#course-search').fill('不落城');
+  await page.locator('.race-card').tap();
+  assert.match(await page.locator('#course-preview-name').innerText(), /206/);
+  await page.locator('#course-preview').tap();
+  assert(await page.locator('#course-tip').isVisible());
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.locator('#app:not(.mode-portrait)').waitFor();
+  await fits(page, '#btn-course-confirm', '#course-search', '#btn-course-close');
+  await page.locator('#btn-course-confirm').tap();
+  await page.locator('#app:not(.mode-title)').waitFor();
+  await page.waitForFunction(() => document.querySelector('#hud-stage-code').textContent === '206');
+  for (const [width, height] of [[568,320], [320,568], [844,390], [390,844]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(flag => document.querySelector('#app').classList.contains('mode-portrait') === flag, height > width);
+    const bad = await page.evaluate(() => {
+      const controls = document.querySelector('#btn-rooms').getBoundingClientRect();
+      return ['hud-timer', 'hud-speed', 'hud-stars', 'hud-flags', 'hud-next-medal', 'hud-progress-track']
+        .filter(id => {
+          const el = document.getElementById(id);
+          const rect = el.getBoundingClientRect();
+          return !rect.width || rect.left < 0 || rect.top < 0 || rect.right > controls.left ||
+            rect.bottom > 78 || el.scrollWidth > el.clientWidth + 2;
+        });
+    });
+    assert.deepEqual(bad, [], `race readouts at ${width}×${height}: ${bad.join(', ')}`);
+    await fits(page, '#btn-rooms', '#btn-pause', '#touch-btn-rope', '#touch-btn-jump');
+  }
+  await page.context().close();
+}
+
 async function room(browser) {
   const host = await screen(browser, 568, 320, true);
   // Return as a known player. The first tap both unlocks audio and opens
@@ -151,9 +196,10 @@ try {
     const browser = await (driver[name] ?? driver.default[name]).launch({ headless: true });
     try {
       await keyboard(browser);
+      await browseCourses(browser);
       await room(browser);
       assert.deepEqual(errors, []);
-      console.log(name, 'passed keyboard selection, touch onboarding, invite, music loading order, rules, ready, rotation and start');
+      console.log(name, 'passed keyboard selection, course search, top HUD, touch onboarding, invite, music loading order, rules, ready, rotation and start');
     } finally {
       await browser.close();
     }

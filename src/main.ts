@@ -221,7 +221,8 @@ class MochiRopeApp {
 
   // Title Screen elements
   private elTitleOverlay = document.getElementById('title-overlay')!;
-  private elTitleLangBar = document.getElementById('title-lang-bar');
+  private elTitleLangBar = document.getElementById('title-lang-bar') as HTMLSelectElement;
+  private btnTitleSettings = document.getElementById('btn-title-settings') as HTMLButtonElement;
   private icoTitleLang = document.getElementById('ico-title-lang');
   private elTitleStats = document.getElementById('title-progress-stats')!;
   private titleMenuButtons: HTMLButtonElement[];
@@ -619,6 +620,7 @@ class MochiRopeApp {
             (this.titleMenuIndex + dir + this.titleMenuButtons.length) %
               this.titleMenuButtons.length
           );
+          this.titleMenuButtons[this.titleMenuIndex].focus({ preventScroll: true });
           return true;
         }
         if (this.pauseOpen) {
@@ -916,7 +918,13 @@ class MochiRopeApp {
   }
 
   private initStaticIcons(): void {
-    if (this.icoTitleLang) this.icoTitleLang.innerHTML = renderUiIcon('globe', 14);
+    if (this.icoTitleLang) this.icoTitleLang.innerHTML = renderUiIcon('globe', 16);
+    document.getElementById('ico-title-settings')!.innerHTML = renderUiIcon('sliders', 16);
+    document.getElementById('ico-title-start')!.innerHTML = renderUiIcon('arrowRight', 24);
+    document.getElementById('ico-title-courses')!.innerHTML = renderUiIcon('map', 21);
+    document.getElementById('ico-title-rooms')!.innerHTML = renderUiIcon('users', 21);
+    document.getElementById('ico-title-board')!.innerHTML = renderUiIcon('trophy', 17);
+    document.getElementById('ico-title-sandbox')!.innerHTML = renderUiIcon('gamepad', 17);
     if (this.icoPauseRopeMode) this.icoPauseRopeMode.innerHTML = renderUiIcon('spark', 15);
     this.icoPauseGhost.innerHTML = renderUiIcon('ghost', 15);
     this.icoPauseMusic.innerHTML = renderUiIcon('music', 15);
@@ -932,11 +940,12 @@ class MochiRopeApp {
   private applyLocale(): void {
     applyStaticI18n();
     const cur = getLocale();
-    if (this.elTitleLangBar) {
-      this.elTitleLangBar.querySelectorAll<HTMLButtonElement>('.lang-pill').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.locale === cur);
-      });
-    }
+    this.elTitleLangBar.value = cur;
+    document.getElementById('home-language')!.textContent = getLocaleMeta(cur).nativeName;
+    const name = t('brandLogo');
+    const split = name.includes(' ') ? name.indexOf(' ') + 1 : 2;
+    document.getElementById('title-first')!.textContent = name.slice(0, split);
+    document.getElementById('title-last')!.textContent = name.slice(split);
     this.valPauseLang.textContent = getLocaleMeta(cur).nativeName;
     this.syncKeycapHints();
     if (this.course) {
@@ -2015,8 +2024,7 @@ class MochiRopeApp {
   }
 
   private syncProfileUi(): void {
-    this.elTitleProfileDot.style.background = this.profile.colorHex;
-    this.elTitleProfileDot.style.color = this.profile.colorHex;
+    this.elTitleProfileDot.innerHTML = renderMochiAvatarSvg(this.profile.colorHex, 38);
     this.elTitleProfileName.textContent = this.profile.nickname;
   }
 
@@ -2100,11 +2108,24 @@ class MochiRopeApp {
     const id = this.profileSetupModal.visible ? 'profile-setup-modal'
       : this.keybindModal.visible ? 'keybind-modal'
       : this.pngImportModal.visible ? 'png-modal'
+      : this.courseModal.visible ? 'course-modal'
       : this.roomModal.visible ? 'room-modal'
       : this.leaderboardModal.visible ? 'leaderboard-modal'
-      : this.courseModal.visible ? 'course-modal'
       : this.finishModal.visible ? 'finish-modal'
+      : this.pauseOpen && this.inTitleScreen ? 'pause-modal'
       : null;
+    if (!id && this.inTitleScreen && !this.bootLoading) {
+      if (event.code === 'Tab') {
+        cycleFocus(this.elTitleOverlay, event);
+        return true;
+      }
+      if (event.target === this.elTitleLangBar) return true;
+      if (event.target instanceof HTMLButtonElement && this.elTitleOverlay.contains(event.target) &&
+          (event.code === 'Enter' || event.code === 'Space')) {
+        if (event.repeat) event.preventDefault();
+        return true;
+      }
+    }
     if (!id) return false;
     if (event.isComposing) return true;
     const root = document.getElementById(id)!;
@@ -2134,6 +2155,7 @@ class MochiRopeApp {
     }
     // Keep explicit menu shortcuts, but never queue moves or toggle ghosts behind a dialog.
     if (id === 'finish-modal' && this.keyBindings.matches('reset', code)) return false;
+    if (this.courseModal.pickingForRoom) return true;
     if (['course-modal', 'leaderboard-modal', 'room-modal', 'finish-modal'].includes(id)) {
       if (this.keyBindings.matches('toggleRooms', code) ||
           this.keyBindings.matches('toggleLeaderboard', code) ||
@@ -2157,16 +2179,16 @@ class MochiRopeApp {
       this.pngImportModal.hide();
       return;
     }
+    if (this.courseModal.visible) {
+      this.courseModal.hide();
+      return;
+    }
     if (this.roomModal.visible) {
       this.roomModal.hide();
       return;
     }
     if (this.leaderboardModal.visible) {
       this.leaderboardModal.hide();
-      return;
-    }
-    if (this.courseModal.visible) {
-      this.courseModal.hide();
       return;
     }
     if (this.finishModal.visible) {
@@ -2177,7 +2199,9 @@ class MochiRopeApp {
       this.tuningPanel.hide();
       return;
     }
-    if (!this.inTitleScreen) {
+    if (this.inTitleScreen && this.pauseOpen) {
+      this.closePause();
+    } else if (!this.inTitleScreen) {
       this.sound.playUiClick();
       this.togglePause();
     }
@@ -2220,6 +2244,7 @@ class MochiRopeApp {
     this.inTitleScreen = false;
     this.appRoot.classList.remove('mode-title');
     this.elTitleOverlay.classList.add('hidden');
+    this.elTitleOverlay.inert = true;
     this.input.clearQueued();
     this.syncRoomHud();
 
@@ -2239,6 +2264,7 @@ class MochiRopeApp {
     this.inTitleScreen = true;
     this.appRoot.classList.add('mode-title');
     this.elTitleOverlay.classList.remove('hidden');
+    this.elTitleOverlay.inert = false;
     this.setTitleMenuIndex(0);
     this.loadActiveSource(true);
     this.updateTitleStats();
@@ -2247,6 +2273,13 @@ class MochiRopeApp {
   }
 
   private updateTitleStats(): void {
+    if (this.course) {
+      const stageLabel = document.getElementById('title-stage')!;
+      stageLabel.textContent = stageLabel.title = this.getLocalizedCourseTitle();
+      const returning = this.activeSource.kind === 'custom' || this.activeSource.meta.order !== 1 ||
+        this.record.attempts > 0 || this.record.bestTimeSec !== null;
+      document.getElementById('title-start-label')!.textContent = t(returning ? 'titleContinue' : 'titlePlay');
+    }
     let officialCount = 0;
     let golds = 0;
     let totalStars = 0;
@@ -2258,8 +2291,8 @@ class MochiRopeApp {
       totalStars += Math.min(3, rec.bestStars || 0);
     }
     this.elTitleStats.innerHTML = `
-      <span class="tally-item">${renderMedalSvg('gold', 24)}<span>${t('tallyGold')} <b class="tally-num">${golds}/${officialCount}</b></span></span>
-      <span class="tally-item">${renderStarSvg(true, 18)}<span>${t('tallyStars')} <b class="tally-num">${totalStars}/${officialCount * 3}</b></span></span>
+      <span title="${t('tallyGold')}">${renderMedalSvg('gold', 24)}<b>${golds}</b> / ${officialCount}</span>
+      <span title="${t('tallyStars')}">${renderStarSvg(true, 19)}<b>${totalStars}</b> / ${officialCount * 3}</span>
     `;
   }
 
@@ -2275,9 +2308,11 @@ class MochiRopeApp {
     this.setPauseMenuIndex(0);
     this.syncPauseToggles();
     this.elPauseModal.classList.remove('hidden');
+    if (this.inTitleScreen) this.btnPauseResume.focus({ preventScroll: true });
   }
 
   private closePause(): void {
+    if (this.pauseOpen && this.inTitleScreen) this.btnTitleSettings.focus({ preventScroll: true });
     this.pauseOpen = false;
     this.elPauseModal.classList.add('hidden');
     this.input.clearQueued();
@@ -2289,6 +2324,8 @@ class MochiRopeApp {
   }
 
   private syncPauseToggles(): void {
+    document.getElementById('pause-heading')!.textContent = t(this.inTitleScreen ? 'titleSettings' : 'pauseHeading');
+    this.btnPauseResume.querySelector('.curtain-text')!.textContent = t(this.inTitleScreen ? 'btnBack' : 'pauseResume');
     const ropeMode = this.keyBindings.getRopeControlMode();
     if (this.valPauseRopeMode) {
       this.valPauseRopeMode.textContent =
@@ -2382,6 +2419,7 @@ class MochiRopeApp {
 
     // Title Menu Hover & Click
     this.titleMenuButtons.forEach((btn, idx) => {
+      btn.addEventListener('focus', () => this.setTitleMenuIndex(idx));
       btn.addEventListener('mouseenter', () => {
         if (this.titleMenuIndex !== idx) {
           this.setTitleMenuIndex(idx);
@@ -2404,16 +2442,16 @@ class MochiRopeApp {
       this.btnTitleProfile.blur();
     });
 
-    // Title Screen Top-Right 4-Language Switcher (ZH / EN / JA / ES)
-    this.elTitleLangBar?.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('.lang-pill');
-      const next = btn?.dataset.locale as LocaleId | undefined;
-      if (!btn || !next) return;
+    this.elTitleLangBar.addEventListener('change', () => {
       this.sound.unlock();
       this.sound.playUiClick();
-      setLocale(next);
-      this.showToast(t('toastLangChanged', { lang: getLocaleMeta(next).nativeName }), 1600);
-      btn.blur();
+      setLocale(this.elTitleLangBar.value as LocaleId);
+      this.elTitleLangBar.blur();
+    });
+    this.btnTitleSettings.addEventListener('click', () => {
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.openPause();
     });
 
     // HUD Active Rival quick cancel
@@ -2714,6 +2752,7 @@ class MochiRopeApp {
     window.addEventListener('dragenter', (e) => {
       if (e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
+        if (this.roomClient.inRoom) return;
         this.dragCounter++;
         this.elDropOverlay.classList.remove('hidden');
       }
@@ -2734,7 +2773,7 @@ class MochiRopeApp {
       this.dragCounter = 0;
       this.elDropOverlay.classList.add('hidden');
       const file = e.dataTransfer?.files?.[0];
-      if (file && file.type.startsWith('image/')) {
+      if (file && file.type.startsWith('image/') && !this.roomClient.inRoom) {
         this.courseModal.hide();
         this.finishModal.hide();
         this.closePause();

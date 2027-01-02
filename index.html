@@ -53,6 +53,8 @@
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/ui/dialogs.css" />
     <link rel="stylesheet" href="/src/ui/race.css" />
+    <link rel="stylesheet" href="/src/ui/lobby.css" />
+    <link rel="stylesheet" href="/src/ui/courses.css" />
   </head>
   <body>
     <div id="app" class="mode-title">
@@ -218,131 +220,59 @@
            STEAM INDIE LIVE-CANVAS TITLE SCREEN (Asymmetric Left Composition)
            ========================================================= -->
       <div id="title-overlay" class="title-overlay">
-        <div class="title-scrim"></div>
-        <!-- Borderless Top-Right 4-Language Switcher (ZH / EN / JA / ES) -->
-        <div id="title-lang-bar" class="title-lang-bar" role="group" aria-label="Language">
-          <span id="ico-title-lang" class="title-lang-ico"></span>
-          <button type="button" class="lang-pill active" data-locale="zh-CN">中文</button>
-          <button type="button" class="lang-pill" data-locale="en">EN</button>
-          <button type="button" class="lang-pill" data-locale="ja">日本語</button>
-          <button type="button" class="lang-pill" data-locale="es">ES</button>
+        <div class="title-light" aria-hidden="true"></div>
+        <img class="title-flight" src="/src/ui/title-flight.svg" alt="" draggable="false" />
+        <header class="home-tools">
+          <button id="btn-title-profile" type="button" data-i18n-title="titleProfileTooltip">
+            <span id="title-profile-dot"></span>
+            <span id="title-profile-name"></span>
+            <small data-i18n="titleProfile">个人资料</small>
+          </button>
+          <label class="home-lang">
+            <span id="ico-title-lang"></span>
+            <span id="home-language"></span>
+            <select id="title-lang-bar" data-i18n-title="pauseLanguage" aria-label="Language">
+              <option value="zh-CN">简体中文</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+              <option value="es">Español</option>
+            </select>
+          </label>
+          <button id="btn-title-settings" type="button">
+            <span id="ico-title-settings"></span><span data-i18n="titleSettings">设置</span>
+          </button>
+        </header>
+
+        <div class="home-main">
+          <h1 class="home-wordmark"><span id="title-first"></span><span id="title-last"></span></h1>
+          <div class="home-latin" aria-hidden="true">MOCHI ROPE</div>
+          <nav id="title-menu" aria-label="Main Menu">
+            <button type="button" id="btn-title-play" class="game-menu-item selected race-primary">
+              <span id="title-start-label">开始冒险</span>
+              <small id="title-stage"></small>
+              <span id="ico-title-start"></span>
+            </button>
+            <button type="button" id="btn-title-courses" class="game-menu-item">
+              <span id="ico-title-courses"></span><span data-i18n="titleCourses">选择赛道</span>
+            </button>
+            <button type="button" id="btn-title-rooms" class="game-menu-item">
+              <span id="ico-title-rooms"></span><span data-i18n="titleRooms">联机房间</span>
+            </button>
+            <button type="button" id="btn-title-leaderboard" class="game-menu-item home-text-link">
+              <span id="ico-title-board"></span><span data-i18n="titleLeaderboard">赛道排行</span>
+            </button>
+            <button type="button" id="btn-title-sandbox" class="game-menu-item home-text-link">
+              <span id="ico-title-sandbox"></span><span data-i18n="titleSandbox">物理沙盒</span>
+            </button>
+          </nav>
         </div>
-
-        <div class="title-stage">
-          <div class="title-hero-col">
-            <div class="title-emblem-wrap">
-              <!-- Signature MOCHI ROPE Brand Crest SVG (Unified with Loading Logo & Favicon) -->
-              <svg class="title-crest-svg" width="60" height="60" viewBox="0 0 220 220" fill="none" aria-hidden="true">
-                <defs>
-                  <radialGradient id="tc_bg" cx="42%" cy="32%" r="68%">
-                    <stop offset="0%" stop-color="#1d355e"/>
-                    <stop offset="60%" stop-color="#0b172c"/>
-                    <stop offset="100%" stop-color="#050b16"/>
-                  </radialGradient>
-                  <linearGradient id="tc_ring" x1="22" y1="20" x2="196" y2="198" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#FFF5B8"/>
-                    <stop offset="40%" stop-color="#FFE066"/>
-                    <stop offset="72%" stop-color="#FF5864"/>
-                    <stop offset="100%" stop-color="#4EE3FF"/>
-                  </linearGradient>
-                  <linearGradient id="tc_gold" x1="115" y1="30" x2="182" y2="96" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#FFFDF0"/>
-                    <stop offset="42%" stop-color="#FFE46B"/>
-                    <stop offset="100%" stop-color="#D97706"/>
-                  </linearGradient>
-                  <radialGradient id="tc_mochi" cx="38%" cy="28%" r="70%">
-                    <stop offset="0%" stop-color="#FFFFFF"/>
-                    <stop offset="52%" stop-color="#FFF0E0"/>
-                    <stop offset="100%" stop-color="#EAA18E"/>
-                  </radialGradient>
-                  <linearGradient id="tc_band" x1="46" y1="100" x2="148" y2="128" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#FF4F70"/>
-                    <stop offset="52%" stop-color="#E11D48"/>
-                    <stop offset="100%" stop-color="#9F1239"/>
-                  </linearGradient>
-                </defs>
-                <circle cx="110" cy="112" r="88" fill="url(#tc_bg)" stroke="url(#tc_ring)" stroke-width="4.5"/>
-                <path d="M40 156C62 184 118 194 164 166" stroke="#4EE3FF" stroke-width="5.5" stroke-linecap="round" opacity="0.72"/>
-                <path d="M118 112C136 92 148 72 162 49" stroke="#5C2606" stroke-width="10" stroke-linecap="round"/>
-                <path d="M118 112C136 92 148 72 162 49" stroke="url(#tc_gold)" stroke-width="6" stroke-linecap="round"/>
-                <path d="M174 34L146 43L156 51L149 64L165 55L174 34Z" fill="url(#tc_gold)" stroke="#3F1704" stroke-width="2.6" stroke-linejoin="round"/>
-                <path d="M58 110C38 102 22 108 12 122C28 124 44 120 60 117Z" fill="#BE123C"/>
-                <path d="M57 116C40 122 28 134 24 148C39 143 52 135 64 125Z" fill="#E11D48"/>
-                <path d="M54 126C54 94 74 78 102 78C130 78 150 96 150 126C150 152 132 166 102 166C72 166 54 152 54 126Z" fill="url(#tc_mochi)" stroke="#24111D" stroke-width="4.2"/>
-                <path d="M54.5 109C74 99.5 130 99.5 149.5 109V122C130 113.5 74 113.5 54.5 122V109Z" fill="url(#tc_band)" stroke="#24111D" stroke-width="2.8"/>
-                <rect x="88" y="100.5" width="32" height="16.5" rx="4.5" fill="#F8FAFC" stroke="#1E293B" stroke-width="2.4"/>
-                <path d="M100 112L107.5 105.5M107.5 105.5H103M107.5 105.5V110" stroke="#E11D48" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                <ellipse cx="89" cy="134" rx="5.6" ry="7" fill="#1F101A"/>
-                <ellipse cx="121" cy="134" rx="5.6" ry="7" fill="#1F101A"/>
-                <circle cx="91.4" cy="131" r="2.3" fill="#FFFFFF"/>
-                <circle cx="123.4" cy="131" r="2.3" fill="#FFFFFF"/>
-                <ellipse cx="74" cy="142" rx="7.6" ry="4" fill="#FF6B93" opacity="0.58"/>
-                <ellipse cx="134" cy="142" rx="7.6" ry="4" fill="#FF6B93" opacity="0.58"/>
-                <path d="M100 143C103.5 147 108.5 147 112 143" stroke="#3A1B2C" stroke-width="2.8" stroke-linecap="round"/>
-                <path d="M49 54L51.5 46.5L54 54L61.5 56.5L54 59L51.5 66.5L49 59L41.5 56.5L49 54Z" fill="#FFE885"/>
-              </svg>
-              <div class="title-kicker" data-i18n="brandKicker">NINJA ROPE SPEEDRUN</div>
-            </div>
-
-            <h1 class="title-logo" data-i18n="brandLogo">团子飞索</h1>
-            <div class="title-sub-row">
-              <span class="title-rule"></span>
-              <span class="title-sub-en" data-i18n="brandSubEn">MOCHI ROPE</span>
-              <span class="title-rule short"></span>
-            </div>
-            <p class="title-tagline" data-i18n="brandTagline">经典飞索物理手感 · 十大奇境赛道 · 零延迟极限竞速</p>
+        <footer class="home-footer">
+          <div id="title-progress-stats"></div>
+          <div class="title-footer-hint">
+            <em class="key-glyph">↑↓</em><span data-i18n="titleHintNav">选择</span>
+            <em class="key-glyph">ENTER</em><span data-i18n="titleHintConfirm">确认</span>
           </div>
-
-          <div class="title-nav-col">
-            <!-- Borderless Keyboard-Navigable Steam Menu -->
-            <nav id="title-menu" class="game-menu-list" aria-label="Main Menu">
-              <button id="btn-title-play" class="game-menu-item selected" data-menu-idx="0">
-                <span class="menu-diamond"></span>
-                <span class="menu-label" data-i18n="titlePlay">开始冒险</span>
-                <span class="menu-sub" data-i18n="titlePlaySub">CONTINUE</span>
-              </button>
-              <button id="btn-title-courses" class="game-menu-item" data-menu-idx="1">
-                <span class="menu-diamond"></span>
-                <span class="menu-label" data-i18n="titleCourses">选择赛道</span>
-                <span class="menu-sub" data-i18n="titleCoursesSub">STAGE SELECT</span>
-              </button>
-              <button id="btn-title-rooms" class="game-menu-item" data-menu-idx="2">
-                <span class="menu-diamond"></span>
-                <span class="menu-label" data-i18n="titleRooms">联机房间</span>
-                <span class="menu-sub" data-i18n="titleRoomsSub">MULTIPLAYER</span>
-              </button>
-              <button id="btn-title-leaderboard" class="game-menu-item" data-menu-idx="3">
-                <span class="menu-diamond"></span>
-                <span class="menu-label" data-i18n="titleLeaderboard">赛道排行</span>
-                <span class="menu-sub" data-i18n="titleLeaderboardSub">LEADERBOARD</span>
-              </button>
-              <button id="btn-title-sandbox" class="game-menu-item" data-menu-idx="4">
-                <span class="menu-diamond"></span>
-                <span class="menu-label" data-i18n="titleSandbox">物理沙盒</span>
-                <span class="menu-sub" data-i18n="titleSandboxSub">FREE PRACTICE</span>
-              </button>
-            </nav>
-
-            <div class="title-meta-col">
-              <!-- Borderless SVG Trophy & Star Tally -->
-              <div id="title-progress-stats" class="title-tally"></div>
-
-              <!-- Zero-Login Player Nickname Identity Strip -->
-              <button id="btn-title-profile" class="title-profile-strip" type="button" data-i18n-title="titleProfileTooltip" title="点击设置免登录昵称与忍者头带配色">
-                <span id="title-profile-dot" class="title-profile-dot"></span>
-                <span id="title-profile-name" class="title-profile-name">飞索团子</span>
-                <span class="title-profile-edit" data-i18n="titleEditNick">改昵称</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="title-footer-hint">
-          <span><em class="key-glyph">↑↓</em> <span data-i18n="titleHintNav">选择</span></span>
-          <span><em class="key-glyph">ENTER</em> <span data-i18n="titleHintConfirm">确认</span></span>
-          <span><em class="key-glyph">SPACE</em> <span data-i18n="titleHintRope">飞索</span></span>
-          <span><em class="key-glyph">ESC</em> <span data-i18n="titleHintMenu">菜单</span></span>
-        </div>
+        </footer>
       </div>
 
       <!-- Global drag-and-drop PNG indicator overlay -->
@@ -514,7 +444,7 @@
       <!-- =========================================================
            LEFT-CURTAIN PAUSE MENU (Hollow Knight / Celeste Style)
            ========================================================= -->
-      <div id="pause-modal" class="pause-curtain-backdrop hidden">
+      <div id="pause-modal" class="pause-curtain-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
         <div class="pause-curtain-panel">
           <button id="btn-pause-touch-back" type="button" class="ghost-key-link gallery-close pause-touch-back touch-only-item">
             <span class="back-chevron" aria-hidden="true">‹</span>
@@ -522,7 +452,7 @@
           </button>
           <div class="pause-col-main">
             <div class="pause-kicker" id="pause-course-name">01 · 绿野拱廊</div>
-            <h2 class="pause-heading" data-i18n="pauseHeading">暂停</h2>
+            <h2 class="pause-heading" id="pause-heading" data-i18n="pauseHeading">暂停</h2>
             <div class="pause-rule"></div>
 
             <div class="pause-menu-group">
@@ -634,33 +564,38 @@
       <!-- =========================================================
            THEATRICAL STAGE SELECT GALLERY (Live Terrain Thumbnails)
            ========================================================= -->
-      <div id="course-modal" class="gallery-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
-        <div class="gallery-container">
-          <header class="gallery-header">
-            <div class="gallery-title-block">
-              <span class="gallery-kicker" data-i18n="courseModalKicker">STAGE SELECT · MOCHI ROPE</span>
-              <h2 id="course-modal-title" data-i18n="courseModalTitle">赛道大厅</h2>
-            </div>
-            <div id="course-medal-summary" class="gallery-summary"></div>
-            <button id="btn-course-close" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+      <div id="course-modal" class="race-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+        <div class="course-panel race-sheet">
+          <header class="picker-head">
+            <h2 id="course-modal-title"></h2>
+            <span id="course-count"></span>
+            <div id="course-medal-summary"></div>
+            <button type="button" id="course-sandbox" data-i18n-title="titleSandbox"></button>
+            <button type="button" id="png-dropzone" data-i18n-title="coursePngSub"></button>
+            <input id="png-file-input" type="file" accept="image/png,image/webp,image/*" hidden />
+            <button type="button" class="race-close" id="btn-course-close" data-i18n-title="btnBack">×</button>
           </header>
-
-          <div id="course-tier-tabs" class="course-tier-tabs" role="tablist"></div>
-
-          <div id="course-grid" class="gallery-grid"></div>
-
-          <div class="gallery-utility-row">
-            <div id="course-sandbox-slot"></div>
-            <div id="png-dropzone" class="gallery-png-bar" role="button" tabindex="0">
-              <input id="png-file-input" type="file" accept="image/png,image/webp,image/*" hidden />
-              <span id="ico-png-upload" class="png-bar-ico"></span>
-              <span class="png-compact" data-i18n="coursePngCompact">导入 PNG 地图</span>
-              <div class="png-bar-text">
-                <b data-i18n="coursePngTitle">导入自定义透明 PNG 地图</b>
-                <span data-i18n="coursePngSub">点击选取或随时直接拖入窗口 · 自动识别地形与 PB 幽灵</span>
-              </div>
-            </div>
+          <div class="picker-tools">
+            <label class="picker-search">
+              <span id="ico-course-search"></span>
+              <input type="search" id="course-search" autocomplete="off" enterkeyhint="search"
+                data-i18n-placeholder="courseSearch" data-i18n-title="courseSearch" />
+            </label>
+            <div id="course-tier-tabs" role="tablist"></div>
           </div>
+          <div id="course-grid" role="tabpanel"></div>
+          <div id="course-empty" hidden>
+            <span data-i18n="courseNoMatch"></span>
+            <button type="button" id="course-clear" data-i18n="clearFilter"></button>
+          </div>
+          <footer class="picker-foot">
+            <button type="button" id="course-preview" aria-expanded="false" aria-controls="course-tip">
+              <span class="preview-name"><strong id="course-preview-name"></strong><i id="course-preview-more"></i></span>
+              <span id="course-preview-info"></span>
+            </button>
+            <div id="course-tip" hidden></div>
+            <button type="button" id="btn-course-confirm" class="race-primary"></button>
+          </footer>
         </div>
       </div>
 

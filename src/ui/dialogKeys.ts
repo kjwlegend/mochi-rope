@@ -29,8 +29,8 @@ export function followTextInputs(): void {
   const update = () => {
     frame = 0;
     const field = document.activeElement;
-    const dialog = field instanceof HTMLInputElement && field.type === 'text'
-      ? field.closest<HTMLElement>('#profile-setup-modal, #room-modal, #leaderboard-modal')
+    const dialog = field instanceof HTMLInputElement && (field.type === 'text' || field.type === 'search')
+      ? field.closest<HTMLElement>('#profile-setup-modal, #room-modal, #leaderboard-modal, #course-modal')
       : null;
     const next = viewport.height < window.innerHeight - 64 ? dialog : null;
     if (active && active !== next) {
