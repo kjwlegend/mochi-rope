@@ -34,6 +34,7 @@ import {
   RaceStorage,
   evaluateMedal,
   formatDelta,
+  raceDeltaMs,
   formatRaceTime,
 } from './game/RaceStorage';
 import {
@@ -68,13 +69,13 @@ import {
   loadPngBlueprintFromFile,
 } from './maps/PngMapLoader';
 import { CourseData } from './maps/SandboxMap';
+import { raceMask } from './ui/raceReadouts';
 import { CourseModal } from './ui/CourseModal';
 import { FinishModal } from './ui/FinishModal';
 import {
   renderEmptyMochiSlotSvg,
   renderMedalSvg,
   renderMochiAvatarSvg,
-  renderStarRowSvg,
   renderStarSvg,
   renderUiIcon,
 } from './ui/GameIcons';
@@ -237,6 +238,10 @@ class MochiRopeApp {
   private elBiomeBar = document.getElementById('hud-biome-bar') as HTMLElement;
   private elCourseName = document.getElementById('hud-course-name')!;
   private elBiomeTag = document.getElementById('hud-biome-tag')!;
+  private elReadouts = document.getElementById('race-readouts')!;
+  private lastReadoutMask = '';
+  private elStageCode = document.getElementById('hud-stage-code')!;
+  private elFlags = document.getElementById('hud-flags')!;
   private elStars = document.getElementById('hud-stars')!;
   private elGrenadeBadge = document.getElementById('hud-grenade-badge')!;
   private elHudRivalBadge = document.getElementById('hud-rival-badge')!;
@@ -759,8 +764,8 @@ class MochiRopeApp {
     // vertical course must remain clear even when the camera hits a map edge.
     if (isPortrait && this.elFlowBar.parentElement !== this.elTimer.parentElement) {
       this.elNextMedal.after(this.elFlowBar);
-    } else if (!isPortrait && this.elFlowBar.parentElement !== this.elStageIntro.parentElement) {
-      this.elStageIntro.after(this.elFlowBar);
+    } else if (!isPortrait && this.elFlowBar.parentElement !== this.elReadouts) {
+      this.elReadouts.append(this.elFlowBar);
     }
     this.elRotateOverlay?.classList.add('hidden');
   }
@@ -2857,6 +2862,8 @@ class MochiRopeApp {
     const localizedCourse = this.getLocalizedCourseTitle();
     const localizedBiome = tBiomeLabel(this.course.biome, theme.label);
     this.elCourseName.textContent = localizedCourse;
+    this.elStageCode.textContent = this.activeSource.kind === 'official'
+      ? this.activeSource.meta.code : t('hudCustomStage');
     this.elPauseCourseName.textContent = `${localizedCourse} · ${localizedBiome}`;
     this.elBiomeTag.textContent = localizedBiome;
     this.elBiomeBar.style.background = theme.accentHex;
@@ -2903,6 +2910,10 @@ class MochiRopeApp {
   }
 
   private syncProgressTrack(): void {
+    const total = this.course.checkpoints.length;
+    this.elFlags.hidden = !total;
+    this.elFlags.innerHTML = total
+      ? `${renderUiIcon('flag', 14)}<b>${this.visitedCheckpointIds.size}</b>/${total}` : '';
     const nodes = this.elProgressTrack.querySelectorAll<HTMLElement>('.prog-node');
     nodes.forEach((n) => {
       if (n.dataset.finish) {
@@ -2936,11 +2947,7 @@ class MochiRopeApp {
       return;
     }
     this.elStars.style.display = '';
-    this.elStars.innerHTML = renderStarRowSvg(
-      this.interactive.collectedStarsCount,
-      total,
-      16
-    );
+    this.elStars.innerHTML = `${renderStarSvg(true, 15)}<b>${this.interactive.collectedStarsCount}</b>/${total}`;
   }
 
   private toggleGhost(): void {
@@ -3083,15 +3090,13 @@ class MochiRopeApp {
     this.elSplitCp.textContent = cpLabel;
     this.elSplitTime.textContent = formatRaceTime(splitSec);
 
-    this.elSplit.classList.remove('hidden', 'split-fast', 'split-slow');
+    this.elSplit.classList.remove('hidden');
     this.elSplitDelta.classList.remove('delta-fast', 'delta-slow', 'delta-first');
 
     if (prevSplitSec !== undefined) {
-      const diff = splitSec - prevSplitSec;
-      this.elSplitDelta.textContent = formatDelta(diff);
-      const faster = diff <= 0;
-      this.elSplit.classList.add(faster ? 'split-fast' : 'split-slow');
-      this.elSplitDelta.classList.add(faster ? 'delta-fast' : 'delta-slow');
+      const ms = raceDeltaMs(splitSec, prevSplitSec);
+      this.elSplitDelta.textContent = ms ? formatDelta(ms / 1000) : t('timeTied');
+      if (ms) this.elSplitDelta.classList.add(ms < 0 ? 'delta-fast' : 'delta-slow');
     } else {
       this.elSplitDelta.textContent = t('hudSplitRecording');
       this.elSplitDelta.classList.add('delta-first');
@@ -3103,7 +3108,7 @@ class MochiRopeApp {
     this.splitHideTimer = window.setTimeout(() => {
       this.elSplit.classList.add('hidden');
       this.splitHideTimer = null;
-    }, 3000);
+    }, 1100);
   }
 
   private step(dt: number): void {
@@ -3273,7 +3278,7 @@ class MochiRopeApp {
         onWallBounce: (pos, normal, impactSpeed) => {
           const onRope = this.worm.locomotion === 'rope';
           this.sound.playWallBounce(impactSpeed, onRope);
-          this.particles.spawnWallBounce(pos, normal, impactSpeed, onRope);
+          this.particles.spawnWallBounce(pos, normal, impactSpeed, onRope, this.worm.vel);
           if (onRope && impactSpeed > 310) {
             this.camera.addShake(Math.min(6, (impactSpeed - 280) * 0.018));
             this.hitStopTimer = 0.016;
@@ -3355,12 +3360,12 @@ class MochiRopeApp {
         },
         onBouncePad: (pos, normal, power) => {
           this.sound.playBouncePad();
-          this.particles.spawnWallBounce(pos, normal, power, true);
+          this.particles.spawnWallBounce(pos, normal, power, true, this.worm.vel);
           this.camera.addShake(4.2);
         },
         onMoverHit: (pos, normal, speed) => {
           this.sound.playWallBounce(speed, true);
-          this.particles.spawnWallBounce(pos, normal, speed, true);
+          this.particles.spawnWallBounce(pos, normal, speed, true, this.worm.vel);
           this.camera.addShake(Math.min(4, speed / 130));
         },
         onBoostRing: (pos) => {
@@ -3390,13 +3395,13 @@ class MochiRopeApp {
           this.syncProgressTrack();
 
           const prevSplit = this.record.bestSplits[cp.id];
-          const ahead = prevSplit !== undefined && this.raceTimer <= prevSplit;
+          const ahead = prevSplit !== undefined && raceDeltaMs(this.raceTimer, prevSplit) < 0;
           this.sound.playChime(false, ahead);
           this.particles.spawnStarBurst(cp.pos, ahead ? '#46f092' : '#5ef4ff', '#ffffff');
           this.interactive.spawnPopup(
             cp.pos.x,
             cp.pos.y - 38,
-            ahead ? 'FAST SPLIT!' : cp.label.split('·')[0].trim(),
+            ahead ? t('hudFaster') : `CP ${cp.id}`,
             ahead ? '#46f092' : '#8ef4ff',
             1.06
           );
@@ -3852,10 +3857,17 @@ class MochiRopeApp {
 
     if (this.inTitleScreen) return;
 
-    // Borderless Broadcast Clock + Bespoke SVG Medal Target (re-render SVG only on tier change!)
+    const mask = raceMask(this.worm, this.camera, this.renderer.frameShake, viewW, viewH, this.safeInsets.top);
+    if (this.lastReadoutMask !== mask) {
+      this.elReadouts.style.maskImage = mask;
+      this.lastReadoutMask = mask;
+    }
+
+    // Keep the live clock steady. Only replace the medal when the threshold changes.
     const raceTime = this.raceTimer;
     const m = this.course.medals;
-    this.elTimer.textContent = formatRaceTime(raceTime);
+    const clock = formatRaceTime(raceTime);
+    if (this.elTimer.textContent !== clock) this.elTimer.textContent = clock;
 
     const pace = evaluateMedal(raceTime, m);
     const paceTier = pace === 'none' ? 'free' : pace;
@@ -3885,11 +3897,11 @@ class MochiRopeApp {
       }
     }
 
-    // Borderless Tapered Flow Wing-Gauge
+    // Compact speed readout in the top strip
     const speed = Math.round(Math.hypot(this.worm.vel.x, this.worm.vel.y));
-    this.elSpeed.textContent = `${speed}`;
+    if (this.elSpeed.textContent !== String(speed)) this.elSpeed.textContent = String(speed);
     const pct = Math.min(100, Math.round((speed / this.config.maxSpeed) * 100));
-    this.elSpeedFill.style.width = `${pct}%`;
+    this.elSpeedFill.style.transform = `scaleX(${pct / 100})`;
 
     const isHot = speed >= 460;
     const isIdle = speed < 110;

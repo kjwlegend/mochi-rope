@@ -115,9 +115,10 @@ export class ParticleSystem {
     }
   }
 
-  spawnWallBounce(pos: Vec2, normal: Vec2, speed: number, onRope: boolean): void {
-    const count = Math.min(18, Math.max(5, Math.floor(speed / 35)));
-    const baseAng = Math.atan2(normal.y, normal.x);
+  spawnWallBounce(pos: Vec2, normal: Vec2, speed: number, onRope: boolean, outgoing?: Vec2): void {
+    const count = Math.min(12, Math.max(3, Math.floor(speed / 42)));
+    const scale = outgoing ? 0.55 / (Math.hypot(outgoing.x, outgoing.y) || 1) : 0;
+    const baseAng = Math.atan2(normal.y + (outgoing?.y ?? 0) * scale, normal.x + (outgoing?.x ?? 0) * scale);
 
     if (onRope && speed > 160) {
       this.spawnRing(
@@ -133,24 +134,25 @@ export class ParticleSystem {
     for (let i = 0; i < count; i++) {
       const ang = baseAng + (Math.random() - 0.5) * 1.65;
       const spd = 50 + Math.random() * Math.min(250, speed * 0.55);
-      const isJellyDroplet = i < 4 && onRope;
+      const isJellyDroplet = i < 2 && onRope;
+      const spark = speed > 240 && i % 3 === 2;
       this.items.push({
         x: pos.x,
         y: pos.y,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         size: isJellyDroplet ? 2.8 + Math.random() * 1.8 : 2.0 + Math.random() * 2.6,
-        color: isJellyDroplet
+        color: spark ? '#ffda75' : isJellyDroplet
           ? '#ffdfc8'
           : Math.random() > 0.35 ? '#e8d7bc' : '#95e066',
         life: 0.24 + Math.random() * 0.24,
         maxLife: 0.48,
         gravity: 340,
         drag: 0.93,
-        shape: isJellyDroplet ? 'circle' : 'shard',
+        shape: spark ? 'spark' : isJellyDroplet ? 'circle' : 'shard',
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * 16,
-        bounceTerrain: !isJellyDroplet,
+        bounceTerrain: !isJellyDroplet && !spark,
       });
     }
   }

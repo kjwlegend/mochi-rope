@@ -8,6 +8,8 @@ import {
   evaluateMedal,
   formatDelta,
   formatRaceTime,
+  formatFinishTime,
+  raceDeltaMs,
 } from '../RaceStorage';
 
 describe('GhostRecorder & GhostPlayer', () => {
@@ -85,6 +87,20 @@ describe('RaceStorage, Medals & Formatting', () => {
     expect(formatRaceTime(65.432)).toBe('01:05.43');
     expect(formatDelta(-0.426)).toBe('-0.43s');
     expect(formatDelta(1.2)).toBe('+1.20s');
+  });
+
+  it('compares saved milliseconds independently, without signed zeros on tied splits', () => {
+    expect(formatRaceTime(59.9999)).toBe('00:59.99');
+    expect(formatFinishTime(59.9999)).toBe('01:00.000');
+    expect(formatFinishTime(28.2583333333)).toBe('00:28.258');
+    expect(raceDeltaMs(4.0916667, 4.092)).toBe(0);
+    expect(raceDeltaMs(6.3583333, 6.358)).toBe(0);
+    expect(raceDeltaMs(10.849999, 10.850)).toBe(0);
+    expect(raceDeltaMs(28.2583333, 33.05)).toBe(-4792);
+    expect(raceDeltaMs(2.00051, 2.00049)).toBe(1);
+    expect(formatDelta(-0.0002)).toBe('0.00s');
+    expect(formatDelta(-0.001)).toBe('-0.001s');
+    expect(formatDelta(0.007)).toBe('+0.007s');
   });
 
   it('tracks PB improvements and preserves PB ghost on slower runs', () => {

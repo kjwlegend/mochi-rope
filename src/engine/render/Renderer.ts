@@ -91,6 +91,10 @@ interface TrailSample {
 }
 
 export class Renderer {
+  // HUD projection must use the same random camera shake as the canvas.
+  frameShake: Vec2 = { x: 0, y: 0 };
+  private readonly reduceMotion = typeof window !== 'undefined'
+    ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : undefined;
   private minimapCanvas: HTMLCanvasElement;
   private minimapCourseRef: CourseData | null = null;
   private minimapDirty = true;
@@ -152,6 +156,7 @@ export class Renderer {
 
     // 2. World-space camera transform
     const shake = state.camera.getShakeOffset();
+    this.frameShake = shake;
     ctx.save();
     ctx.translate(viewW / 2 + shake.x, viewH / 2 + shake.y);
     ctx.scale(state.camera.zoom, state.camera.zoom);
@@ -166,7 +171,10 @@ export class Renderer {
     const maxVisY = state.camera.y + halfH;
 
     // 3. Biome weather particles (fireflies / spores / snowfall / rising embers / sakura petals!)
+    ctx.save();
+    ctx.globalAlpha = this.reduceMotion?.matches ? 0.28 : 0.68;
     this.drawAmbientWeather(ctx, state.course, minVisX, maxVisX, minVisY, maxVisY, state.timeSec, theme);
+    ctx.restore();
 
     // 4. Background cave architecture: waterfalls/lavafalls, recessed beams & mid-ground mist
     this.drawMidgroundAtmosphere(ctx, state.course, state.camera, minVisX, maxVisX, state.timeSec, theme);
@@ -217,7 +225,7 @@ export class Renderer {
     }
 
     // 11. Ninja rope (with plucked-string vibration & kunai claw)
-    this.drawRope(ctx, state.worm, state.timeSec, state.showDebug);
+    this.drawRope(ctx, state.worm, state.timeSec, state.showDebug, state.camera.zoom);
 
     // 12. Aiming crosshair + subtle angle arc when ready to fire (hidden on title screen)
     if (
@@ -269,7 +277,7 @@ export class Renderer {
 
     // 18. Dynamic screen-edge anime speed lines when flying > 510 px/s!
     const heroSpeed = Math.hypot(state.worm.vel.x, state.worm.vel.y);
-    if (heroSpeed > 510 && !state.worm.isSplashed) {
+    if (heroSpeed > 510 && !state.worm.isSplashed && !this.reduceMotion?.matches) {
       this.drawSpeedLines(ctx, viewW, viewH, heroSpeed, state.timeSec, theme);
     }
 
@@ -346,7 +354,10 @@ export class Renderer {
     ctx.fill();
 
     // Biome-specific distant architectural silhouettes & landmarks (0.19x parallax!)
+    ctx.save();
+    ctx.globalAlpha = 0.7;
     this.drawBiomeParallaxLandmarks(ctx, w, h, cam, time, theme);
+    ctx.restore();
 
     // Near parallax ridge silhouette
     ctx.fillStyle = theme.ridgeNearColor;
@@ -2263,13 +2274,13 @@ export class Renderer {
       ctx.arc(0, 0, r.radius * 1.65, 0, Math.PI * 2);
       ctx.fill();
 
-      // Secondary outer rune halo ring (dashed rotating shimmer!)
+      // The opening in the hoop always points along the boost vector.
       ctx.strokeStyle = 'rgba(130, 245, 255, 0.42)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([7, 6]);
       ctx.lineDashOffset = -time * 28;
       ctx.beginPath();
-      ctx.ellipse(-4, 0, r.radius * 0.44 * pulse, r.radius * 1.15 * pulse, 0, 0, Math.PI * 2);
+      ctx.ellipse(-4, 0, r.radius * 0.44 * pulse, r.radius * 1.15 * pulse, 0, 0.51, Math.PI * 2 - 0.51);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -2277,7 +2288,7 @@ export class Renderer {
       ctx.strokeStyle = r.pulseAnim > 0.1 ? '#fff29c' : '#38bdf8';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.ellipse(0, 0, r.radius * 0.36 * pulse, r.radius * pulse, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, r.radius * 0.36 * pulse, r.radius * pulse, 0, 0.48, Math.PI * 2 - 0.48);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffffff';
@@ -2286,7 +2297,8 @@ export class Renderer {
 
       // Animated directional chevron blades gliding through core
       for (let i = -1; i <= 1; i++) {
-        const shift = ((time * 42 + i * 13) % 26) - 13;
+        const shift = this.reduceMotion?.matches ? i * 7
+          : ((time * 42 + (i + 1) * 10) % 30) - 15;
         const chevAlpha = 1 - Math.abs(shift) / 14;
         ctx.strokeStyle = `rgba(255, 248, 190, ${Math.max(0.15, chevAlpha)})`;
         ctx.lineWidth = 2.4;
@@ -2951,7 +2963,8 @@ export class Renderer {
     ctx: CanvasRenderingContext2D,
     worm: WormBody,
     timeSec: number,
-    showDebug: boolean
+    showDebug: boolean,
+    zoom: number
   ): void {
     const rope = worm.rope;
     if (rope.state === 'idle') return;
@@ -2960,7 +2973,7 @@ export class Renderer {
 
     if (rope.state === 'shooting' || rope.state === 'retracting') {
       this.drawBraidedSegment(ctx, worm.pos, rope.tipPos, 0, 0);
-      this.drawKunaiClaw(ctx, rope.tipPos, rope.shootDir);
+      this.drawKunaiClaw(ctx, rope.tipPos, rope.shootDir, false, zoom);
       ctx.restore();
       return;
     }
@@ -2978,7 +2991,7 @@ export class Renderer {
         ? 0
         : Math.min(28, Math.max(0, (rope.activeLength - curDist) * 0.35));
       const pluckAmp =
-        rope.pluckTimer > 0 && rope.isTaut
+        rope.pluckTimer > 0 && rope.isTaut && !this.reduceMotion?.matches
           ? Math.sin(timeSec * 72) * (rope.pluckTimer / 0.28) * 6.5
           : 0;
 
@@ -2991,7 +3004,22 @@ export class Renderer {
           ? { x: rope.anchors[0].pos.x - rope.anchors[1].pos.x, y: rope.anchors[0].pos.y - rope.anchors[1].pos.y }
           : { x: rope.anchors[0].pos.x - worm.pos.x, y: rope.anchors[0].pos.y - worm.pos.y };
       const rLen = Math.hypot(rootDir.x, rootDir.y) || 1;
-      this.drawKunaiClaw(ctx, rope.anchors[0].pos, { x: rootDir.x / rLen, y: rootDir.y / rLen }, true);
+      this.drawKunaiClaw(ctx, rope.anchors[0].pos, { x: rootDir.x / rLen, y: rootDir.y / rLen }, true, zoom);
+
+      // The last bend (not necessarily the claw) is the load-bearing point.
+      // Give it a constant screen-space rim with a break facing the player.
+      if (!showDebug) {
+        const angle = Math.atan2(worm.pos.y - activePivot.y, worm.pos.x - activePivot.x);
+        const radius = Math.max(8, 6 / zoom);
+        ctx.beginPath();
+        ctx.arc(activePivot.x, activePivot.y, radius, angle + 0.52, angle + Math.PI * 2 - 0.52);
+        ctx.strokeStyle = '#312418';
+        ctx.lineWidth = 3 / zoom;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe27c';
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.stroke();
+      }
 
       // Luminous concentric corner-wrap tension rune ring at every wrapped pivot!
       for (let i = 1; i < rope.anchors.length; i++) {
@@ -3055,31 +3083,25 @@ export class Renderer {
     traceSeg();
     ctx.stroke();
 
-    ctx.strokeStyle = '#d9a45e';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = tensionSpeed > 0 ? '#ffbf3c' : '#d9a45e';
+    ctx.lineWidth = tensionSpeed > 0 ? 3.1 : 2.6;
     ctx.stroke();
 
     ctx.strokeStyle = '#fff0c8';
     ctx.lineWidth = 1.45;
-    ctx.setLineDash([4, 4]);
+    if (tensionSpeed === 0) ctx.setLineDash([4, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
   }
 
-  private drawKunaiClaw(ctx: CanvasRenderingContext2D, pos: Vec2, dir: Vec2, anchored = false): void {
+  private drawKunaiClaw(ctx: CanvasRenderingContext2D, pos: Vec2, dir: Vec2, anchored: boolean, zoom: number): void {
     const ang = Math.atan2(dir.y, dir.x);
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(ang);
 
-    // Subtle anchor bite ring when firmly hooked into terrain
-    if (anchored) {
-      ctx.strokeStyle = 'rgba(255, 232, 148, 0.55)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(2, 0, 6.5, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    const scale = Math.max(1, 0.77 / zoom);
+    ctx.scale(scale, scale);
 
     // Ring pommel + sculpted beveled steel 3-prong ninja kunai claw
     ctx.strokeStyle = '#121b2c';
@@ -3095,8 +3117,7 @@ export class Renderer {
     ctx.lineTo(-4.5, 6.5);
     ctx.stroke();
 
-    // Metallic blue-silver beveled edge
-    ctx.strokeStyle = '#d8ebff';
+    ctx.strokeStyle = anchored ? '#fff4c5' : '#ffdc6d';
     ctx.lineWidth = 2.0;
     ctx.stroke();
 
@@ -3849,7 +3870,7 @@ export class Renderer {
     const drawH = Math.round(mh * scale);
     const headerH = compact ? 0 : isMp ? 20 : 0;
     const x = viewW - drawW - (portrait ? 12 : compact ? 14 : 20) - (state.safeInsets?.right ?? 0);
-    const y = compact ? (portrait ? 114 : 49) + (state.safeInsets?.top ?? 0) : viewH - drawH - 20;
+    const y = (compact ? (portrait ? 104 : 50) : 79 + headerH) + (state.safeInsets?.top ?? 0);
     const sx = drawW / course.terrain.width;
     const sy = drawH / course.terrain.height;
 
@@ -3857,7 +3878,7 @@ export class Renderer {
     // Let the rope and the next anchor show through when the compact map
     // covers the player or the current line of fire. Never move the HUD.
     let opacity = 1;
-    if (compact && course.raceLine) {
+    if (course.raceLine || worm.rope.state !== 'idle') {
       const px = viewW / 2 + (worm.pos.x - state.camera.x) * state.camera.zoom;
       const py = viewH / 2 + (worm.pos.y - state.camera.y) * state.camera.zoom;
       const aim = worm.getAimDir();
@@ -3867,6 +3888,14 @@ export class Renderer {
         const ay = py + aim.y * reach * i / 6;
         const gap = Math.hypot(Math.max(x - ax, ax - x - drawW, 0), Math.max(y - ay, ay - y - drawH, 0));
         opacity = Math.min(opacity, (i === 0 ? 0.12 : 0.34) + gap / 58);
+      }
+      const tip = worm.rope.state === 'attached' ? worm.rope.activePivot
+        : worm.rope.state !== 'idle' ? worm.rope.tipPos : null;
+      if (tip) {
+        const tx = viewW / 2 + (tip.x - state.camera.x) * state.camera.zoom + this.frameShake.x;
+        const ty = viewH / 2 + (tip.y - state.camera.y) * state.camera.zoom + this.frameShake.y;
+        const gap = Math.hypot(Math.max(x - tx, tx - x - drawW, 0), Math.max(y - headerH - ty, ty - y - drawH, 0));
+        opacity = Math.min(opacity, 0.06 + gap / 36);
       }
       ctx.globalAlpha = opacity;
     }

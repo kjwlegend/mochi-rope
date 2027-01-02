@@ -52,6 +52,7 @@
     </style>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/ui/dialogs.css" />
+    <link rel="stylesheet" href="/src/ui/race.css" />
   </head>
   <body>
     <div id="app" class="mode-title">
@@ -356,20 +357,47 @@
            ZERO-BUTTON BORDERLESS STEAM SPEEDRUN HUD
            ========================================================= -->
 
-      <!-- Top-Left: Borderless Typographic Track Header & Bespoke SVG Star Crystals -->
-      <div id="hud-top-left" class="hud-track-header">
-        <div class="track-header-row">
-          <span id="hud-biome-bar" class="biome-slash-bar"></span>
-          <div class="track-title-stack">
-            <span id="hud-biome-tag" class="track-biome-kicker">翠绿溪谷</span>
-            <span id="hud-course-name" class="track-title-main">01 · 绿野拱廊</span>
+      <!-- Non-interactive readouts share one top strip. Only this strip can fade near a hook. -->
+      <div id="race-readouts">
+        <div id="hud-top-left" class="hud-track-header">
+          <div class="track-header-row">
+            <span id="hud-biome-bar" class="biome-slash-bar"></span>
+            <span id="hud-course-name" class="track-title-main"></span>
+            <span id="hud-stage-code"></span>
+            <span id="hud-biome-tag" class="track-biome-kicker"></span>
+          </div>
+          <div class="track-meta-strip">
+            <span id="hud-stars"></span>
+            <span id="hud-flags"></span>
+            <span class="hud-pb-readout mono">PB <b id="hud-pb">--:--.--</b></span>
+            <span id="hud-grenade-badge" class="hud-grenade-tag hidden" data-i18n-title="touchBtnBomb"></span>
           </div>
         </div>
-        <div class="track-meta-strip">
-          <span id="hud-stars" class="hud-stars-svg"></span>
-          <span class="hud-pb-readout mono">PB <b id="hud-pb">--:--.--</b></span>
-          <span id="hud-grenade-badge" class="hud-grenade-tag hidden" title="本关支持按 G 绳上丢手雷爆破捷径"></span>
+        <div id="hud-center" class="hud-clock-cluster">
+          <div class="clock-top-line">
+            <span id="hud-timer" class="timer-display mono">00:00.00</span>
+            <span id="hud-next-medal" class="medal-pace-target">
+              <span id="hud-next-medal-icon" class="medal-pace-svg"></span>
+              <span id="hud-next-medal-time" class="medal-pace-time mono"></span>
+            </span>
+          </div>
+          <div class="clock-progress-row">
+            <div id="hud-progress-track" class="diamond-progress-track"></div>
+          </div>
+          <div id="hud-mp-track-bar" class="hud-mp-track-bar hidden"></div>
+          <div id="hud-split" class="hud-split-ribbon hidden">
+            <span id="hud-split-cp" class="split-cp"></span>
+            <span id="hud-split-time" class="split-time mono"></span>
+            <span id="hud-split-delta" class="split-delta mono"></span>
+          </div>
         </div>
+        <div id="hud-bottom-speed" class="hud-flow-gauge flow-idle">
+          <span id="hud-state" class="flow-mode-label"></span>
+          <span id="hud-speed" class="flow-vel-num mono">0</span>
+          <span class="flow-blade-bg" aria-hidden="true"><span id="hud-speed-fill"></span></span>
+        </div>
+      </div>
+      <div id="race-widgets">
         <div id="hud-rival-badge" class="hud-rival-strip hidden">
           <span id="hud-rival-text" class="hud-rival-text"></span>
           <button id="btn-hud-clear-rival" class="hud-rival-clear" type="button" data-i18n-title="hudClearRivalTooltip" title="取消挑战该幽灵">×</button>
@@ -377,43 +405,15 @@
         <div id="hud-room-ladder" class="hud-room-ladder hidden"></div>
       </div>
 
-      <!-- Top-Center: Borderless Broadcast Speedrun Clock + SVG Medal Target + Diamond CP Track -->
-      <div id="hud-center" class="hud-clock-cluster">
-        <div class="clock-top-line">
-          <span id="hud-timer" class="timer-display mono">00:00.00</span>
-          <div id="hud-next-medal" class="medal-pace-target">
-            <span id="hud-next-medal-icon" class="medal-pace-svg"></span>
-            <span id="hud-next-medal-time" class="medal-pace-time mono">00:13.00</span>
-          </div>
-        </div>
-        <div class="clock-progress-row">
-          <svg class="hud-filigree-wing" width="26" height="8" viewBox="0 0 26 8" fill="none" aria-hidden="true">
-            <path d="M26 4H8L2 1M12 4L7 7" stroke="rgba(255,228,142,0.5)" stroke-width="1.2" stroke-linecap="round"/>
-          </svg>
-          <div id="hud-progress-track" class="diamond-progress-track"></div>
-          <svg class="hud-filigree-wing flip" width="26" height="8" viewBox="0 0 26 8" fill="none" aria-hidden="true">
-            <path d="M26 4H8L2 1M12 4L7 7" stroke="rgba(255,228,142,0.5)" stroke-width="1.2" stroke-linecap="round"/>
-          </svg>
-        </div>
-        <div id="hud-mp-track-bar" class="hud-mp-track-bar hidden"></div>
-      </div>
-
-      <!-- Kinetic Angled Split Delta Banner (drops beneath broadcast clock) -->
-      <div id="hud-split" class="hud-split-ribbon hidden">
-        <span id="hud-split-cp" class="split-cp">CP 1</span>
-        <span id="hud-split-time" class="split-time mono">00:08.42</span>
-        <span id="hud-split-delta" class="split-delta mono">-0.34s</span>
-      </div>
-
       <!-- Top-Right: Whisper-Quiet Borderless Key Prompts (ZERO toolbar buttons; fades while racing) -->
       <div id="hud-top-right" class="hud-corner-keys">
-        <button id="btn-rooms" class="ghost-key-link" data-i18n-title="pauseRooms" title="实时联机房间"><span class="room-live-dot" aria-hidden="true"></span><em id="cap-hud-rooms" class="key-glyph">P</em> <span id="btn-rooms-label">房间</span></button>
+        <button id="btn-rooms" class="ghost-key-link" data-i18n-title="pauseRooms" title="实时联机房间"><svg class="hud-action-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 1 1 14 0v1M16 5a3.5 3.5 0 0 1 0 7m2 2c2 1 4 3 4 6"/></svg><span class="room-live-dot" aria-hidden="true"></span><em id="cap-hud-rooms" class="key-glyph">P</em> <span id="btn-rooms-label">房间</span></button>
         <span class="hud-key-divider" aria-hidden="true"></span>
         <div class="hud-corner-utility-group">
           <button id="btn-leaderboard" class="ghost-key-link" data-i18n-title="lbTitle" title="赛道排行榜"><em id="cap-hud-lb" class="key-glyph">K</em> <span data-i18n="hudLeaderboard">榜单</span></button>
           <button id="btn-courses" class="ghost-key-link" data-i18n-title="courseModalTitle" title="赛道大厅"><em id="cap-hud-courses" class="key-glyph">L</em> <span data-i18n="hudCourses">赛道</span></button>
           <button id="btn-reset" class="ghost-key-link" data-i18n-title="pauseRestart" title="重新开始"><em id="cap-hud-reset" class="key-glyph">R</em> <span data-i18n="hudReset">重开</span></button>
-          <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
+          <button id="btn-pause" class="ghost-key-link" data-i18n-title="pauseHeading" title="暂停"><svg class="hud-action-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.4"/><rect x="14" y="4" width="5" height="16" rx="1.4"/></svg><em class="key-glyph">ESC</em> <span data-i18n="hudMenu">菜单</span></button>
         </div>
       </div>
 
@@ -432,26 +432,6 @@
         <div id="stage-intro-title" class="stage-intro-title">绿野拱廊</div>
         <div class="stage-intro-rule"></div>
         <div id="stage-intro-hint"></div>
-      </div>
-
-      <!-- Bottom-Center: Borderless Ornate Flow Wing-Blade Gauge -->
-      <div id="hud-bottom-speed" class="hud-flow-gauge flow-idle">
-        <span id="hud-state" class="flow-mode-label">地面</span>
-        <div class="flow-blade-ornate">
-          <svg class="flow-wing-cap" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-            <path d="M11 2L3 6L11 10" stroke="rgba(255,228,142,0.58)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <div class="flow-blade-wrap">
-            <div class="flow-blade-bg">
-              <div id="hud-speed-fill" class="flow-blade-fill"></div>
-            </div>
-            <div class="flow-ticks" aria-hidden="true"><span></span><span></span><span></span></div>
-          </div>
-          <svg class="flow-wing-cap" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-            <path d="M1 2L9 6L1 10" stroke="rgba(255,228,142,0.58)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </div>
-        <span id="hud-speed" class="flow-vel-num mono">0</span>
       </div>
 
       <!-- Atmospheric Borderless Notice Ribbon -->

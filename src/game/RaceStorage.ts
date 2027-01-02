@@ -58,10 +58,24 @@ export function formatRaceTime(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
 }
 
+/** Presentation uses the precision shared by saved ghosts, splits and room times.
+ * The live clock continues to truncate to hundredths. */
+export function formatFinishTime(sec: number): string {
+  const ms = Math.max(0, Math.round(sec * 1000));
+  const minutes = String(Math.floor(ms / 60000)).padStart(2, '0');
+  const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  return `${minutes}:${seconds}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+export function raceDeltaMs(current: number, reference: number): number {
+  return Math.round(current * 1000) - Math.round(reference * 1000);
+}
+
 export function formatDelta(deltaSec: number): string {
-  const sign = deltaSec <= 0 ? '-' : '+';
-  const abs = Math.abs(deltaSec);
-  return `${sign}${abs.toFixed(2)}s`;
+  const ms = Math.round(deltaSec * 1000);
+  if (ms === 0) return '0.00s';
+  const digits = Math.abs(ms) < 10 ? 3 : 2;
+  return `${ms < 0 ? '-' : '+'}${(Math.abs(ms) / 1000).toFixed(digits)}s`;
 }
 
 export function createEmptyRecord(courseId: string): CourseRecord {
