@@ -224,6 +224,10 @@ async function room(browser) {
   await host.locator('#btn-room-stars').tap();
   await guest.locator('#btn-room-stars[aria-pressed="true"]').waitFor();
   assert(await guest.locator('#btn-room-stars').isDisabled());
+  if ((await host.locator('#btn-room-checkpoints').getAttribute('aria-pressed')) !== 'true') {
+    await host.locator('#btn-room-checkpoints').tap();
+  }
+  await guest.locator('#btn-room-checkpoints[aria-pressed="true"]').waitFor();
   for (const p of [host, guest]) {
     await fits(p, '#btn-room-primary', '#btn-room-secondary', '#btn-room-copy-link',
       '#btn-room-stars', '#btn-room-grenades', '#btn-room-checkpoints', '#btn-room-leave');
@@ -281,6 +285,18 @@ async function room(browser) {
     await fits(p, '#btn-rooms', '#btn-pause', '#touch-btn-rope', '#touch-btn-jump');
     assert.equal(await p.locator('#hud-bottom-speed').count(), 1);
     assert.equal(await p.locator('.clock-top-line #hud-bottom-speed').count(), p === host ? 1 : 0);
+    await fits(p, '#btn-race-progress');
+    await p.locator('#race-progress-need').filter({ hasText: /★3.*旗 1–5/ }).waitFor();
+    assert.match(await p.locator('#race-progress-pct').innerText(), /^\d{1,2}%$/);
+    assert(await p.locator('#hud-room-ladder').isHidden());
+    await p.locator('#btn-race-progress').tap();
+    await p.locator('#btn-race-progress[aria-expanded="true"]').waitFor();
+    await p.locator('#hud-room-ladder .hud-ladder-row').first().waitFor();
+    await fits(p, '#btn-race-progress', '.hud-ladder-collapse');
+    assert.equal(await p.locator('.hud-ladder-row').count(), 2);
+    await p.locator('.hud-ladder-collapse').tap();
+    await p.locator('#hud-room-ladder').waitFor({ state: 'hidden' });
+    assert.equal(await p.locator('#btn-race-progress').getAttribute('aria-expanded'), 'false');
   }));
   await guest.context().close();
   await host.context().close();
@@ -298,7 +314,7 @@ try {
       await standings(browser);
       await room(browser);
       assert.deepEqual(errors, []);
-      console.log(name, 'passed keyboard selection, course search, top HUD, standings, touch onboarding, invite preview, music loading order, host preview and confirmation, rules, ready, reconnect, rotation and start');
+      console.log(name, 'passed keyboard selection, course search, top HUD, standings, touch onboarding, invite preview, music loading order, host preview and confirmation, rules, ready, reconnect, rotation, start and live finish requirements');
     } finally {
       await browser.close();
     }

@@ -69,7 +69,7 @@ import {
   loadPngBlueprintFromFile,
 } from './maps/PngMapLoader';
 import { CourseData } from './maps/SandboxMap';
-import { raceMask } from './ui/raceReadouts';
+import { raceMask, racePercent, remainingFlags } from './ui/raceReadouts';
 import { CourseModal } from './ui/CourseModal';
 import { FinishModal } from './ui/FinishModal';
 import {
@@ -198,6 +198,7 @@ class MochiRopeApp {
   private lastLadderHtml = '';
   private lastMpTrackHtml = '';
   private mpLadderCollapsed = detectTouchDevice();
+  private raceLadderOpen = false;
   private lastRoomAllowGrenades: boolean | null = null;
   private lastRoomRequireStars: boolean | null = null;
   private lastRoomRequireCp: boolean | null = null;
@@ -250,6 +251,9 @@ class MochiRopeApp {
   private elHudRivalText = document.getElementById('hud-rival-text')!;
   private btnHudClearRival = document.getElementById('btn-hud-clear-rival') as HTMLButtonElement;
   private elHudRoomLadder = document.getElementById('hud-room-ladder')!;
+  private btnRaceProgress = document.getElementById('btn-race-progress') as HTMLButtonElement;
+  private elRacePercent = document.getElementById('race-progress-pct')!;
+  private elRaceNeed = document.getElementById('race-progress-need')!;
   private elStageFadeCurtain = document.getElementById('stage-fade-curtain')!;
   private elRaceCountdown = document.getElementById('race-countdown')!;
   private elRaceCountdownNum = document.getElementById('race-countdown-num')!;
@@ -732,6 +736,7 @@ class MochiRopeApp {
     );
 
     this.initStaticIcons();
+    document.getElementById('race-progress-icon')!.innerHTML = renderUiIcon('users', 15);
     this.bindUi();
     if (this.isTouchDevice) followTextInputs();
     this.bindGlobalPngDrop();
@@ -1125,6 +1130,8 @@ class MochiRopeApp {
       this.elBtnRoomsLabel.textContent = t('hudRoom');
       this.elHudRoomLadder.classList.add('hidden');
       this.elHudRoomLadder.innerHTML = '';
+      this.btnRaceProgress.hidden = true;
+      this.raceLadderOpen = false;
       this.lastLadderHtml = '';
       this.elHudMpTrackBar.classList.add('hidden');
       this.elHudMpTrackBar.innerHTML = '';
@@ -1153,6 +1160,7 @@ class MochiRopeApp {
   private renderRoomLadder(): void {
     const room = this.roomClient.room;
     if (!room || this.inTitleScreen) {
+      this.btnRaceProgress.hidden = true;
       this.elHudRoomLadder.classList.add('hidden');
       this.elHudMpTrackBar.classList.add('hidden');
       return;
@@ -1168,8 +1176,23 @@ class MochiRopeApp {
     const gKey = this.keyBindings.getPrimaryLabel('throwGrenade');
     const pKey = this.keyBindings.getPrimaryLabel('toggleRooms');
     const isHost = this.roomClient.isHost;
-    const isLocked = room.phase === 'countdown' || room.phase === 'racing';
-    const canHostEdit = isHost && !isLocked;
+    const isInRace = room.phase === 'countdown' || room.phase === 'racing';
+    const canHostEdit = isHost && !isInRace;
+    const collapsed = isInRace ? !this.raceLadderOpen : this.mpLadderCollapsed;
+
+    // A closed race roster leaves only the local progress and finish requirements.
+    this.btnRaceProgress.hidden = !isInRace;
+    this.renderMpTrackBar(room, sorted);
+    if (this.finishModal.visible) {
+      this.finishModal.updateRoomStandings(room, this.roomClient.sessionPlayerId, isHost);
+    }
+    if (isInRace) {
+      this.updateRaceProgress(room);
+      if (collapsed) {
+        this.elHudRoomLadder.classList.add('hidden');
+        return;
+      }
+    }
 
     const phaseText =
       room.phase === 'lobby'
@@ -1245,7 +1268,6 @@ class MochiRopeApp {
 
     const readyCount = room.players.filter((p) => p.isHost || p.ready).length;
     const allReady = readyCount === room.players.length && room.players.length > 0;
-    const isInRace = room.phase === 'countdown' || room.phase === 'racing';
     const canNudgeInPhase = room.phase === 'lobby' || room.phase === 'finished';
     const nowMs = Date.now();
     this.pruneExpiredNudges(nowMs);
@@ -1311,7 +1333,7 @@ class MochiRopeApp {
       </div>
     `;
 
-    const rowsHtml = this.mpLadderCollapsed
+    const rowsHtml = collapsed
       ? ''
       : `<div class="hud-ladder-list">${sorted
           .slice(0, isInRace ? 8 : 6)
@@ -1323,10 +1345,7 @@ class MochiRopeApp {
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;');
             const safePid = p.playerId.replace(/"/g, '&quot;');
-            const pct = Math.max(
-              0,
-              Math.min(100, Math.round((p.finished ? 1 : p.progress) * 100))
-            );
+            const pct = racePercent(p);
             const avatarMood = p.finished
               ? 'done'
               : room.phase === 'racing'
@@ -1380,7 +1399,7 @@ class MochiRopeApp {
 
     // Hide bulky start/config/rule buttons during active countdown & racing so top-left view stays wide open!
     let actionsHtml = '';
-    if (!this.mpLadderCollapsed && !isInRace) {
+    if (!collapsed && !isInRace) {
       if (isHost) {
         const waitingReady = !allReady;
         const startLabel = waitingReady
@@ -1446,7 +1465,7 @@ class MochiRopeApp {
         </div>
         <div class="hud-ladder-head-right">
           ${netPillHtml}
-          <button type="button" data-ladder-action="toggle-collapse" class="hud-ladder-collapse" title="${t('hudMpCollapseTip')}">${renderUiIcon(this.mpLadderCollapsed ? 'chevronDown' : 'chevronUp', 12)}</button>
+          <button type="button" data-ladder-action="toggle-collapse" class="hud-ladder-collapse" title="${t('hudMpCollapseTip')}">${renderUiIcon(collapsed ? 'chevronDown' : 'chevronUp', 12)}</button>
         </div>
       </div>
       ${isInRace ? '' : ruleStripHtml}
@@ -1459,18 +1478,26 @@ class MochiRopeApp {
       this.elHudRoomLadder.innerHTML = nextHtml;
     }
     this.elHudRoomLadder.classList.toggle('is-racing-compact', isInRace);
-    this.elHudRoomLadder.classList.toggle('is-collapsed', this.mpLadderCollapsed);
+    this.elHudRoomLadder.classList.toggle('is-collapsed', collapsed);
     this.elHudRoomLadder.classList.remove('hidden');
+  }
 
-    this.renderMpTrackBar(room, sorted);
-
-    if (this.finishModal.visible) {
-      this.finishModal.updateRoomStandings(
-        room,
-        this.roomClient.sessionPlayerId,
-        this.roomClient.isHost
-      );
+  private updateRaceProgress(room: RoomSnapshot): void {
+    const me = room.players.find(p => p.playerId === this.roomClient.sessionPlayerId);
+    const pct = racePercent(me) + '%';
+    const { missingStars, missingCps } = this.getFinishLockStatus();
+    const need = [];
+    if (missingStars) need.push('★' + missingStars);
+    if (missingCps) {
+      const ids = remainingFlags(this.course.checkpoints, this.visitedCheckpointIds);
+      need.push(t('hudMpFlags', { ids }));
     }
+    const label = need.length ? t('hudMpNeed') + ' ' + need.join('  ') : '';
+    if (this.elRacePercent.textContent !== pct) this.elRacePercent.textContent = pct;
+    if (this.elRaceNeed.textContent !== label) this.elRaceNeed.textContent = label;
+    this.elRaceNeed.hidden = !label;
+    this.btnRaceProgress.setAttribute('aria-expanded', String(this.raceLadderOpen));
+    this.btnRaceProgress.setAttribute('aria-label', [t('hudMpProgress'), pct, label, t('hudMpCollapseTip')].filter(Boolean).join(' '));
   }
 
   private renderMpTrackBar(room: RoomSnapshot, sorted: RoomSnapshot['players']): void {
@@ -1838,6 +1865,7 @@ class MochiRopeApp {
     room: RoomSnapshot
   ): void {
     this.rematch.close();
+    this.raceLadderOpen = false;
     // Freeze gameplay & anchor the synchronized countdown immediately while blacking out
     this.countdownTargetMs = raceStartLocalMs;
     this.lastCountdownDigit = -1;
@@ -2497,6 +2525,14 @@ class MochiRopeApp {
       this.btnHudClearRival.blur();
     });
 
+    this.btnRaceProgress.addEventListener('click', () => {
+      if (this.btnRaceProgress.hidden) return;
+      this.sound.unlock();
+      this.sound.playUiClick();
+      this.raceLadderOpen = !this.raceLadderOpen;
+      this.renderRoomLadder();
+    });
+
     // HUD Live Room Ladder delegated buttons (always available even during 自由探索!)
     this.elHudRoomLadder.addEventListener('click', (e) => {
       const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-ladder-action]');
@@ -2539,7 +2575,12 @@ class MochiRopeApp {
           this.showToast(t('toastRoomNudgeCooldown'), 1400);
         }
       } else if (action === 'toggle-collapse') {
-        this.mpLadderCollapsed = !this.mpLadderCollapsed;
+        if (!this.btnRaceProgress.hidden) {
+          this.raceLadderOpen = false;
+          this.btnRaceProgress.focus({ preventScroll: true });
+        } else {
+          this.mpLadderCollapsed = !this.mpLadderCollapsed;
+        }
         this.renderRoomLadder();
       }
       target.blur();

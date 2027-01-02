@@ -335,3 +335,68 @@
   .mode-compact .diamond-progress-track { width: 92px; }
   .mode-compact #hud-mp-track-bar { max-width: calc(100vw - 482px - var(--safe-left) - var(--safe-right)); }
 }
+
+/* Keep the local race and its unmet goals inside the same hook-safe region.
+   The live list opens only on request. */
+#btn-race-progress {
+  pointer-events: auto;
+  position: absolute;
+  top: calc(var(--top) + 45px);
+  left: var(--left);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 10px 0 7px;
+  min-height: 29px;
+  max-width: calc(100vw - var(--left) - var(--right));
+  border-radius: 8px;
+  background: #061122a8;
+  border: 1px solid #c6e1ff33;
+  color: var(--mint);
+  line-height: 1.2;
+  font-family: inherit;
+  font-weight: 750;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#btn-race-progress[hidden] { display: none; }
+#btn-race-progress:focus-visible { outline: 2px solid var(--mint); }
+#race-progress-icon { display: grid; }
+#race-progress-pct { color: white; min-width: 3ch; text-align: right; }
+#race-progress-need { color: #ffe18e; font-size: 12px; white-space: pre; }
+.race-progress-arrow {
+  height: 7px;
+  width: 7px;
+  margin: -3px 0 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#btn-race-progress[aria-expanded="true"] .race-progress-arrow { transform: rotate(225deg); margin-top: 3px; }
+#app.mode-multiplayer #race-readouts { height: calc(120px + var(--safe-top)); }
+#app.mode-multiplayer #hud-room-ladder.is-racing-compact { margin-top: 36px; }
+#app.mode-compact #btn-race-progress {
+  min-height: 33px;
+  top: calc(var(--top) + 43px);
+  gap: 5px;
+  font-size: 12px;
+}
+#app.mode-compact #btn-race-progress::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+#app.mode-portrait #btn-race-progress { top: calc(var(--safe-top) + 78px); }
+#app.mode-portrait .hud-room-ladder.is-racing-compact {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 270px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#app.mode-portrait .hud-room-ladder.is-racing-compact > * { flex-shrink: 0; }
+@media (max-width: 380px) {
+  #app.mode-portrait #btn-race-progress { gap: 4px; padding-left: 5px; padding-right: 7px; }
+  #app.mode-portrait #race-progress-need { font-size: 11px; }
+}

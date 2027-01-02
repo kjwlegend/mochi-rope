@@ -292,6 +292,12 @@
 
       <!-- Non-interactive readouts share one top strip. Only this strip can fade near a hook. -->
       <div id="race-readouts">
+        <button type="button" id="btn-race-progress" hidden aria-expanded="false" aria-controls="hud-room-ladder" data-i18n-title="hudMpCollapseTip">
+          <span id="race-progress-icon" aria-hidden="true"></span>
+          <b id="race-progress-pct" class="mono"></b>
+          <span id="race-progress-need" hidden></span>
+          <span class="race-progress-arrow" aria-hidden="true"></span>
+        </button>
         <div id="hud-top-left" class="hud-track-header">
           <div class="track-header-row">
             <span id="hud-biome-bar" class="biome-slash-bar"></span>

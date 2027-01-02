@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NinjaRope } from '../../engine/physics/NinjaRope';
-import { raceMask } from '../raceReadouts';
+import { raceMask, racePercent, remainingFlags } from '../raceReadouts';
 
 describe('top HUD clearance', () => {
   const camera = { x: 900, y: 1000, zoom: 0.5 };
@@ -30,5 +30,23 @@ describe('top HUD clearance', () => {
     rope.tipPos.x = -4000;
     expect(mask().match(/circle/g)).toHaveLength(1);
     expect(raceMask({ pos, rope }, camera, shake, 568, 320, 0)).toBe('');
+  });
+});
+
+describe('room progress', () => {
+  it('identifies gaps when several checkpoints were skipped or reached out of order', () => {
+    const flags = [1, 2, 3, 4, 5].map(id => ({ id }));
+    expect(remainingFlags(flags, new Set())).toBe('1–5');
+    expect(remainingFlags(flags, new Set([5, 2]))).toBe('1,3–4');
+    expect(remainingFlags(flags, new Set([1, 2, 4, 5]))).toBe('3');
+    expect(remainingFlags(flags, new Set([1, 2, 3, 4, 5]))).toBe('');
+  });
+
+  it('reserves 100% for a finished run', () => {
+    expect(racePercent()).toBe(0);
+    expect(racePercent({ progress: .277, finished: false })).toBe(28);
+    expect(racePercent({ progress: .999, finished: false })).toBe(99);
+    expect(racePercent({ progress: 1, finished: false })).toBe(99);
+    expect(racePercent({ progress: .92, finished: true })).toBe(100);
   });
 });

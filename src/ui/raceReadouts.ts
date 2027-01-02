@@ -32,3 +32,21 @@ export function raceMask(
   protect(pos);
   return mask;
 }
+
+/** A route can double back. A later flag does not imply the earlier ones were visited. */
+export function remainingFlags(checkpoints: readonly { id: number }[], visited: ReadonlySet<number>): string {
+  const groups: string[] = [];
+  const ids = checkpoints.map(cp => cp.id).filter(id => !visited.has(id));
+  for (let i = 0; i < ids.length; i++) {
+    const first = ids[i];
+    while (i + 1 < ids.length && ids[i + 1] === ids[i] + 1) i++;
+    groups.push(ids[i] === first ? String(first) : first + '–' + ids[i]);
+  }
+  return groups.join(',');
+}
+
+/** A projected location can be very close to the gate before the runner meets
+ * all finish conditions. Only the authoritative finish unlocks 100%. */
+export function racePercent(runner?: { progress: number; finished: boolean }): number {
+  return runner?.finished ? 100 : Math.max(0, Math.min(99, Math.round((runner?.progress ?? 0) * 100)));
+}
