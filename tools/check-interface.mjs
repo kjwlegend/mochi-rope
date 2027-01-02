@@ -35,6 +35,25 @@ async function screen(browser, width, height, touch, code) {
   // Exercise the server relay without contacting a public ICE server.
   await page.addInitScript(() => {
     window.RTCPeerConnection = undefined;
+    const Socket = window.WebSocket;
+    window.settingsSent = 0;
+    window.WebSocket = class extends Socket {
+      constructor(...args) {
+        super(...args);
+        window.roomSocket = this;
+      }
+      send(message) {
+        if (typeof message === 'string') {
+          const { type } = JSON.parse(message);
+          if (type === 'update_settings') window.settingsSent++;
+          if (type === 'set_ready' && window.holdReady) {
+            window.confirmReady = () => super.send(message);
+            return;
+          }
+        }
+        super.send(message);
+      }
+    };
     const fetch = window.fetch.bind(window);
     window.musicAtEntry = [];
     window.fetch = (url, options) => {
@@ -137,6 +156,40 @@ async function browseCourses(browser) {
   await page.context().close();
 }
 
+async function standings(browser) {
+  const page = await screen(browser, 320, 480, true);
+  // Use local fixtures so a long player name, three-digit milliseconds and
+  // challenge actions are always present. Do not post any demonstration times.
+  await page.route(base + '/api/leaderboard/**', route => {
+    const courseId = new URL(route.request().url()).pathname.split('/').at(-1);
+    const entries = Array.from({ length: 6 }, (_, i) => ({
+      id: String(i), courseId, playerId: 'fixture_' + i, nickname: '队员名字很长也不能挤掉时间',
+      colorHex: '#06B6D4', timeSec: 28.258 + i, medal: 'gold', rank: 'S',
+      stars: 3, totalStars: 3, falls: 0, splits: {}, hasGhost: true, updatedAt: 1,
+    }));
+    return route.fulfill({ json: { courseId, entries, myEntry: null, myRank: null, totalPlayers: entries.length } });
+  });
+  await page.locator('#btn-title-leaderboard').tap();
+  await page.locator('.lb-row').first().waitFor();
+  assert.equal(await page.locator('.lb-col-time').first().innerText(), '00:28.258');
+  for (const [width, height] of [[320,480], [480,320], [568,320], [390,844]]) {
+    await page.setViewportSize({ width, height });
+    await fits(page, '#btn-lb-close', '#btn-lb-profile', '#btn-lb-refresh',
+      '.lb-tier-tabs .active', '.lb-course-tabs .active', '.lb-row .lb-challenge-btn', '.lb-col-time');
+    assert(await page.locator('.lb-row').first().evaluate(row => {
+      const time = row.querySelector('.lb-col-time').getBoundingClientRect();
+      const button = row.querySelector('button').getBoundingClientRect();
+      const player = row.querySelector('.lb-col-player').getBoundingClientRect();
+      return player.right < time.left && time.right < button.left;
+    }), 'The player name, time and challenge button must stay separate');
+    await page.locator('#btn-lb-profile').tap();
+    await fits(page, '#lb-nickname-input', '#btn-lb-save-nick');
+    await page.locator('#btn-lb-profile').tap();
+  }
+  await page.locator('#btn-lb-close').tap();
+  await page.context().close();
+}
+
 async function room(browser) {
   const host = await screen(browser, 568, 320, true);
   // Return as a known player. The first tap both unlocks audio and opens
@@ -151,6 +204,12 @@ async function room(browser) {
   const code = await host.locator('#room-active-code').innerText();
   assert.match(code, /^[A-Z0-9]{4}$/);
   const guest = await screen(browser, 320, 480, true, code);
+  // An invitation must be reviewable before starting the connection to this room.
+  await guest.locator('#room-invitation.matched').waitFor();
+  assert.equal(await guest.locator('#room-code-input').inputValue(), code);
+  assert(await guest.locator('#room-active-view').isHidden());
+  await fits(guest, '#room-code-input', '#btn-room-join');
+  await guest.locator('#btn-room-join').tap();
   await guest.locator('#room-active-view:not(.hidden)').waitFor();
   assert.equal(await guest.locator('#room-active-code').innerText(), code);
   for (const p of [host, guest]) {
@@ -159,7 +218,9 @@ async function room(browser) {
   }
   await host.locator('#room-ready-summary').filter({ hasText: '1/2' }).waitFor();
   assert(await host.locator('#btn-room-primary').isDisabled());
-  assert.equal(await guest.locator('#room-course-pills button').count(), 0);
+  assert(await guest.locator('#btn-room-change').isHidden());
+  assert.equal(await guest.locator('.room-player-row').count(), 2);
+  assert.match(await host.locator('#room-notice-title').innerText(), /青团/);
   await host.locator('#btn-room-stars').tap();
   await guest.locator('#btn-room-stars[aria-pressed="true"]').waitFor();
   assert(await guest.locator('#btn-room-stars').isDisabled());
@@ -168,6 +229,43 @@ async function room(browser) {
       '#btn-room-stars', '#btn-room-grenades', '#btn-room-checkpoints', '#btn-room-leave');
     assert(await p.locator('.room-active-grid').evaluate(el => el.clientHeight >= 80));
   }
+  await guest.evaluate(() => { window.holdReady = true; });
+  await guest.locator('#btn-room-primary').tap();
+  await guest.locator('#btn-room-primary[aria-busy="true"]').waitFor();
+  assert(await guest.locator('#btn-room-primary').isDisabled());
+  assert.match(await host.locator('#room-ready-summary').innerText(), /1\/2/);
+  await guest.evaluate(() => { window.holdReady = false; window.confirmReady(); });
+  await host.locator('#room-ready-summary').filter({ hasText: '2/2' }).waitFor();
+  const initial = await guest.locator('#room-selected-name').innerText();
+  const sent = await host.evaluate(() => window.settingsSent);
+  for (const confirm of [false, true]) {
+    await host.locator('#btn-room-change').tap();
+    await host.locator('#course-search').waitFor();
+    assert.equal(await host.locator('.race-card').count(), 206);
+    assert(await host.locator('#png-dropzone').isHidden());
+    await host.locator('#course-search').fill('206');
+    await host.locator('.race-card').tap();
+    assert.equal(await guest.locator('#room-selected-name').innerText(), initial);
+    assert.equal(await host.evaluate(() => window.settingsSent), sent);
+    if (confirm) await host.locator('#btn-course-confirm').tap();
+    else await host.keyboard.press('Escape');
+    await host.locator('#course-modal').waitFor({ state: 'hidden' });
+    assert.equal(await host.evaluate(() => document.activeElement.id), 'btn-room-change');
+    if (!confirm) assert.equal(await host.locator('#room-selected-name').innerText(), initial);
+  }
+  await guest.locator('#room-selected-name').filter({ hasText: '206' }).waitFor();
+  assert.match(await guest.locator('#room-notice-title').innerText(), /206.*仍已准备/);
+  assert.match(await host.locator('#room-ready-summary').innerText(), /2\/2/);
+  assert(await host.locator('#btn-room-primary').isEnabled());
+  assert.equal(await host.evaluate(() => window.settingsSent), sent + 1);
+  // A room-list refresh must not cancel the automatic rejoin. The server
+  // returns a fresh, unready seat even if the old connection was ready.
+  await guest.evaluate(() => window.roomSocket.close());
+  await host.locator('#room-ready-summary').filter({ hasText: '1/1' }).waitFor();
+  await guest.locator('#room-ready-summary').filter({ hasText: '1/2' }).waitFor();
+  await guest.locator('#room-active-view:not(.hidden)').waitFor();
+  assert.equal(await guest.locator('#room-active-code').innerText(), code);
+  assert.match(await guest.locator('#room-selected-name').innerText(), /206/);
   await guest.locator('#btn-room-primary').tap();
   await host.locator('#room-ready-summary').filter({ hasText: '2/2' }).waitFor();
   await host.setViewportSize({ width: 320, height: 568 });
@@ -197,9 +295,10 @@ try {
     try {
       await keyboard(browser);
       await browseCourses(browser);
+      await standings(browser);
       await room(browser);
       assert.deepEqual(errors, []);
-      console.log(name, 'passed keyboard selection, course search, top HUD, touch onboarding, invite, music loading order, rules, ready, rotation and start');
+      console.log(name, 'passed keyboard selection, course search, top HUD, standings, touch onboarding, invite preview, music loading order, host preview and confirmation, rules, ready, reconnect, rotation and start');
     } finally {
       await browser.close();
     }

@@ -5,7 +5,7 @@ import type {
 } from '../game/LeaderboardClient';
 import type { Leaderboards } from '../platform/contracts';
 import { HEADBAND_COLORS, PlayerProfile } from '../game/PlayerProfile';
-import { formatRaceTime } from '../game/RaceStorage';
+import { formatFinishTime } from '../game/RaceStorage';
 import { onLocaleChange, t, tCourseName, tDifficulty, tHeadbandColor } from '../i18n/i18n';
 import { BIOME_THEMES } from '../maps/BiomeTheme';
 import {
@@ -51,6 +51,8 @@ export class LeaderboardModal {
   private elRivalStrip: HTMLElement;
   private elList: HTMLElement;
   private elFooter: HTMLElement;
+  private editProfile = document.getElementById('btn-lb-profile')!;
+  private profileBar = document.getElementById('lb-profile-panel')!;
   private btnRefresh: HTMLButtonElement;
   private btnClose: HTMLButtonElement;
 
@@ -171,12 +173,22 @@ export class LeaderboardModal {
   private syncTabActiveState(): void {
     const btns = this.elTabs.querySelectorAll<HTMLButtonElement>('.lb-tab-btn');
     btns.forEach((b) => {
-      b.classList.toggle('active', b.dataset.courseId === this.selectedCourseId);
+      const selected = b.dataset.courseId === this.selectedCourseId;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
     });
     this.centerCourseTab();
   }
 
   private centerCourseTab(): void {
+    const tier = this.elTierTabs.querySelector<HTMLElement>('.active');
+    if (tier && this.elTierTabs.scrollWidth > this.elTierTabs.clientWidth) {
+      const box = tier.getBoundingClientRect();
+      const strip = this.elTierTabs.getBoundingClientRect();
+      if (box.left < strip.left || box.right > strip.right) {
+        this.elTierTabs.scrollLeft += box.left + box.width / 2 - strip.left - strip.width / 2;
+      }
+    }
     const active = this.elTabs.querySelector<HTMLElement>('.active');
     if (active && this.elTabs.scrollWidth > this.elTabs.clientWidth) {
       const tab = active.getBoundingClientRect();
@@ -213,7 +225,18 @@ export class LeaderboardModal {
     }
   }
 
+  private showProfile(visible: boolean): void {
+    this.root.classList.toggle('editing-profile', visible);
+    this.profileBar.hidden = !visible;
+    this.editProfile.setAttribute('aria-expanded', String(visible));
+    if (visible) {
+      this.elNicknameInput.focus({ preventScroll: true });
+      this.elNicknameInput.select();
+    }
+  }
+
   private bindEvents(): void {
+    this.editProfile.addEventListener('click', () => this.showProfile(this.profileBar.hidden));
     this.btnClose.addEventListener('click', () => {
       this.hide();
       this.btnClose.blur();
@@ -232,7 +255,8 @@ export class LeaderboardModal {
       const raw = this.elNicknameInput.value;
       const { changed, nickname } = this.profile.setNickname(raw);
       this.elNicknameInput.value = nickname;
-      this.elNicknameInput.blur();
+      this.showProfile(false);
+      this.editProfile.focus({ preventScroll: true });
       if (!changed) {
         this.callbacks.onNotify(t('toastNickCurrent', { nick: nickname }), 1300);
         return;
@@ -260,7 +284,7 @@ export class LeaderboardModal {
     });
 
     this.elNicknameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         void commitNickname();
       }
@@ -270,7 +294,7 @@ export class LeaderboardModal {
   setActiveRival(challenge: RivalGhostChallenge | null): void {
     this.activeRivalEntryId = challenge ? challenge.entry.id : null;
     this.activeRivalLabel = challenge
-      ? `#${challenge.rankNumber} ${challenge.entry.nickname} · ${formatRaceTime(challenge.entry.timeSec)}`
+      ? `#${challenge.rankNumber} ${challenge.entry.nickname} · ${formatFinishTime(challenge.entry.timeSec)}`
       : null;
     if (this.visible) {
       this.renderRivalStrip();
@@ -299,12 +323,8 @@ export class LeaderboardModal {
     this.syncTabActiveState();
     void this.refreshBoard();
 
-    if (focusNickname) {
-      window.setTimeout(() => {
-        this.elNicknameInput.focus();
-        this.elNicknameInput.select();
-      }, 40);
-    }
+    this.showProfile(focusNickname);
+    if (!focusNickname) this.btnClose.focus({ preventScroll: true });
   }
 
   toggle(courseId: string): void {
@@ -378,6 +398,7 @@ export class LeaderboardModal {
       return;
     }
 
+    this.elList.scrollTop = 0;
     this.elList.innerHTML = '';
     board.entries.forEach((entry, idx) => {
       const rankNum = idx + 1;
@@ -410,7 +431,7 @@ export class LeaderboardModal {
           ${renderMedalSvg(entry.medal, 24)}
           ${entry.totalStars > 0 ? `<span class="lb-row-stars">${renderStarRowSvg(entry.stars, entry.totalStars, 13)}</span>` : ''}
         </div>
-        <div class="lb-col-time mono">${formatRaceTime(entry.timeSec)}</div>
+        <div class="lb-col-time mono">${formatFinishTime(entry.timeSec)}</div>
         <div class="lb-col-action">
           <button type="button" class="lb-challenge-btn${isActiveRival ? ' active' : ''}" ${!entry.hasGhost && !isActiveRival ? 'disabled' : ''}>
             ${entry.hasGhost || isActiveRival ? renderUiIcon('swords', 13) : ''}
@@ -440,7 +461,9 @@ export class LeaderboardModal {
     btn.disabled = true;
     const prevHtml = btn.innerHTML;
     btn.textContent = t('lbBtnLoadingGhost');
+    const request = this.requestSeq;
     const data = await this.client.fetchGhost(entry.courseId, entry.id);
+    if (!this.visible || request !== this.requestSeq || this.selectedCourseId !== entry.courseId) return;
     btn.disabled = false;
     btn.innerHTML = prevHtml;
 
@@ -464,7 +487,7 @@ export class LeaderboardModal {
         ${totalHtml}
         <span class="lb-footer-mine">${t('lbFooterMyRank', {
           rank: board.myRank,
-          time: formatRaceTime(board.myEntry.timeSec),
+          time: formatFinishTime(board.myEntry.timeSec),
         })}</span>
       `;
     } else {

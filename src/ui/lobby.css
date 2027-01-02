@@ -295,3 +295,18 @@
 @media (prefers-reduced-motion: reduce) {
   #app :is(.race-primary,.race-secondary,.title-overlay) { transition: none; }
 }
+
+/* Offline platform adapters remain explainable with a tap. */
+#title-menu [data-service-status] { display: block; }
+#title-menu [data-service-status]::after {
+  display: block;
+  content: attr(data-service-status);
+  font-size: 10px;
+  line-height: 1.1;
+  margin-top: 2px;
+  color: #ffcb94;
+}
+#app.mode-compact #pause-modal .curtain-item:is(.selected,:hover) { transform: none; }
+@media (max-width: 690px) {
+  #title-menu button:has([data-service-status]) > span:first-child { display: none; }
+}

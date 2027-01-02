@@ -326,3 +326,12 @@
 @media (orientation: landscape) and (max-width: 445px) {
   .mode-compact .medal-pace-target, .mode-compact .hud-split-ribbon .split-time { display: none; }
 }
+
+/* Reserve the first 108px for progress on wide mobile screens. Keep the clock
+   out of the near-wall swing path without moving it as the player swings. */
+@media (orientation: landscape) and (min-width: 661px) {
+  .mode-compact .hud-clock-cluster { left: calc(var(--left) + 108px); }
+  .mode-compact .clock-progress-row { left: -108px; }
+  .mode-compact .diamond-progress-track { width: 92px; }
+  .mode-compact #hud-mp-track-bar { max-width: calc(100vw - 482px - var(--safe-left) - var(--safe-right)); }
+}

@@ -131,6 +131,7 @@ class MochiRopeApp {
   private activeRival: RivalGhostChallenge | null = null;
   private tuningPanel: { visible: boolean; toggle: () => void; hide: () => void } | null = null;
   private finishModal: FinishModal;
+  private rematch = document.getElementById('rematch-dialog') as HTMLDialogElement;
   private courseModal: CourseModal;
   private leaderboardModal: LeaderboardModal;
   private roomModal: RoomModal;
@@ -499,7 +500,10 @@ class MochiRopeApp {
       },
       () => {
         this.sound.playUiClick();
-        if (!this.tryStartMultiplayerRace()) this.roomModal.open(this.course.id);
+        if (!this.tryStartMultiplayerRace()) {
+          this.finishModal.hide();
+          this.roomModal.open(this.course.id);
+        }
       },
       () => {
         this.sound.playUiClick();
@@ -541,7 +545,8 @@ class MochiRopeApp {
       },
       onNotify: (msg, ms) => this.showToast(msg, ms),
     });
-    this.roomModal = new RoomModal(this.profile, this.roomClient, {
+    this.roomModal = new RoomModal(this.profile, this.roomClient, this.courseModal, {
+      onRequestStart: () => this.tryStartMultiplayerRace(),
       onEnterTrackView: () => {
         this.exitTitleScreen(true);
         this.closePause();
@@ -566,13 +571,7 @@ class MochiRopeApp {
         if (this.pendingInviteCode) {
           const code = this.pendingInviteCode;
           this.pendingInviteCode = null;
-          this.roomModal.open(this.course.id);
-          void this.roomClient.joinRoom({
-            code,
-            playerId: this.profile.playerId,
-            nickname: this.profile.nickname,
-            colorHex: this.profile.colorHex,
-          }).then(ok => { if (!ok && this.roomModal.visible) this.roomModal.showError(t('toastRoomConnectFail')); });
+          this.roomModal.open(this.course.id, code);
         } else if (this.pendingStageLink) {
           this.pendingStageLink = false;
           this.exitTitleScreen(false);
@@ -784,10 +783,14 @@ class MochiRopeApp {
     ) {
       return;
     }
+    if (this.rematch.open) return;
+    if (this.finishModal.visible) {
+      this.finishModal.triggerRetry();
+      return;
+    }
     if (this.roomClient.inRoom) {
       this.closePause();
       if (this.roomClient.isHost && (this.finished || this.roomClient.room?.phase !== 'racing')) {
-        this.finishModal.hide();
         this.tryStartMultiplayerRace();
         return;
       }
@@ -821,7 +824,7 @@ class MochiRopeApp {
    * 1) Displays the animated MOCHI ROPE Logo & localized pro tip immediately on frame 0
    * 2) Builds the active PixelTerrain & starts the 120Hz live canvas loop
    * 3) Warms available stage thumbnails across animation frames
-   * 4) Smoothly dissolves into the live animated Title Screen (or auto-joins ?room=XXXX invite link)
+   * 4) Smoothly dissolves into the live animated Title Screen (or previews the ?room=XXXX invitation)
    */
   private async runBootSequence(): Promise<void> {
     const bootStartedAt = performance.now();
@@ -872,13 +875,7 @@ class MochiRopeApp {
     await this.nextFrame();
     const validInvite = online.readRoomInvite(window.location.search);
     if (validInvite && this.profile.hasCompletedOnboarding) {
-      this.roomModal.open(this.course.id);
-      void this.roomClient.joinRoom({
-        code: validInvite,
-        playerId: this.profile.playerId,
-        nickname: this.profile.nickname,
-        colorHex: this.profile.colorHex,
-      }).then(ok => { if (!ok && this.roomModal.visible) this.roomModal.showError(t('toastRoomConnectFail')); });
+      this.roomModal.open(this.course.id, validInvite);
     } else if (validInvite) {
       this.pendingInviteCode = validInvite;
     }
@@ -941,6 +938,19 @@ class MochiRopeApp {
     applyStaticI18n();
     const cur = getLocale();
     this.elTitleLangBar.value = cur;
+    for (const [button, service] of [
+      [this.btnTitleRooms, this.roomClient], [this.btnTitleLeaderboard, this.leaderboardClient],
+    ] as const) {
+      const reason = service.unavailableReason?.();
+      const label = button.querySelector<HTMLElement>('[data-i18n]')!;
+      if (reason) {
+        button.title = reason;
+        label.dataset.serviceStatus = t('titleNotConnected');
+      } else {
+        button.removeAttribute('title');
+        delete label.dataset.serviceStatus;
+      }
+    }
     document.getElementById('home-language')!.textContent = getLocaleMeta(cur).nativeName;
     const name = t('brandLogo');
     const split = name.includes(' ') ? name.indexOf(' ') + 1 : 2;
@@ -1511,12 +1521,32 @@ class MochiRopeApp {
     this.elHudMpTrackBar.classList.remove('hidden');
   }
 
-  private tryStartMultiplayerRace(): boolean {
-    if (!this.roomClient.inRoom || !this.roomClient.isHost) return false;
+  /** Route every start action (room, standings, shortcuts and pause) through
+   * the same confirmation. A response only applies to the original round. */
+  private tryStartMultiplayerRace(confirmed = false): boolean {
+    const room = this.roomClient.room;
+    if (!room || !this.roomClient.connected || !this.roomClient.isHost || room.phase === 'countdown') return false;
     const unready = this.roomClient.getUnreadyPlayers();
     if (unready.length > 0) {
       this.showToast(t('toastRoomNeedAllReady', { count: unready.length }), 2400);
       return false;
+    }
+    const others = room.players.filter(p => !p.finished && p.playerId !== this.roomClient.sessionPlayerId);
+    if (!confirmed && room.phase === 'racing' && others.length) {
+      if (this.rematch.open) return true;
+      const { code, courseId, raceStartAtMs } = room;
+      document.getElementById('rematch-message')!.textContent = t('resultRematchWarn', { n: others.length });
+      this.rematch.returnValue = 'cancel';
+      this.rematch.addEventListener('close', () => {
+        this.input.clearQueued();
+        const current = this.roomClient.room;
+        if (this.rematch.returnValue === 'restart' && current?.code === code &&
+            current.courseId === courseId && current.raceStartAtMs === raceStartAtMs) {
+          this.tryStartMultiplayerRace(true);
+        }
+      }, { once: true });
+      this.rematch.showModal();
+      return true;
     }
     this.roomClient.startRace();
     return true;
@@ -1792,6 +1822,7 @@ class MochiRopeApp {
   }
 
   private handleLeftRoom(): void {
+    this.rematch.close();
     this.cancelStageTransition();
     this.countdownTargetMs = null;
     this.goBannerTimer = 0;
@@ -1806,6 +1837,7 @@ class MochiRopeApp {
     allowGrenades: boolean,
     room: RoomSnapshot
   ): void {
+    this.rematch.close();
     // Freeze gameplay & anchor the synchronized countdown immediately while blacking out
     this.countdownTargetMs = raceStartLocalMs;
     this.lastCountdownDigit = -1;
@@ -2105,6 +2137,10 @@ class MochiRopeApp {
   }
 
   private handleDialogKeyDown(event: KeyboardEvent): boolean {
+    if (this.rematch.open) {
+      if (event.repeat && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
+      return true;
+    }
     const id = this.profileSetupModal.visible ? 'profile-setup-modal'
       : this.keybindModal.visible ? 'keybind-modal'
       : this.pngImportModal.visible ? 'png-modal'
@@ -3190,7 +3226,7 @@ class MochiRopeApp {
             ? 'flow'
             : 'play';
     const deferMusicLoad = !this.roomClient.inRoom && (
-      this.pendingInviteCode !== null || this.roomClient.connecting || this.roomClient.entering ||
+      this.pendingInviteCode !== null || this.roomModal.confirmingInvite || this.roomClient.connecting || this.roomClient.entering ||
       (this.roomModal.visible && this.roomClient.connected && this.roomClient.wsRttMs === null) ||
       this.roomPressUntilMs > performance.now()
     );
@@ -3474,130 +3510,112 @@ class MochiRopeApp {
             this.showToast(t('toastFinishBlockedFull', { reasons: reasons.join(' · ') }), 2200);
           }
         } else {
-        this.finished = true;
-        this.timerRunning = false;
-        this.elCornerKeys.classList.remove('racing');
-        this.syncProgressTrack();
-        this.ghostRecorder.capture(this.raceTimer, this.worm, true);
+          this.finished = true;
+          this.timerRunning = false;
+          this.elCornerKeys.classList.remove('racing');
+          this.syncProgressTrack();
+          this.ghostRecorder.capture(this.raceTimer, this.worm, true);
 
-        const starsGot = this.interactive.collectedStarsCount;
-        const totalStars = this.interactive.totalStarsCount;
-        const result = this.storage.saveCompletion(
-          this.course.id,
-          this.raceTimer,
-          this.currentSplits,
-          this.course.medals,
-          this.ghostRecorder.getFrames(),
-          starsGot,
-          totalStars,
-          this.falls
-        );
-        this.record = result.record;
-        this.syncCourseHudMeta();
-        this.updateTitleStats();
+          const starsGot = this.interactive.collectedStarsCount;
+          const totalStars = this.interactive.totalStarsCount;
+          const previousFrames = this.record.ghostFrames;
+          const submitFrames = this.ghostRecorder.getFrames();
+          const result = this.storage.saveCompletion(
+            this.course.id,
+            this.raceTimer,
+            this.currentSplits,
+            this.course.medals,
+            submitFrames,
+            starsGot,
+            totalStars,
+            this.falls
+          );
+          this.record = result.record;
+          this.syncCourseHudMeta();
+          this.updateTitleStats();
 
-        this.sound.duckBgm(1.65);
-        this.sound.playChime(true, result.isNewPb);
-        this.particles.spawnConfetti(
-          this.course.finishPos,
-          result.isNewPb || result.medalEarned === 'gold'
-        );
-        const nextMeta =
-          this.activeSource.kind === 'official'
-            ? getNextOfficialCourse(this.course.id)
+          this.sound.duckBgm(1.65);
+          this.sound.playChime(true, result.isNewPb);
+          this.particles.spawnConfetti(
+            this.course.finishPos,
+            result.isNewPb || result.medalEarned === 'gold'
+          );
+          const nextMeta =
+            this.activeSource.kind === 'official'
+              ? getNextOfficialCourse(this.course.id)
+              : null;
+          const rivalSummary =
+            this.activeRival && this.activeRival.entry.courseId === this.course.id
+              ? {
+                  rankNumber: this.activeRival.rankNumber,
+                  nickname: this.activeRival.entry.nickname,
+                  timeSec: this.activeRival.entry.timeSec,
+                }
+              : null;
+          const finishCourseId = this.course.id;
+          const finishTime = this.raceTimer;
+
+          // A warmup, or an arrival after the room's time limit, still earns a
+          // personal result. Only the server assigns places for the current race.
+          const room = this.roomClient.room;
+          const sessionPlayerId = this.roomClient.sessionPlayerId;
+          const inRace = room?.phase === 'racing' && room.courseId === finishCourseId &&
+            this.activeRaceStartMs !== null && this.activeRaceStartMs === room.raceStartAtMs &&
+            room.players.some(p => p.playerId === sessionPlayerId && !p.finished);
+          if (inRace) {
+            this.roomClient.sendPlayerFinish(finishTime, starsGot, this.falls);
+          }
+
+          const roomMatch = room
+            ? { room, sessionPlayerId, isHost: this.roomClient.isHost, personalOnly: !inRace }
             : null;
-        const rivalSummary =
-          this.activeRival && this.activeRival.entry.courseId === this.course.id
-            ? {
-                rankNumber: this.activeRival.rankNumber,
-                nickname: this.activeRival.entry.nickname,
-                timeSec: this.activeRival.entry.timeSec,
-              }
-            : null;
-        const finishCourseId = this.course.id;
-        const finishTime = this.raceTimer;
-        const submitFrames = this.ghostRecorder.getFrames();
 
-        // A warmup, or an arrival after the room's time limit, still earns a
-        // personal result. Only the server assigns places for the current race.
-        const room = this.roomClient.room;
-        const sessionPlayerId = this.roomClient.sessionPlayerId;
-        const inRace = room?.phase === 'racing' && room.courseId === finishCourseId &&
-          this.activeRaceStartMs !== null && this.activeRaceStartMs === room.raceStartAtMs &&
-          room.players.some(p => p.playerId === sessionPlayerId && !p.finished);
-        if (inRace) {
-          this.roomClient.sendPlayerFinish(finishTime, starsGot, this.falls);
-        }
-
-        const roomMatch = room
-          ? { room, sessionPlayerId, isHost: this.roomClient.isHost, personalOnly: !inRace }
-          : null;
-
-        this.finishModal.show({
-          course: this.course,
-          finishTimeSec: finishTime,
-          medalEarned: result.medalEarned,
-          rankEarned: result.rankEarned,
-          starsCollected: starsGot,
-          totalStars,
-          falls: this.falls,
-          isNewPb: result.isNewPb,
-          prevBestSec: result.prevBestSec,
-          currentSplits: this.currentSplits,
-          prevSplits: result.prevSplits,
-          hasGhostSaved: this.record.ghostFrames.length >= 2,
-          nextCourseId: nextMeta?.id ?? null,
-          nextCourseName: nextMeta
-            ? tCourseDisplayTitle(nextMeta.id, nextMeta.code, `${nextMeta.code} · ${nextMeta.name}`)
-            : null,
-          playerNickname: this.profile.nickname,
-          rivalChallenge: rivalSummary,
-          roomMatch,
-        });
-
-        // Auto-submit official/sandbox runs + 30Hz ghost replay to the Leaderboard API
-        if (this.activeSource.kind === 'official') {
-          void this.leaderboardClient
-            .submitRun(finishCourseId, {
-              playerId: this.profile.playerId,
-              nickname: this.profile.nickname,
-              colorHex: this.profile.colorHex,
-              timeSec: finishTime,
-              medal: result.medalEarned,
-              rank: result.rankEarned,
-              stars: starsGot,
-              totalStars,
-              falls: this.falls,
-              splits: this.currentSplits,
-              ghostFrames: submitFrames,
-            })
-            .then((resp) => {
-              if (resp && resp.accepted) {
-                this.finishModal.updateOnlineRank(
-                  this.profile.nickname,
-                  finishTime,
-                  rivalSummary,
-                  {
-                    online: true,
-                    rank: resp.rank,
-                    totalPlayers: resp.totalPlayers,
-                    isNewBest: resp.isNewBest,
-                  }
-                );
-              } else {
-                this.finishModal.updateOnlineRank(
-                  this.profile.nickname,
-                  finishTime,
-                  rivalSummary,
-                  { online: false }
-                );
-              }
-            });
-        } else {
-          this.finishModal.updateOnlineRank(this.profile.nickname, finishTime, rivalSummary, {
-            online: false,
+          const boardAvailable = this.activeSource.kind === 'official' && !this.leaderboardClient.unavailableReason?.();
+          const runId = this.finishModal.show({
+            course: this.course,
+            currentFrames: submitFrames,
+            previousFrames,
+            boardAvailable,
+            finishTimeSec: finishTime,
+            medalEarned: result.medalEarned,
+            rankEarned: result.rankEarned,
+            starsCollected: starsGot,
+            totalStars,
+            falls: this.falls,
+            prevBestSec: result.prevBestSec,
+            currentSplits: this.currentSplits,
+            prevSplits: result.prevSplits,
+            hasGhostSaved: this.record.ghostFrames.length >= 2,
+            nextCourseId: nextMeta?.id ?? null,
+            nextCourseName: nextMeta
+              ? tCourseDisplayTitle(nextMeta.id, nextMeta.code, `${nextMeta.code} · ${nextMeta.name}`)
+              : null,
+            playerNickname: this.profile.nickname,
+            rivalChallenge: rivalSummary,
+            roomMatch,
           });
-        }
+
+          // Official runs and their existing 30 Hz ghosts use the platform board.
+          if (boardAvailable) {
+            void this.leaderboardClient
+              .submitRun(finishCourseId, {
+                playerId: this.profile.playerId,
+                nickname: this.profile.nickname,
+                colorHex: this.profile.colorHex,
+                timeSec: finishTime,
+                medal: result.medalEarned,
+                rank: result.rankEarned,
+                stars: starsGot,
+                totalStars,
+                falls: this.falls,
+                splits: this.currentSplits,
+                ghostFrames: submitFrames,
+              })
+              .then(resp => this.finishModal.updateOnlineRank(runId, resp?.accepted
+                ? { online: true, rank: resp.rank, totalPlayers: resp.totalPlayers }
+                : { online: false }))
+              .catch(() => this.finishModal.updateOnlineRank(runId, { online: false }));
+          }
         }
       }
     }

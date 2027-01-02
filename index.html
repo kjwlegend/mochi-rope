@@ -55,6 +55,9 @@
     <link rel="stylesheet" href="/src/ui/race.css" />
     <link rel="stylesheet" href="/src/ui/lobby.css" />
     <link rel="stylesheet" href="/src/ui/courses.css" />
+    <link rel="stylesheet" href="/src/ui/finish.css" />
+    <link rel="stylesheet" href="/src/ui/room.css" />
+    <link rel="stylesheet" href="/src/ui/standings.css" />
   </head>
   <body>
     <div id="app" class="mode-title">
@@ -602,28 +605,23 @@
       <!-- =========================================================
            STEAM GLOBAL LEADERBOARD & RIVAL GHOST CHALLENGE MODAL
            ========================================================= -->
-      <div id="leaderboard-modal" class="gallery-backdrop hidden">
-        <div class="lb-container">
-          <header class="gallery-header compact">
-            <div class="gallery-title-block">
-              <span class="gallery-kicker" data-i18n="lbKicker">GLOBAL RANKINGS · ZERO-LOGIN GHOST DUEL</span>
-              <div class="lb-title-row">
-                <h2 data-i18n="lbTitle">赛道排行榜</h2>
-                <span id="lb-status-pill" class="lb-status-pill online">● 联机榜已连接</span>
-              </div>
-            </div>
-            <div class="lb-header-actions">
-              <button id="btn-lb-refresh" type="button" class="ghost-key-link" data-i18n="lbRefresh">刷新榜单</button>
-              <button id="btn-lb-close" type="button" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
-            </div>
+      <div id="leaderboard-modal" class="race-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+        <div class="race-sheet lb-container">
+          <header class="board-head">
+            <h2 id="lb-title" class="race-slash" data-i18n="lbTitle">赛道排行榜</h2>
+            <span id="lb-status-pill" class="lb-status-pill online" role="status"></span>
+            <button id="btn-lb-profile" type="button" aria-controls="lb-profile-panel" aria-expanded="false" data-i18n="finishRenameBtn">改昵称</button>
+            <button id="btn-lb-refresh" type="button" data-i18n-title="lbRefresh" title="刷新榜单">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .4 6.1"/></svg>
+            </button>
+            <button id="btn-lb-close" type="button" class="race-close" data-i18n-title="btnBack" title="返回">×</button>
           </header>
 
-          <!-- Zero-Login Inline Nickname & Ninja Headband Bar -->
-          <div class="lb-profile-bar">
+          <div id="lb-profile-panel" class="lb-profile-bar" hidden>
             <div class="lb-profile-left">
-              <span class="lb-profile-label" data-i18n="lbMyNick">我的昵称（免登录）</span>
+              <label class="lb-profile-label" for="lb-nickname-input" data-i18n="lbMyNick">我的昵称（免登录）</label>
               <input id="lb-nickname-input" class="lb-nickname-input" type="text" maxlength="16" data-i18n-placeholder="lbNickPlaceholder" placeholder="输入昵称冲榜..." autocomplete="off" />
-              <button id="btn-lb-save-nick" type="button" class="lb-save-nick-btn" data-i18n="btnSave">保存</button>
+              <button id="btn-lb-save-nick" type="button" class="race-primary lb-save-nick-btn" data-i18n="btnSave">保存</button>
             </div>
             <div class="lb-profile-right">
               <span class="lb-profile-label" data-i18n="lbHeadband">忍者头带</span>
@@ -656,161 +654,97 @@
       <!-- =========================================================
            REAL-TIME MULTIPLAYER ROOM LOBBY & STAGING MODAL (P)
            ========================================================= -->
-      <div id="room-modal" class="gallery-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
-        <div class="room-container">
-          <header class="gallery-header compact">
-            <div class="gallery-title-block">
-              <span class="gallery-kicker" data-i18n="roomKicker">REALTIME MULTIPLAYER · SHARED TERRAIN DESTRUCTION</span>
-              <div class="lb-title-row">
-                <h2 id="room-modal-title" data-i18n="roomTitle">实时联机房间</h2>
-                <span id="room-status-pill" class="lb-status-pill online">● 实时服已连接</span>
-              </div>
+      <div id="room-modal" class="race-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
+        <div class="race-sheet room-sheet">
+          <header class="room-head">
+            <h2 id="room-modal-title" data-i18n="roomHeading">联机房间</h2>
+            <strong id="room-active-code" hidden></strong>
+            <span id="room-status-pill" role="status"></span>
+            <span id="room-active-phase" hidden></span>
+            <div class="room-tools" hidden>
+              <button id="btn-room-copy-link" type="button"></button>
+              <button id="btn-room-leave" type="button"></button>
             </div>
-            <button id="btn-room-close" type="button" class="ghost-key-link gallery-close"><span class="back-chevron" aria-hidden="true">‹</span><em class="key-glyph">ESC</em> <span data-i18n="btnBack">返回</span></button>
+            <button id="btn-room-close" type="button" class="race-close" data-i18n-title="btnBack" title="返回">×</button>
           </header>
 
-          <!-- View A: Room Browser (Not in a room yet) -->
-          <div id="room-browser-view" class="room-view-stack">
-            <div id="room-browser-message" class="room-message" role="status"></div>
-            <div class="room-profile-mini">
-              <span id="room-profile-dot" class="lb-player-dot"></span>
-              <span><span data-i18n="roomCurrentNick">当前出战昵称：</span><b id="room-profile-name">飞索团子</b></span>
-              <button id="btn-room-profile-edit" type="button" class="online-rename-link" data-i18n="roomEditProfile">修改昵称 / 头带配色</button>
-            </div>
-
-            <div class="room-entry-grid">
-              <div class="room-action-card">
-                <div class="room-card-kicker" data-i18n="roomHostKicker">HOST A MATCH</div>
-                <div class="room-card-title" data-i18n="roomHostTitle">创建竞速房间</div>
-                <div class="room-card-desc" data-i18n="roomHostDesc">生成 4 位房间号与邀请链接，默认开启全场共享手雷地形爆破</div>
-                <button id="btn-room-create" type="button" class="steam-btn-primary" data-i18n="roomBtnCreate">创建房间</button>
-              </div>
-              <div class="room-action-card">
-                <div class="room-card-kicker" data-i18n="roomJoinKicker">JOIN BY CODE</div>
-                <div class="room-card-title" data-i18n="roomJoinTitle">凭房间号加入</div>
-                <div class="room-card-desc" data-i18n="roomJoinDesc">输入好友发来的 4 位房间码，免登录秒进同屏竞速</div>
-                <div class="room-code-form">
-                  <input id="room-code-input" autocapitalize="characters" spellcheck="false" enterkeyhint="go" class="room-code-input mono" type="text" maxlength="6" data-i18n-placeholder="roomCodePlaceholder" placeholder="例如 7K3P" autocomplete="off" />
-                  <button id="btn-room-join" type="button" class="lb-save-nick-btn" data-i18n="btnJoin">加入</button>
+          <div id="room-browser-view">
+            <div id="room-browser-message" role="status"></div>
+            <div class="room-entry">
+              <div class="entry-by-code">
+                <label for="room-code-input" data-i18n="roomMeet">和朋友会合</label>
+                <p id="room-invitation" aria-live="polite"></p>
+                <div class="code-pair">
+                  <input type="text" id="room-code-input" maxlength="4" autocomplete="off" autocorrect="off"
+                    autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="F7JC"
+                    aria-describedby="room-invitation" />
+                  <button id="btn-room-join" type="button" class="race-secondary" data-i18n="btnJoin">加入</button>
                 </div>
               </div>
+              <div class="entry-host">
+                <strong data-i18n="roomMake">自己当房主</strong>
+                <p data-i18n="roomMakeDesc">选赛道、定规则，最多 8 人同场。</p>
+                <button id="btn-room-create" type="button" class="race-primary" data-i18n="roomBtnCreate">创建房间</button>
+              </div>
             </div>
-
-            <div class="room-list-header">
-              <span class="pause-section-label" data-i18n="roomPublicLabel">当前公开房间</span>
-              <button id="btn-room-refresh" type="button" class="online-rename-link" data-i18n="roomRefreshList">刷新列表</button>
+            <div class="room-more">
+              <h3 data-i18n="roomPublicLabel">公开房间</h3>
+              <button id="btn-room-refresh" type="button" data-i18n="roomRefreshList">刷新</button>
             </div>
-            <div id="room-public-list" class="room-public-list"></div>
+            <div id="room-public-list" aria-live="polite"></div>
+            <div class="room-profile-bar">
+              <span id="room-profile-dot"></span>
+              <b id="room-profile-name"></b>
+              <button id="btn-room-profile-edit" type="button" data-i18n="roomEditProfile">修改昵称 / 头带配色</button>
+            </div>
           </div>
 
-          <!-- View B: Inside Active Room (2-Column Widescreen Command Deck) -->
-          <div id="room-active-view" class="room-view-stack hidden">
-            <div class="room-hero-banner">
-              <div class="room-code-block">
-                <div class="room-code-stack">
-                  <span class="room-code-label">ROOM CODE</span>
-                  <span id="room-active-code" class="room-code-big mono">7K3P</span>
+          <div id="room-active-view" class="hidden">
+            <div class="room-active-grid">
+              <section class="room-course" aria-labelledby="room-selected-name">
+                <div id="room-stage-hero">
+                  <img id="room-stage-thumb" alt="" />
+                  <div class="stage-meta">
+                    <span id="room-stage-info"></span>
+                    <button id="btn-room-change" type="button"></button>
+                  </div>
+                  <div class="stage-caption">
+                    <h3 id="room-selected-name"></h3>
+                    <span id="room-stage-time"></span>
+                  </div>
                 </div>
-                <span id="room-active-phase" class="room-phase-badge phase-lobby">备战大厅</span>
-              </div>
-              <div class="room-hero-btns">
-                <button id="btn-room-copy-link" type="button" class="lb-challenge-btn room-copy-btn">复制邀请链接</button>
-                <button id="btn-room-leave" type="button" class="steam-btn-ghost room-leave-btn">离开房间</button>
-              </div>
+                <div class="room-rule-hd">
+                  <h3 id="room-rule-title" data-i18n="roomThisRace">本局规则</h3>
+                  <span id="room-rule-permission"></span>
+                </div>
+                <div class="room-rules" role="group" aria-labelledby="room-rule-title">
+                  <button id="btn-room-grenades" type="button"></button>
+                  <button id="btn-room-stars" type="button"></button>
+                  <button id="btn-room-checkpoints" type="button"></button>
+                </div>
+              </section>
+              <section class="room-team" aria-labelledby="room-roster-title">
+                <div class="team-heading">
+                  <h3 id="room-roster-title"></h3>
+                  <span id="room-ready-summary" aria-live="polite"></span>
+                </div>
+                <div id="room-roster-body" role="list"></div>
+              </section>
             </div>
-
-            <div class="room-active-grid" tabindex="0">
-              <!-- Left Column: Visual Map Showcase + Tactile Rule Switchboard -->
-              <div class="room-stage-col">
-                <div class="room-section-head">
-                  <span class="pause-section-label" data-i18n="roomStageLabel">竞速赛道</span>
-                  <span id="room-stage-hint" class="room-section-hint">点击下方地图缩略图切换对战赛道</span>
+            <footer class="room-actions">
+              <div class="room-notice">
+                <div role="status" aria-atomic="true">
+                  <b id="room-notice-title"></b>
+                  <p id="room-notice-detail"></p>
                 </div>
-
-                <!-- Selected Map Panoramic Hero Card -->
-                <div id="room-stage-hero" class="room-stage-hero"></div>
-
-                <!-- Difficulty Tier Switcher + Visual Mini-Map Thumbnail Selector Grid -->
-                <div id="room-tier-tabs" class="room-tier-tabs" role="tablist"></div>
-                <div id="room-course-pills" class="room-map-grid"></div>
+                <button id="btn-room-nudge-ready" type="button" data-nudge-kind="ready_up" hidden></button>
+                <button id="btn-room-nudge-start" type="button" data-nudge-kind="start_now" hidden></button>
               </div>
-
-              <!-- Right Column: Visual Mochi Squad Stage, Roster & Launch Dock -->
-              <div class="room-roster-col">
-                <div class="room-section-head">
-                  <span id="room-roster-title" class="pause-section-label">房内飞索手 (1/8)</span>
-                </div>
-                <div id="room-mochi-stage" class="room-mochi-stage"></div>
-                <div id="room-roster-body" class="room-roster-body"></div>
+              <div class="room-play">
+                <button id="btn-room-secondary" type="button" class="race-secondary"></button>
+                <button id="btn-room-primary" type="button" class="race-primary"></button>
               </div>
-            </div>
-
-            <div class="room-control-bar">
-              <!-- Tactile 3-Rule Enable / Pause Switchboard -->
-              <div class="room-rule-section">
-                <div class="room-section-head">
-                  <span class="pause-section-label" data-i18n="roomRulesLabel">对战规则激活</span>
-                  <span id="room-rule-hint" class="room-section-hint">点击启用或暂停</span>
-                </div>
-                <div class="room-rules-stack">
-                  <button id="btn-room-grenades" type="button" class="room-rule-card rule-theme-blast active">
-                    <span id="room-grenades-ico" class="room-rule-icon"></span>
-                    <div class="room-rule-copy">
-                      <div class="room-rule-title-row">
-                        <span class="room-rule-name" data-i18n="roomRuleBlastTitle">共享手雷爆破</span>
-                        <span class="room-rule-short" data-i18n="hudMpRuleBlastShort">爆破</span>
-                        <span id="room-grenades-state" class="room-rule-state-pill">已启用</span>
-                      </div>
-                      <span id="room-grenades-val" class="room-rule-desc">手雷弹坑与冲击波击退全场实时同步</span>
-                    </div>
-                    <span class="room-rule-switch" aria-hidden="true">
-                      <span class="room-rule-thumb"></span>
-                    </span>
-                  </button>
-
-                  <button id="btn-room-stars" type="button" class="room-rule-card rule-theme-stars paused">
-                    <span id="room-stars-ico" class="room-rule-icon"></span>
-                    <div class="room-rule-copy">
-                      <div class="room-rule-title-row">
-                        <span class="room-rule-name" data-i18n="roomRuleStarsTitle">全星收集完赛</span>
-                        <span class="room-rule-short" data-i18n="hudMpRuleStarsShort">全星</span>
-                        <span id="room-stars-state" class="room-rule-state-pill">已暂停</span>
-                      </div>
-                      <span id="room-stars-val" class="room-rule-desc">未激活 · 星星仅作加分，可直接冲线</span>
-                    </div>
-                    <span class="room-rule-switch" aria-hidden="true">
-                      <span class="room-rule-thumb"></span>
-                    </span>
-                  </button>
-
-                  <button id="btn-room-checkpoints" type="button" class="room-rule-card rule-theme-cp paused">
-                    <span id="room-cp-ico" class="room-rule-icon"></span>
-                    <div class="room-rule-copy">
-                      <div class="room-rule-title-row">
-                        <span class="room-rule-name" data-i18n="roomRuleCheckpointsTitle">全打卡点必经</span>
-                        <span class="room-rule-short" data-i18n="hudMpRuleCpShort">打卡</span>
-                        <span id="room-cp-state" class="room-rule-state-pill">已暂停</span>
-                      </div>
-                      <span id="room-cp-val" class="room-rule-desc">未激活 · 允许极限绕飞或跳过打卡点</span>
-                    </div>
-                    <span class="room-rule-switch" aria-hidden="true">
-                      <span class="room-rule-thumb"></span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-              <div class="room-active-footer">
-                <div class="room-launch-line">
-                  <span id="room-selected-name"></span>
-                  <span id="room-ready-summary" aria-live="polite" class="room-ready-pill">1/1 已准备</span>
-                </div>
-                <div class="room-actions">
-                  <button id="btn-room-primary" type="button" class="steam-btn-primary">开始 3-2-1 同步竞速</button>
-                  <button id="btn-room-nudge-start" type="button" class="steam-btn-nudge hidden">快发车！</button>
-                  <button id="btn-room-secondary" type="button" class="steam-btn-ghost">先去赛道自由热身</button>
-                </div>
-              </div>
-            </div>
+            </footer>
           </div>
         </div>
       </div>
@@ -857,65 +791,63 @@
       <!-- =========================================================
            STEAM SPEEDRUN RESULTS SCREEN (Bespoke SVG Rank & Medal Showcase)
            ========================================================= -->
-      <div id="finish-modal" class="results-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-course-title">
-        <div class="results-stage">
-          <div class="results-highlight">
-            <div class="results-course-kicker" id="finish-course-title">01 · 绿野拱廊</div>
-
-            <!-- Trophy Showcase: Rotating Sunburst + Jewel SVG Rank Crest + SVG Medal + 3 Star Crystals -->
-            <div class="results-trophy-bar">
-              <div class="results-rank-wrap">
-                <div id="results-sunburst" class="results-sunburst"></div>
-                <div id="finish-rank-emblem" class="results-rank-slot"></div>
-              </div>
-              <div class="results-medal-stack">
-                <div class="results-medal-line">
-                  <span id="finish-medal-icon" class="results-medal-svg"></span>
-                  <div>
-                    <div id="finish-medal-badge" class="results-medal-title">金牌达成</div>
-                    <div class="results-tags-line">
-                      <span id="finish-pb-banner" class="results-tag-pb hidden" data-i18n="finishNewRecord">NEW RECORD</span>
-                      <span id="finish-perfect-badge" class="results-tag-perfect hidden" data-i18n="finishPerfect">零落水完美</span>
-                    </div>
-                  </div>
-                </div>
-                <div id="finish-stars-row" class="results-stars-strip"></div>
+      <div id="finish-modal" class="race-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="finish-course-title">
+        <section class="race-sheet finish-sheet">
+          <header class="finish-head">
+            <h2 id="finish-course-title" class="race-slash"></h2>
+            <span id="finish-mode"></span>
+            <button id="btn-finish-dismiss" type="button" class="race-close" data-i18n-title="btnBack">×</button>
+          </header>
+          <div class="finish-body">
+            <div class="finish-score">
+              <div id="finish-verdict" class="race-slash"></div>
+              <div id="finish-place" hidden></div>
+              <div id="finish-time"></div>
+              <div id="finish-delta"></div>
+              <div id="finish-stats"></div>
+              <div id="finish-next-hint"></div>
+              <div id="finish-rival" hidden></div>
+              <div id="finish-online-strip">
+                <span id="finish-rank-line"></span>
+                <button type="button" id="btn-finish-rename" data-i18n="finishRenameBtn"></button>
               </div>
             </div>
-
-            <!-- Massive Time Readout -->
-            <div class="results-time-hero">
-              <div id="finish-time" class="results-time mono">00:12.48</div>
-              <div id="finish-delta" class="results-delta mono">-1.24s</div>
+            <div id="finish-details">
+              <header class="detail-hd">
+                <strong id="finish-splits-head"></strong>
+                <span id="finish-room-count"></span>
+                <button id="btn-finish-splits" type="button" aria-controls="finish-splits-body"></button>
+              </header>
+              <div id="route-graph"></div>
+              <div id="route-legend">
+                <button id="btn-route-current" type="button"></button>
+                <button id="btn-route-previous" type="button"></button>
+              </div>
+              <div id="finish-splits-body" tabindex="0" role="region" aria-labelledby="finish-splits-head" hidden></div>
             </div>
           </div>
-
-          <div id="finish-details" class="results-details" tabindex="0" role="region" aria-labelledby="finish-splits-head">
-            <div id="finish-next-hint" class="results-next-hint"></div>
-            <!-- Bespoke SVG Medal Targets Strip -->
-            <div id="finish-medal-targets" class="results-targets-row"></div>
-
-            <!-- Live Online Ranking & Rival Duel Verdict -->
-            <div id="finish-online-strip" class="results-online-strip"></div>
-
-            <!-- Clean Borderless Splits Table (or Live Multiplayer Match Podium inside a Room!) -->
-            <div class="results-splits-wrap">
-              <div id="finish-splits-head" class="results-splits-head">分段检查点</div>
-              <div id="finish-splits-body" class="results-splits-body"></div>
+          <footer class="finish-actions">
+            <div class="finish-play">
+              <button id="btn-finish-next" type="button"></button>
+              <button id="btn-finish-retry" type="button"></button>
             </div>
-          </div>
-
-          <div class="results-actions">
-            <button id="btn-finish-next" class="steam-btn-primary hidden" type="button"></button>
-            <button id="btn-finish-retry" class="steam-btn-emerald" type="button"></button>
-            <div class="results-actions-sub">
-              <button id="btn-finish-leaderboard" class="steam-btn-ghost"><span data-i18n="finishBtnBoard">赛道榜</span> <em class="key-glyph">K</em></button>
-              <button id="btn-finish-courses" class="steam-btn-ghost"><span data-i18n="finishBtnCourses">赛道大厅</span> <em class="key-glyph">L</em></button>
-              <button id="btn-finish-close" class="steam-btn-ghost"><span data-i18n="finishBtnExplore">自由探索</span> <em class="key-glyph">ESC</em></button>
+            <div class="finish-links">
+              <button id="btn-finish-courses" type="button" data-i18n="changeCourse"></button>
+              <button id="btn-finish-leaderboard" type="button" data-i18n="finishBtnBoard"></button>
+              <button id="btn-finish-close" type="button" data-i18n="finishBtnExplore"></button>
             </div>
-          </div>
-        </div>
+          </footer>
+        </section>
       </div>
+
+      <dialog id="rematch-dialog" class="race-sheet" aria-labelledby="rematch-title" aria-describedby="rematch-message">
+        <h2 id="rematch-title" data-i18n="resultRematch"></h2>
+        <p id="rematch-message"></p>
+        <form method="dialog">
+          <button class="race-secondary" value="cancel" autofocus data-i18n="btnCancel" id="btn-rematch-cancel"></button>
+          <button class="race-primary" value="restart" data-i18n="resultConfirm" id="btn-rematch-start"></button>
+        </form>
+      </dialog>
 
       <!-- =========================================================
            CUSTOM KEYBOARD BINDINGS MODAL (Available in Production & Dev!)
